@@ -106,6 +106,7 @@ test("the worker publishes a scheduled post when its time comes", async ({ page 
   test.skip(testInfo.project.name !== "desktop-light", "waits for the worker's one minute sweep, run once");
   test.setTimeout(180_000);
   await page.goto(`/posts/${postId}`);
+  await page.waitForLoadState("networkidle"); // Before that the form does not notice what is typed.
   await page.locator("#schedule-at").fill(localIn(30));
   await page.getByRole("button", { name: "Schedule", exact: true }).click();
   await expect(result(page)).toContainText("Scheduled for");
