@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# pg_dump, and pg_restore through the file beside it, of the throwaway Postgres container, for tests on a computer whose own
+# client is missing or older than the server. Files are read and written here, the program runs in the container.
+set -euo pipefail
+args=()
+in=/dev/null
+out=/dev/stdout
+for arg in "$@"; do
+  case "$arg" in
+    --file=*) out="${arg#--file=}" ;;
+    -*) args+=("$arg") ;;
+    *) in="$arg" ;;
+  esac
+done
+exec docker exec -i -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGHOST=127.0.0.1 -e PGPORT=5432 \
+  "$STUDIO_PG_CONTAINER" "${STUDIO_PG_PROGRAM:-pg_dump}" "${args[@]}" < "$in" > "$out"

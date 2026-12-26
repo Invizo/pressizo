@@ -1,0 +1,11 @@
+import { Boxes } from "lucide-react";
+import type { AppConfig } from "@/apps/_shared/types";
+
+// A comment with an open bracket must not confuse the reader {
+export const config: AppConfig = {
+  slug: "gridora",
+  name: "Gridora",
+  tagline: "A tagline with a full stop. It's fine.",
+  company: { name: "Example Company", url: "https://example.com" },
+  faq: [{ name: "not this one" }],
+};

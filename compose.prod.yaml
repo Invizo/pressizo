@@ -1,0 +1,206 @@
+# Production stack for Coolify (docs/deploy-coolify.md). Build pack: Docker Compose, this file.
+# Coolify builds the images from this repository, shows every ${VARIABLE} below in its environment screen, and
+# terminates TLS for the address in APP_URL in front of the web service (port 3000).
+#
+# Required values have no default and stop the deploy when they are missing. Optional values default to "off".
+# Postgres and S3 storage are expected to be managed services. To run them in this stack instead, enable the
+# compose profiles `bundled-db` and `bundled-storage` (COMPOSE_PROFILES=bundled-db,bundled-storage).
+name: invizo-studio
+
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_URL: ${APP_URL:?Set APP_URL, for example https://studio.example.com}
+  WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL, for example postgres://studio:password@postgres:5432/studio}
+  OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL to the first Owner's address}
+  OWNER_NAME: ${OWNER_NAME:-Owner}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY (openssl rand -base64 32)}
+  ENCRYPTION_KEY_VERSION: ${ENCRYPTION_KEY_VERSION:-1}
+  ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
+  AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET (openssl rand -hex 32)}
+  WORKSPACE_TIME_ZONE: ${WORKSPACE_TIME_ZONE:-}
+  SOURCE_CODE_URL: ${SOURCE_CODE_URL:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Coolify's proxy terminates TLS and sets X-Forwarded-For, so this is true here. It turns on HSTS and per-address limits.
+  TRUST_PROXY: ${TRUST_PROXY:-true}
+  CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+
+  SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM, for example Pressizo <studio@example.com>}
+
+  S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+
+  # OPTIONAL: connection values. An Owner can enter them in the Studio instead (kept encrypted in the database);
+  # a complete set here overrides what is stored.
+  GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+  GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+  GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+  GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+  GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+  GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
+  GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
+  GITHUB_WEB_URL: ${GITHUB_WEB_URL:-https://github.com}
+  GITHUB_TOKEN_URL: ${GITHUB_TOKEN_URL:-}
+
+  X_CLIENT_ID: ${X_CLIENT_ID:-}
+  X_CLIENT_SECRET: ${X_CLIENT_SECRET:-}
+  X_API_URL: ${X_API_URL:-https://api.x.com}
+  X_AUTH_URL: ${X_AUTH_URL:-https://x.com}
+  LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+  LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+  LINKEDIN_ACCESS: ${LINKEDIN_ACCESS:-profile}
+  LINKEDIN_API_URL: ${LINKEDIN_API_URL:-https://api.linkedin.com}
+  LINKEDIN_AUTH_URL: ${LINKEDIN_AUTH_URL:-https://www.linkedin.com}
+  LINKEDIN_VERSION: ${LINKEDIN_VERSION:-202611}
+  BLUESKY_ENABLED: ${BLUESKY_ENABLED:-true}
+  BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
+  META_APP_ID: ${META_APP_ID:-}
+  META_APP_SECRET: ${META_APP_SECRET:-}
+  META_GRAPH_URL: ${META_GRAPH_URL:-https://graph.facebook.com}
+  META_AUTH_URL: ${META_AUTH_URL:-https://www.facebook.com}
+  META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v27.0}
+  THREADS_APP_ID: ${THREADS_APP_ID:-}
+  THREADS_APP_SECRET: ${THREADS_APP_SECRET:-}
+  THREADS_API_URL: ${THREADS_API_URL:-https://graph.threads.com}
+  THREADS_AUTH_URL: ${THREADS_AUTH_URL:-https://threads.com}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  YOUTUBE_API_URL: ${YOUTUBE_API_URL:-https://www.googleapis.com}
+  YOUTUBE_UPLOAD_URL: ${YOUTUBE_UPLOAD_URL:-https://www.googleapis.com}
+  GOOGLE_AUTH_URL: ${GOOGLE_AUTH_URL:-https://accounts.google.com}
+  GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-https://oauth2.googleapis.com}
+
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+  CLOUDFLARE_WEB_ANALYTICS_SITE_TAG: ${CLOUDFLARE_WEB_ANALYTICS_SITE_TAG:-}
+  CLOUDFLARE_API_URL: ${CLOUDFLARE_API_URL:-https://api.cloudflare.com}
+  BLOG_BASE_URL: ${BLOG_BASE_URL:-}
+
+  ANTHROPIC_API_URL: ${ANTHROPIC_API_URL:-https://api.anthropic.com/v1}
+  OPENAI_API_URL: ${OPENAI_API_URL:-https://api.openai.com/v1}
+  DEEPSEEK_API_URL: ${DEEPSEEK_API_URL:-https://api.deepseek.com}
+  ZAI_API_URL: ${ZAI_API_URL:-https://api.z.ai/api/paas/v4}
+  COMMANDCODE_API_URL: ${COMMANDCODE_API_URL:-https://api.commandcode.ai/provider/v1}
+  OPENROUTER_API_URL: ${OPENROUTER_API_URL:-https://openrouter.ai/api/v1}
+  AI_MODEL: ${AI_MODEL:-}
+
+  BACKUP_DIR: /backups
+  BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  postgres:
+    profiles: [bundled-db]
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    init: true # reaps a health check that Docker cut off; as process 1, Postgres takes it for a crash and restarts
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-studio}
+      # Required when the bundled-db profile is on (the Postgres image refuses to start without it).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-studio}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  s3:
+    # S3 storage for a server without a managed service (RustFS). Never published: the
+    # web app reaches it on the internal network and S3_PUBLIC_ENDPOINT must point at a public address you route to it.
+    profiles: [bundled-storage]
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Runs the migrations and exits. web and worker start only after it succeeded, so a failed migration stops the deploy
+  # and the previous version keeps serving (Coolify keeps the old containers until the new ones are healthy).
+  migrate:
+    build: { context: ., target: migrate }
+    image: invizo-studio-migrate:${IMAGE_TAG:-latest}
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+
+  web:
+    <<: *hardening
+    build: { context: ., target: web }
+    image: invizo-studio-web:${IMAGE_TAG:-latest}
+    environment: *app-env
+    expose: ["3000"]
+    volumes:
+      - backups:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3: { condition: service_healthy, required: false }
+    healthcheck:
+      # Only whether the Studio answers. The proxy takes an unhealthy service offline, so a check that also asks the mail
+      # server would close the Studio with every outage there. /api/health/ready is the one to watch.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *hardening
+    build: { context: ., target: worker }
+    image: invizo-studio-worker:${IMAGE_TAG:-latest}
+    environment: *app-env
+    volumes:
+      - backups:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3: { condition: service_healthy, required: false }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const t=+require('fs').readFileSync('/tmp/studio-worker-heartbeat','utf8');process.exit(Date.now()-t<60000?0:1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  s3-data:
+  backups:

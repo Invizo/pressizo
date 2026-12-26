@@ -1,0 +1,180 @@
+"use client";
+
+import { goesLive } from "@studio/core/blog/site";
+import type { SiteView } from "@studio/core/site/profile";
+import { Badge, Button, Field, Input } from "@studio/ui";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useEditorWords } from "./editor-words";
+import { useReaderTime } from "../../lib/reader-time";
+
+type Props = {
+  postId: string;
+  csrfToken: string;
+  status: "hidden" | "in_review" | "scheduled" | "visible" | "failed";
+  /** "21 Dec 2027, 09:00" in the workspace time zone, when scheduled. */
+  scheduledLabel: string | null;
+  lastError: string | null;
+  /** The post's updatedAt on this page. */
+  read: string;
+  timeZone: string;
+  canPublish: boolean;
+  /** Stores the editor's unsaved text first; false when that failed. */
+  beforeAction: () => Promise<boolean>;
+  /** Something is missing and the page says so. */
+  blocked: boolean;
+  /** Whether the post passes the site's checks. If not, the page names what is missing. */
+  check: () => boolean;
+  site: SiteView | null;
+  /** The connected branch, or null without a repository. */
+  branch: string | null;
+  /** The editor's text was committed with the change. */
+  onCommitted: () => void;
+};
+
+type Action = "visible" | "hidden" | "schedule" | "cancel_schedule";
+type Note = { tone: "ok" | "error"; text: string };
+
+/** Making a post visible, hiding it again, scheduling it, and what to do when a scheduled publish failed. */
+export function VisibilityPanel({
+  postId,
+  csrfToken,
+  status,
+  scheduledLabel,
+  lastError,
+  read,
+  timeZone,
+  canPublish,
+  beforeAction,
+  blocked,
+  check,
+  site,
+  branch,
+  onCommitted,
+}: Props) {
+  const t = useEditorWords();
+  const router = useRouter();
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [at, setAt] = useState("");
+  const theirTime = useReaderTime(at, timeZone);
+  const [note, setNote] = useState<Note | null>(null);
+
+  async function run(action: Action) {
+    setBusy(action);
+    setNote(null);
+    if ((action === "visible" || action === "schedule") && !(await beforeAction())) {
+      setBusy(null);
+      setNote({ tone: "error", text: "The draft could not be stored first. Try again." });
+      return;
+    }
+    try {
+      const res = await fetch(`/api/posts/${postId}/visibility`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ action, at, read: status === "in_review" ? read : undefined }),
+      });
+      const data = (await res.json()) as { message?: string };
+      if (res.ok) {
+        setNote({ tone: "ok", text: data.message ?? "Done." });
+        if (action !== "cancel_schedule") onCommitted();
+        router.refresh();
+      } else {
+        setNote({ tone: "error", text: data.message ?? "The Studio could not do that." });
+      }
+    } catch {
+      setNote({ tone: "error", text: "The Studio could not be reached. Nothing was changed." });
+    }
+    setBusy(null);
+  }
+
+  const disabled = busy !== null;
+  return (
+    <section
+      aria-labelledby="visibility-title"
+      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card"
+      data-testid="visibility"
+    >
+      <h2 id="visibility-title" className="text-md font-strong">
+        {t.visTitle}
+      </h2>
+      <div className="flex flex-wrap items-center gap-2" data-testid="visibility-state">
+        {status === "failed" ? <Badge tone="crit">{t.visFailed}</Badge> : null}
+        <p>
+          {status === "visible"
+            ? t.visVisible
+            : status === "scheduled" && scheduledLabel
+              ? t.visScheduled(scheduledLabel, timeZone)
+              : t.visHidden}
+        </p>
+      </div>
+      {status === "failed" && lastError ? (
+        <p role="alert" className="text-crit [overflow-wrap:anywhere]" data-testid="visibility-reason">
+          {t.visFailedReason(lastError)}
+        </p>
+      ) : null}
+      {status === "visible" || status === "scheduled" ? (
+        <p className="text-sm text-text-2">{goesLive(site, branch)}</p>
+      ) : null}
+
+      {canPublish ? (
+        <div className="grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            {status !== "visible" ? (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={disabled}
+                aria-disabled={blocked || undefined}
+                onClick={() => check() && void run("visible")}
+              >
+                {busy === "visible"
+                  ? status === "failed"
+                    ? t.visRetrying
+                    : t.visMaking
+                  : status === "failed"
+                    ? t.visRetry
+                    : t.visMake}
+              </Button>
+            ) : (
+              <Button type="button" disabled={disabled} onClick={() => void run("hidden")}>
+                {busy === "hidden" ? t.visHiding : t.visHide}
+              </Button>
+            )}
+            {status === "scheduled" ? (
+              <Button type="button" disabled={disabled} onClick={() => void run("cancel_schedule")}>
+                {busy === "cancel_schedule" ? t.visCancelling : t.visCancel}
+              </Button>
+            ) : null}
+          </div>
+          {status !== "visible" ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <Field id="schedule-at" label={t.visWhen(timeZone)} help={theirTime}>
+                <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+              </Field>
+              <Button
+                type="button"
+                disabled={disabled || at === ""}
+                aria-disabled={blocked || undefined}
+                onClick={() => check() && void run("schedule")}
+              >
+                {busy === "schedule" ? t.visScheduling : t.visScheduleBtn}
+              </Button>
+            </div>
+          ) : null}
+          {blocked && status !== "visible" ? <p className="text-sm text-text-2">{t.visBlocked}</p> : null}
+        </div>
+      ) : (
+        <p className="text-sm text-text-2">{t.visNoPermission}</p>
+      )}
+      {note ? (
+        <p
+          role={note.tone === "error" ? "alert" : "status"}
+          className={note.tone === "error" ? "text-crit" : "text-ok"}
+          data-testid="visibility-result"
+        >
+          {note.text}
+        </p>
+      ) : null}
+    </section>
+  );
+}

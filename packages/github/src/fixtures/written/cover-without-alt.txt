@@ -1,0 +1,9 @@
+---
+title: Cover only
+description: No alt.
+date: 2026-05-11
+draft: true
+cover: /blog/gridora/a-0a1b2c3d.png
+---
+
+x

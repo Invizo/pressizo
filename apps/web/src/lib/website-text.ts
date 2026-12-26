@@ -1,0 +1,227 @@
+const websites = (n: number) => (n === 1 ? "1 website has" : `${n} websites have`);
+const number = (n: number) => n.toLocaleString("en-GB");
+
+/** Words about websites that read posts: the page "Your website" and its row on Integrations. */
+export const websiteText = {
+  heading: "Your website",
+
+  // On Integrations
+  nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the visible ones.",
+  readers: (n: number) => `${websites(n)} a key for the visible posts.`,
+  ownerConnects: "An Owner connects a website to these posts.",
+  connect: "Connect your website",
+  manage: "Manage website access",
+
+  // The page
+  partsLabel: "Parts of API and MCP",
+  toolsPart: "Claude and scripts",
+  intro: "Let your website show the visible posts of this Studio. It asks for them with a key of its own.",
+
+  emptyTitle: "Give your website a key",
+  emptyBody:
+    "With it, your website reads the visible posts of one app. It cannot see drafts, hidden or scheduled posts, and it cannot change anything.",
+  noApps: "Add an app on Integrations first. A key always belongs to one app.",
+  toIntegrations: "Open Integrations",
+  memberTitle: (connected: boolean) => (connected ? "Website access is set up" : "No website is connected"),
+  memberBody:
+    "Only an Owner makes and ends keys. The guide below is open to everyone, for whoever builds the website.",
+  httpsTitle: "Set up https first",
+
+  statusTitle: (n: number) => (n === 0 ? "No key works any more" : `${websites(n)} a key`),
+  statusBody: "They can read visible posts and nothing else.",
+  statusEnded: "Every key is past its last day. Create a new one to connect the website again.",
+  busyTitle: "More requests than allowed",
+  busyKey: (name: string, refused: number) =>
+    `The key of ${name} is over its limit. ${number(refused)} requests were refused in the last hour.`,
+  busyBody:
+    "The Studio itself works as usual. If these requests are not from your website, end the key and make a new one.",
+  pausedTitle: "Website access is paused",
+  pausedBody:
+    "Every key gets the answer 503 and no post leaves the Studio. Websites that keep a copy go on showing it.",
+  pause: "Pause website access",
+  pauseTitle: "Pause website access?",
+  pauseBody:
+    "All websites get no more posts until you resume. Use it when requests come in that you do not know.",
+  pausing: "Pausing",
+  pausedToast: "Website access is paused.",
+  resume: "Resume website access",
+  resuming: "Resuming",
+  resumedToast: "Website access works again.",
+
+  keysLabel: "Keys of websites",
+  keyOf: (app: string, lastFour: string) => `${app}, key ends in ${lastFour}`,
+  lastUsed: "Last used",
+  never: "Never",
+  lastDay: "Last 24 hours",
+  noRequests: "No requests",
+  counted: (answered: number, refused: number) => `${number(answered)} answered, ${number(refused)} refused`,
+  limit: "Limit",
+  perMinute: (n: number) => `${n} a minute`,
+  ends: "Works until",
+  ended: "Past its last day",
+  endKey: "End key",
+  endLabel: (name: string) => `End key of ${name}`,
+  endTitle: (name: string) => `End the key of ${name}?`,
+  endBody:
+    "The website gets no more posts from its next request on. It keeps showing the copy it has, if it keeps one. An ended key cannot be turned on again. To change a key without a gap, create the new one first, put it into the website, then end this one.",
+  ending: "Ending",
+  endedToast: (name: string) => `The key of ${name} was ended.`,
+
+  // Creating
+  create: "Create a key",
+  createTitle: "Create a key for a website",
+  createSubmit: "Create key",
+  creating: "Creating",
+  nameLabel: "Name",
+  nameHelp: "So you know it later, for example the address of the website.",
+  appLabel: "App",
+  appHelp: "The key reads this app's visible posts only.",
+  limitLabel: "Requests a minute",
+  limitHelp: "120 is enough for a website that keeps a copy.",
+  daysLabel: "Works until",
+  daysHelp: "Home reminds you 30 days before.",
+  days: (days: number, date: string) => `${date} (${days === 365 ? "one year" : `${days} days`})`,
+  onceTitle: (name: string) => `The key of ${name}`,
+  onceBody: "Copy it now. The Studio keeps only a fingerprint of it and cannot show it again.",
+  onceLabel: "Key",
+  onceWhere: "It belongs in your website's environment settings as PRESSIZO_CONTENT_KEY.",
+  onceDone: "I have copied it",
+  cancel: "Cancel",
+
+  // The guide
+  guideTitle: "Connect it",
+  guideIntro: "For whoever builds the website. The examples use the app you choose here.",
+  step1: "1. Keep the key on the server",
+  step1Body:
+    "Put both values into your website's environment settings. Never write the key into a page, an app or a repository: everyone who opens the page could read it.",
+  envLabel: "Environment settings",
+  step2: "2. Ask for the posts",
+  step2Label: "Request",
+  onePost: "One post comes as post, with its text as Markdown and as safe HTML:",
+  onePostLabel: "Address of one post",
+  description: "Description of every field (OpenAPI)",
+  step3: "3. Show what comes back",
+  answerLabel: "Answer",
+  step3Body:
+    "No visible post gives an empty list. A hidden post answers 404, the same as an address that never existed.",
+  step4: "4. Keep a copy",
+  step4Body:
+    "Let your website keep each answer for a minute or longer, as in the Next.js example. Visitors then reach your website's copy and not the Studio.",
+
+  leavesTitle: "What leaves the Studio",
+  sent: "Sent",
+  sentList: [
+    "Visible posts of the key's app, as last saved",
+    "Title, description, date, tags and search fields",
+    "The text, without scripts",
+    "Pictures that a visible post uses",
+  ],
+  neverSent: "Never sent",
+  neverSentList: [
+    "Drafts and unsaved changes",
+    "Hidden, scheduled and deleted posts, or that they exist",
+    "Names and addresses of members",
+    "Review notes, history and social posts",
+  ],
+
+  limitsTitle: "Limits and protection",
+  limits: (l: { wrongKeys: number; places: number; pictures: number }) =>
+    [
+      [
+        "Connection",
+        "A key can be created only when the Studio's address starts with https, so nobody on the way can read it. A Studio on your own computer is the exception.",
+      ],
+      ["Each key", "The requests a minute you chose. Then the answer is 429 with the seconds to wait."],
+      [
+        "Wrong keys",
+        `After ${l.wrongKeys} in a quarter of an hour, the network address is refused for that time. A made-up key is turned away without asking the database.`,
+      ],
+      [
+        "All websites together",
+        `At most ${l.places} requests for posts and ${l.places} for pictures are worked on at the same moment, on database connections of their own. More get 503 at once, so writing and publishing in the Studio go on.`,
+      ],
+      [
+        "Pictures",
+        `${l.pictures} a minute for each network address. They need no key, because visitors' browsers load them. A picture can stay in a browser for up to a day after its post was hidden.`,
+      ],
+      [
+        "Very large attacks",
+        "No program on your server can stop a flood that fills the server's line. It has to be stopped before it arrives. Put Cloudflare or a similar service in front of the Studio.",
+      ],
+    ] as const,
+  shield: "What to set there",
+  shieldTitle: "A shield in front of the Studio",
+  shieldList: [
+    "Send the Studio's address through the service, and let your server accept traffic from that service only.",
+    "Keep pictures there: everything under /api/content/v1/*/images/.",
+    "Do not keep answers that carry a key.",
+    "Limit /api/content/ to 1,000 requests a minute for each network address.",
+    "Tell the Studio which header names the visitor's network address (CLIENT_IP_HEADER in the server's settings), so its own limits count the right one. Without that, limits for each network address are off and only the others work.",
+  ],
+  close: "Close",
+} as const;
+
+/** Stands in for the app while the Studio has none. */
+export const NO_APP = "your-app";
+
+export const envExample = (host: string): string =>
+  `PRESSIZO_URL=${host}\nPRESSIZO_CONTENT_KEY=   # paste the key here`;
+
+export const REQUEST_EXAMPLES = [
+  {
+    id: "next",
+    label: "Next.js",
+    code: (app: string) => `// app/blog/page.tsx, runs on the server only
+const res = await fetch(
+  \`\${process.env.PRESSIZO_URL}/api/content/v1/${app}/posts\`,
+  {
+    headers: { Authorization: \`Bearer \${process.env.PRESSIZO_CONTENT_KEY}\` },
+    next: { revalidate: 60 }, // ask again after a minute at the earliest
+  },
+);
+if (!res.ok) throw new Error(\`Posts: \${res.status}\`);
+const { posts } = await res.json();`,
+  },
+  {
+    id: "astro",
+    label: "Astro",
+    code: (app: string) => `---
+// src/pages/blog/index.astro, runs on the server or at build time
+const res = await fetch(
+  \`\${import.meta.env.PRESSIZO_URL}/api/content/v1/${app}/posts\`,
+  { headers: { Authorization: \`Bearer \${import.meta.env.PRESSIZO_CONTENT_KEY}\` } },
+);
+if (!res.ok) throw new Error(\`Posts: \${res.status}\`);
+const { posts } = await res.json();
+---`,
+  },
+  {
+    id: "curl",
+    label: "curl",
+    code: (app: string) => `curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/posts"`,
+  },
+] as const;
+
+export const answerExample = (host: string, app: string): string => `{
+  "posts": [
+    {
+      "id": "0f6c2c1e-...",
+      "slug": "sync-stock",
+      "title": "Sync stock",
+      "description": "How stock stays in step.",
+      "date": "2027-01-10",
+      "updatedAt": "2027-01-10T08:00:00.000Z",
+      "cover": {
+        "url": "${host}/api/content/v1/${app}/images/stock-1a2b3c4d.webp",
+        "alt": "Two shelves with the same boxes",
+        "width": 1600,
+        "height": 900
+      },
+      "tags": ["stock"],
+      "seoTitle": null,
+      "canonicalUrl": null
+    }
+  ],
+  "nextCursor": null
+}`;

@@ -1,0 +1,22 @@
+{
+  "name": "@studio/worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "start": "tsx src/main.ts",
+    "backup": "tsx src/backup-cli.ts backup",
+    "backup:list": "tsx src/backup-cli.ts list",
+    "backup:restore": "tsx src/backup-cli.ts restore"
+  },
+  "dependencies": {
+    "@studio/core": "workspace:*",
+    "@studio/github": "workspace:*",
+    "@studio/networks": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "pg-boss": "12.43.0",
+    "tsx": "4.23.16"
+  }
+}

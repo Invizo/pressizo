@@ -1,0 +1,215 @@
+import { createHash } from "node:crypto";
+import { hmac, safeEqual } from "../auth/hash";
+import { renderForWebsite } from "../blog/markdown";
+import { getSiteProfile } from "../site/store";
+import {
+  notFound,
+  refusal,
+  unavailable,
+  WEBSITE_MESSAGES,
+  withKey,
+  withoutKey,
+  type WebsiteDeps,
+} from "./guard";
+import {
+  picturesOf,
+  readVisiblePicture,
+  readVisiblePost,
+  readVisiblePosts,
+  type ListedPost,
+  type Place,
+  type PostPicture,
+} from "./read";
+
+/** What a website asks for, answered. The routes under /api/content/v1 only call these. */
+
+export const PAGE_SIZE = 20;
+export const MOST_ON_A_PAGE = 100;
+/** How long a browser may take for one picture before the rest is dropped. */
+const SENDING_MS = 30_000;
+const DAY_SECONDS = 86_400;
+
+const bad = (message: string) => refusal(400, "invalid_input", message);
+const tagOf = (content: string) =>
+  `"${createHash("sha256").update(content).digest("base64url").slice(0, 27)}"`;
+
+/** Whether the asker has this very content. A proxy that compresses puts W/ in front of the mark. */
+function hasIt(request: Request, etag: string): boolean {
+  const sent = request.headers.get("if-none-match");
+  return !!sent && sent.split(",").some((t) => [etag, `W/${etag}`, "*"].includes(t.trim()));
+}
+
+const bodyFor = <T>(request: Request, body: T): T | null => (request.method === "HEAD" ? null : body);
+
+const keyed = (etag: string) => ({ etag, "cache-control": "private, no-cache", vary: "Authorization" });
+
+function jsonAnswer(request: Request, etag: string, content: string): Response {
+  return new Response(bodyFor(request, content), {
+    headers: { ...keyed(etag), "content-type": "application/json; charset=utf-8" },
+  });
+}
+const sameAsBefore = (headers: Record<string, string>) => new Response(null, { status: 304, headers });
+
+/** The place after which a page starts. Signed, so nobody has to guess what a made-up one would do to the query. */
+const cursorTag = (secret: string, app: string, place: string) =>
+  hmac(secret, "website-cursor", `${app}\0${place}`).slice(0, 20);
+
+const cursorFor = (secret: string, app: string, { date, id }: Place): string =>
+  Buffer.from(`${date}|${id}|${cursorTag(secret, app, `${date}|${id}`)}`).toString("base64url");
+
+function readCursor(secret: string, app: string, value: string): Place | null {
+  if (value.length > 200) return null;
+  const [date = "", id = "", tag = "", ...rest] = Buffer.from(value, "base64url").toString("utf8").split("|");
+  return rest.length === 0 && safeEqual(tag, cursorTag(secret, app, `${date}|${id}`)) ? { date, id } : null;
+}
+
+const pictureAddress = (deps: WebsiteDeps, app: string, file: string) =>
+  `${deps.appUrl.replace(/\/+$/, "")}/api/content/v1/${app}/images/${file}`;
+
+function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: ReadonlyMap<string, PostPicture>) {
+  const cover = row.cover ? pictures.get(row.cover.trim()) : undefined;
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    date: row.date,
+    updatedAt: row.updatedAt.toISOString(),
+    cover: cover
+      ? {
+          url: pictureAddress(deps, app, cover.file),
+          alt: row.coverAlt ?? "",
+          width: cover.width,
+          height: cover.height,
+        }
+      : null,
+    tags: row.tags,
+    seoTitle: row.seoTitle,
+    canonicalUrl: row.canonicalUrl,
+  };
+}
+
+export function answerPosts(deps: WebsiteDeps, request: Request, app: string): Promise<Response> {
+  return withKey(deps, request, app, async () => {
+    const query = new URL(request.url).searchParams;
+    const wanted = query.get("limit");
+    const limit = wanted === null ? PAGE_SIZE : /^\d{1,3}$/.test(wanted) ? Number(wanted) : 0;
+    if (limit < 1 || limit > MOST_ON_A_PAGE)
+      return bad(`"limit" has to be a whole number from 1 to ${MOST_ON_A_PAGE}.`);
+    const sent = query.get("cursor");
+    const after = sent === null ? null : readCursor(deps.secret, app, sent);
+    if (sent !== null && !after)
+      return bad('"cursor" has to be the "nextCursor" of an answer of this Studio for the same app.');
+
+    const rows = await readVisiblePosts(deps.db, app, limit, after);
+    const page = rows.slice(0, limit);
+    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), app, page);
+    const content = JSON.stringify({
+      posts: page.map((row) => listed(deps, app, row, pictures)),
+      nextCursor: rows.length > limit ? cursorFor(deps.secret, app, page.at(-1)!) : null,
+    });
+    const etag = tagOf(content);
+    return hasIt(request, etag) ? sameAsBefore(keyed(etag)) : jsonAnswer(request, etag, content);
+  });
+}
+
+/** Raised when the HTML of an unchanged post would come out differently, so websites do not keep the old one. */
+const HTML_VERSION = 1;
+
+export function answerPost(
+  deps: WebsiteDeps,
+  request: Request,
+  app: string,
+  slug: string,
+): Promise<Response> {
+  return withKey(deps, request, app, async () => {
+    const row = await readVisiblePost(deps.db, app, slug);
+    if (!row) return notFound();
+    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), app, [row]);
+    const addresses = new Map(
+      [...pictures].map(([src, p]) => [
+        src,
+        { src: pictureAddress(deps, app, p.file), width: p.width, height: p.height },
+      ]),
+    );
+    const post = { ...listed(deps, app, row, pictures), markdown: withAddresses(row.body, addresses) };
+    const etag = tagOf(`${HTML_VERSION}${JSON.stringify(post)}`);
+    if (hasIt(request, etag)) return sameAsBefore(keyed(etag));
+    const html = renderForWebsite(row.body, addresses);
+    return jsonAnswer(request, etag, JSON.stringify({ post: { ...post, html } }));
+  });
+}
+
+/** The writer's text names pictures by their address on the site. A website that renders it itself needs the full one. */
+function withAddresses(body: string, addresses: ReadonlyMap<string, { src: string }>): string {
+  return body.replace(
+    /(!\[[^\]]{0,1000}\]\(\s*<?)([^)\s>]+)/g,
+    (all, start: string, src: string) => `${start}${addresses.get(src)?.src ?? src}`,
+  );
+}
+
+export function answerPicture(
+  deps: WebsiteDeps,
+  request: Request,
+  app: string,
+  file: string,
+): Promise<Response> {
+  return withoutKey(deps, request, async (signal, network) => {
+    const picture = await readVisiblePicture(deps.db, await getSiteProfile(deps.db), app, file);
+    if (!picture) return notFound();
+    // The name holds the file's ID, and a file never changes.
+    const etag = `"${picture.file}"`;
+    const headers = { etag, "cache-control": `public, max-age=${DAY_SECONDS}` };
+    if (hasIt(request, etag)) return sameAsBefore(headers);
+    const about = {
+      ...headers,
+      "content-type": picture.mimeType,
+      "content-length": String(picture.sizeBytes),
+      "x-content-type-options": "nosniff",
+    };
+    if (request.method === "HEAD") return new Response(null, { headers: about });
+    const release = deps.state.sending.take(picture.sizeBytes, network);
+    if (!release) return unavailable("busy", WEBSITE_MESSAGES.busy, 2);
+    try {
+      const bytes = await deps.store.get(picture.storageKey, signal);
+      signal.throwIfAborted();
+      return new Response(slowly(bytes, release), {
+        headers: { ...about, "content-length": String(bytes.length) },
+      });
+    } catch (error) {
+      release();
+      throw error;
+    }
+  });
+}
+
+const PART_BYTES = 64 * 1024;
+
+/** Hands out the bytes as fast as the browser takes them, and lets go of them at the end, whatever that is. */
+function slowly(bytes: Buffer, release: () => void): ReadableStream<Uint8Array> {
+  let at = 0;
+  let timer: NodeJS.Timeout | undefined;
+  const end = () => {
+    clearTimeout(timer);
+    release();
+  };
+  return new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        timer = setTimeout(() => {
+          release();
+          controller.error(new Error("The browser took too long for a picture."));
+        }, SENDING_MS);
+        timer.unref();
+      },
+      pull(controller) {
+        if (at < bytes.length) controller.enqueue(new Uint8Array(bytes.subarray(at, (at += PART_BYTES))));
+        if (at < bytes.length) return;
+        end();
+        controller.close();
+      },
+      cancel: end,
+    },
+    { highWaterMark: 0 },
+  );
+}

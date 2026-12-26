@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security weakness
+    url: https://github.com/Invizo/pressizo/security/advisories/new
+    about: Please report it here, privately, and not as an issue.

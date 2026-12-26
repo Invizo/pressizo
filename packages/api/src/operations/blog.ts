@@ -1,0 +1,701 @@
+import { checkPost } from "@studio/core/blog/check-db";
+import { DELETE_WORD } from "@studio/core/blog/delete-word";
+import { BODY_MAX, editorState, FIELD_LIMITS, saveDraft } from "@studio/core/blog/draft";
+import { getPost, listPostsAfter, POST_STATUSES, type PostRow } from "@studio/core/blog/list";
+import { getSiteProfile } from "@studio/core/site/store";
+import { createPost } from "@studio/github/blog/create";
+import {
+  deletePost,
+  loadHistory,
+  readVersion,
+  restoreDeleted,
+  restoreVersion,
+} from "@studio/github/blog/history";
+import { approvePost, REVIEW_NOTE_MAX, sendBack, sendForReview } from "@studio/github/blog/review";
+import { savePost } from "@studio/github/blog/save";
+import {
+  cancelSchedule,
+  makeHidden,
+  makeVisible,
+  schedulePost,
+  type VisibilityOutcome,
+} from "@studio/github/blog/visibility";
+import { z } from "zod";
+import {
+  createdKey,
+  idField,
+  iso,
+  isoOrNull,
+  notFound,
+  operation,
+  OperationError,
+  requireZone,
+  pageInput,
+  pageOf,
+  pageOutput,
+  postDepsOf,
+  requirePublish,
+  requireRevision,
+  revisionField,
+  revisionOf,
+  time,
+  unwrap,
+  type Operation,
+  type OperationContext,
+  type Problem,
+} from "../operation";
+import { createdCursor } from "./keyset";
+import { appField, requireApp } from "./studio";
+
+/** Blog posts: reading, writing, and what the site shows. */
+
+const POST = "That post";
+const id = idField("the post");
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const status = z
+  .enum(POST_STATUSES)
+  .describe(
+    "hidden: a draft. in_review, scheduled, visible: on the site. failed: a planned publish did not work.",
+  );
+
+async function postOf(ctx: OperationContext, postId: string): Promise<PostRow> {
+  const post = await getPost(ctx.studio.db, ctx.session, postId);
+  if (!post) throw notFound(POST);
+  return post;
+}
+
+const linkOf = (ctx: OperationContext, postId: string) => new URL(`/posts/${postId}`, ctx.studio.appUrl).href;
+
+/** Visible, or on its way there without anyone acting again. */
+const isLive = (post: PostRow) => post.status === "visible" || post.status === "scheduled";
+
+type Refusal = { ok: false; status: number; code: string; message: string; problems?: unknown };
+
+/**
+ * As `unwrap`. A newer file on GitHub cannot be settled by reading the post again, so the answer says who settles it
+ * and where.
+ */
+function settled<R extends { ok: true } | Refusal>(
+  ctx: OperationContext,
+  postId: string,
+  result: R,
+): Extract<R, { ok: true }> {
+  if (!result.ok && result.code === "conflict")
+    throw new OperationError(
+      409,
+      "conflict",
+      `${result.message} A member does that in the Studio: ${linkOf(ctx, postId)}`,
+    );
+  return unwrap(result as { ok: true } | (Refusal & { problems?: Problem[] })) as Extract<R, { ok: true }>;
+}
+
+/** What a changing call answers: never the text, because a repeat key keeps the answer. */
+const changed = {
+  id,
+  status,
+  revision: z.string().describe("The new revision, for the next change."),
+  scheduledAt: time.nullable(),
+  message: z.string().describe("What happened, in the Studio's words."),
+};
+
+async function changedPost(ctx: OperationContext, postId: string, message: string) {
+  const post = await postOf(ctx, postId);
+  return {
+    id: post.id,
+    status: post.status,
+    revision: revisionOf(post),
+    scheduledAt: isoOrNull(post.scheduledAt),
+    message,
+  };
+}
+
+const problemsField = z
+  .array(z.object({ field: z.string(), message: z.string() }))
+  .describe("What has to be fixed before the post can be saved to the site's repository. Empty: nothing.");
+
+async function problemsOf(ctx: OperationContext, post: PostRow) {
+  const { fields, body } = editorState(post);
+  const { problems } = await checkPost(ctx.studio.db, {
+    postId: post.id,
+    app: post.appSlug,
+    fields,
+    body,
+    site: await getSiteProfile(ctx.studio.db),
+    saved: post,
+  });
+  return problems.map(({ field, message }) => ({ field, message }));
+}
+
+// Reading
+
+const listPosts = operation({
+  name: "list_posts",
+  title: "List blog posts",
+  description:
+    "Blog posts of the apps this tool reaches, newest first, without their text. Only apps whose blog is on. Read one with get_post.",
+  area: "blog",
+  scope: "read",
+  permissions: ["blog.view"],
+  http: { method: "GET", path: "/posts" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({
+    ...pageInput,
+    app: appField.optional().describe("Only posts of this app."),
+    status: status.optional(),
+    author: z.string().max(200).optional().describe("Only posts of this author, by the full name."),
+    search: z.string().max(200).optional().describe("Part of the title or address."),
+  }),
+  output: z.object({
+    posts: z.array(
+      z.object({
+        id,
+        app: z.string().describe("The app's short name."),
+        title: z.string().describe("The saved title."),
+        slug: z.string().describe("The last part of the post's address on the site."),
+        status,
+        author: z.string().describe("Who wrote it."),
+        date: z.string().describe("The date shown on the site, as 2027-01-31."),
+        scheduledAt: time.nullable(),
+        createdAt: time,
+        updatedAt: time,
+      }),
+    ),
+    ...pageOutput,
+  }),
+  async run(ctx, { limit, cursor, app, ...filters }) {
+    if (app !== undefined) await requireApp(ctx, app);
+    const rows = await listPostsAfter(
+      ctx.studio.db,
+      ctx.session,
+      { app: app ?? null, ...filters },
+      createdCursor(cursor),
+      limit + 1,
+    );
+    const page = pageOf(rows, createdKey, { limit });
+    return {
+      posts: page.items.map((p) => ({
+        id: p.id,
+        app: p.appSlug,
+        title: p.title,
+        slug: p.slug,
+        status: p.status,
+        author: p.authorName,
+        date: p.date,
+        scheduledAt: isoOrNull(p.scheduledAt),
+        createdAt: iso(p.createdAt),
+        updatedAt: iso(p.updatedAt),
+      })),
+      nextCursor: page.nextCursor,
+    };
+  },
+});
+
+const readPost = operation({
+  name: "get_post",
+  title: "Read a blog post",
+  description:
+    "One post with its text as the editor shows it: the unsaved draft when there is one, else the saved post. Send `revision` back with every change.",
+  area: "blog",
+  scope: "read",
+  permissions: ["blog.view"],
+  http: { method: "GET", path: "/posts/{id}" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id }),
+  output: z.object({
+    id,
+    app: z.string().describe("The app's short name."),
+    status,
+    revision: z.string().describe("Send it back when you change the post."),
+    title: z.string().describe("The title."),
+    slug: z.string().describe("The last part of the address on the site."),
+    description: z.string().describe("The short description under the title, for search engines and lists."),
+    date: z.string().describe("The date shown on the site, as 2027-01-31."),
+    cover: z.string().describe("The address of the cover image. Empty: none."),
+    coverAlt: z.string().describe("What the cover image shows."),
+    seoTitle: z.string().describe("Sent to the site when its setup has a field for it."),
+    canonicalUrl: z.string().describe("Sent to the site when its setup has a field for it."),
+    tags: z.array(z.string()).describe("Sent to the site when its setup has a field for it."),
+    body: z.string().describe("The text, in Markdown."),
+    unsavedChanges: z
+      .boolean()
+      .describe("true: this text is newer than the one in the site's repository. save_post puts it there."),
+    problems: problemsField,
+    author: z.string().describe("Who wrote it."),
+    scheduledAt: time.nullable(),
+    reviewNote: z
+      .string()
+      .nullable()
+      .describe("What the reviewer asked to change, after a post was sent back."),
+    lastError: z.string().nullable().describe("Why the planned publish did not work."),
+    createdAt: time,
+    updatedAt: time,
+    link: z.string().describe("The post in the Studio."),
+  }),
+  async run(ctx, input) {
+    const post = await postOf(ctx, input.id);
+    const state = editorState(post);
+    return {
+      id: post.id,
+      app: post.appSlug,
+      status: post.status,
+      revision: revisionOf(post),
+      ...state.fields,
+      body: state.body,
+      unsavedChanges: state.hasDraft || post.fileSha === null,
+      problems: await problemsOf(ctx, post),
+      author: post.authorName,
+      scheduledAt: isoOrNull(post.scheduledAt),
+      reviewNote: post.reviewNote,
+      lastError: post.lastError,
+      createdAt: iso(post.createdAt),
+      updatedAt: iso(post.updatedAt),
+      link: linkOf(ctx, post.id),
+    };
+  },
+});
+
+const versionField = z
+  .string()
+  .regex(/^[0-9a-f]{7,40}$/i, "Use a version from get_post_history.")
+  .describe("The version's ID from get_post_history.");
+
+const postHistory = operation({
+  name: "get_post_history",
+  title: "Versions of a blog post",
+  description:
+    "The last 30 saved versions of a post, newest first, from the site's repository. With `version` the answer also holds the whole file of that version, to compare it or before restore_post_version.",
+  area: "blog",
+  scope: "read",
+  permissions: ["blog.view"],
+  http: { method: "GET", path: "/posts/{id}/history" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id, version: versionField.optional() }),
+  output: z.object({
+    versions: z.array(
+      z.object({
+        version: z.string().describe("The version's ID."),
+        message: z.string().describe("What was done."),
+        author: z.string().describe("Who saved it."),
+        at: time,
+        current: z.boolean().describe("true: this is what the repository holds now."),
+      }),
+    ),
+    stale: z.boolean().describe("true: GitHub did not answer, so this is the list as it was last seen."),
+    file: z.string().nullable().describe("The file of the version you asked for, with its fields on top."),
+  }),
+  async run(ctx, { id: postId, version }) {
+    await postOf(ctx, postId);
+    const deps = await postDepsOf(ctx);
+    const history = unwrap(await loadHistory(deps, ctx.session, postId));
+    const one = version === undefined ? null : unwrap(await readVersion(deps, ctx.session, postId, version));
+    return {
+      versions: history.revisions.map((r) => ({
+        version: r.sha,
+        message: r.message,
+        author: r.authorName,
+        at: iso(new Date(r.date)),
+        current: r.current,
+      })),
+      stale: history.stale,
+      file: one?.text ?? null,
+    };
+  },
+});
+
+// Writing
+
+const newPost = operation({
+  name: "create_post",
+  title: "Create a blog post",
+  description:
+    "Starts a hidden post for one app with a title; its address is made from the title. Write the rest with update_post_draft.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({
+    app: appField,
+    title: z.string().trim().min(1, "Write a title first.").max(200).describe("The title."),
+    date: z
+      .string()
+      .regex(DAY, "Write the day as 2027-01-31.")
+      .optional()
+      .describe("The date shown on the site, as 2027-01-31. Today when left out."),
+  }),
+  output: z.object({
+    ...changed,
+    slug: z.string().describe("The last part of the address on the site."),
+    link: z.string().describe("The post in the Studio."),
+  }),
+  async run(ctx, { app, title, date }) {
+    const { db, timeZone, now } = ctx.studio;
+    const made = unwrap(
+      await createPost({ db, timeZone, now }, ctx.session, ctx.actor, {
+        app,
+        title,
+        ...(date === undefined ? {} : { date }),
+      }),
+    );
+    const post = await postOf(ctx, made.id);
+    return {
+      ...(await changedPost(ctx, made.id, "Created as a hidden draft.")),
+      slug: post.slug,
+      link: linkOf(ctx, made.id),
+    };
+  },
+});
+
+const fieldText = (max: number, what: string) => z.string().max(max).optional().describe(what);
+
+const updateDraft = operation({
+  name: "update_post_draft",
+  title: "Change a blog post's draft",
+  description:
+    "Changes the fields you send and keeps the others. The change stays a draft in the Studio: the site and its repository are not touched until save_post. The answer lists what still has to be fixed.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "PATCH", path: "/posts/{id}" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({
+    id,
+    revision: revisionField,
+    title: fieldText(FIELD_LIMITS.title, "The title, on one line."),
+    slug: fieldText(FIELD_LIMITS.slug, "The last part of the address: small letters, digits and hyphens."),
+    description: fieldText(
+      FIELD_LIMITS.description,
+      "One or two sentences. studio_info says how long the site allows it to be.",
+    ),
+    date: z
+      .string()
+      .regex(DAY, "Write the day as 2027-01-31.")
+      .optional()
+      .describe("The date shown on the site, as 2027-01-31."),
+    cover: fieldText(
+      FIELD_LIMITS.cover,
+      "The cover image: the blogAddress of a file, from upload_image or get_file. Empty removes it.",
+    ),
+    coverAlt: fieldText(FIELD_LIMITS.coverAlt, "What the cover image shows, for people who cannot see it."),
+    seoTitle: fieldText(
+      FIELD_LIMITS.seoTitle,
+      "A title for search engines. Sent to the site when its setup has a field for it.",
+    ),
+    canonicalUrl: fieldText(
+      FIELD_LIMITS.canonicalUrl,
+      "The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it.",
+    ),
+    tags: z
+      .array(z.string().max(FIELD_LIMITS.tag))
+      .max(FIELD_LIMITS.tags)
+      .optional()
+      .describe("Replaces all tags. Sent to the site when its setup has a field for it."),
+    body: fieldText(
+      BODY_MAX,
+      "The whole text in Markdown; it replaces the old text. Images use a file's blogAddress.",
+    ),
+  }),
+  output: z.object({ ...changed, problems: problemsField }),
+  async run(ctx, { id: postId, revision, body, ...given }) {
+    const fields = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+    if (body === undefined && Object.keys(fields).length === 0)
+      throw new OperationError(400, "invalid_input", "Nothing to change was sent.", {
+        problems: [{ field: "body", message: "Send at least one field to change, such as title or body." }],
+      });
+    const post = await postOf(ctx, postId);
+    requireRevision(post, revision);
+    const now = editorState(post);
+    unwrap(
+      await saveDraft(
+        ctx.studio.db,
+        ctx.session,
+        postId,
+        { body: body ?? now.body, fields: { ...now.fields, ...fields } },
+        ctx.studio.now(),
+      ),
+    );
+    return {
+      ...(await changedPost(ctx, postId, "The draft was changed. The site is as it was.")),
+      problems: await problemsOf(ctx, await postOf(ctx, postId)),
+    };
+  },
+});
+
+const saveToSite = operation({
+  name: "save_post",
+  title: "Save a blog post",
+  description:
+    "Checks the draft against the site's rules and commits it, with its images, to the site's repository. A hidden post stays hidden. Saving a visible or scheduled post changes the site, so it needs the publish scope.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts/{id}/save" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id, revision: revisionField }),
+  output: z.object({
+    ...changed,
+    commit: z.string().nullable().describe("The commit on GitHub. null: nothing had changed."),
+  }),
+  async run(ctx, { id: postId, revision }) {
+    const post = await postOf(ctx, postId);
+    if (isLive(post)) requirePublish(ctx, "blog.publish");
+    requireRevision(post, revision);
+    const deps = await postDepsOf(ctx);
+    const saved = settled(ctx, postId, await savePost(deps, ctx.session, ctx.actor, postId));
+    return {
+      ...(await changedPost(
+        ctx,
+        postId,
+        saved.unchanged
+          ? "Nothing had changed, so nothing was committed."
+          : "Saved to the site's repository.",
+      )),
+      commit: saved.commitSha,
+    };
+  },
+});
+
+const restorePostVersion = operation({
+  name: "restore_post_version",
+  title: "Go back to an older version",
+  description:
+    "Makes the post equal to an older version, as a new commit. The unsaved draft is dropped. Needs the publish scope when the post is visible or scheduled, or when the older version was visible.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts/{id}/restore" },
+  marks: { destructive: true, public: true },
+  input: z.strictObject({ id, revision: revisionField, version: versionField }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, revision, version }) {
+    const post = await postOf(ctx, postId);
+    if (isLive(post)) requirePublish(ctx, "blog.publish");
+    requireRevision(post, revision);
+    const deps = await postDepsOf(ctx);
+    const result = await restoreVersion(deps, ctx.session, ctx.actor, postId, version);
+    // The service refuses before it commits when the older version was visible; the tool should hear which right is missing.
+    if (!result.ok && result.code === "forbidden") requirePublish(ctx, "blog.publish");
+    return changedPost(ctx, postId, settled(ctx, postId, result).message);
+  },
+});
+
+const removePost = operation({
+  name: "delete_post",
+  title: "Delete a blog post",
+  description:
+    "Deletes a post and removes its file from the site's repository with a commit. undelete_post brings it back. Needs the publish scope when the post is visible or scheduled.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.delete"],
+  http: { method: "DELETE", path: "/posts/{id}" },
+  marks: { destructive: true, public: true },
+  input: z.strictObject({ id, revision: revisionField }),
+  output: z.object({
+    id,
+    deleted: z.literal(true).describe("The post is gone from the list."),
+    message: z.string().describe("What happened, in the Studio's words."),
+  }),
+  async run(ctx, { id: postId, revision }) {
+    const post = await postOf(ctx, postId);
+    if (isLive(post)) requirePublish(ctx);
+    requireRevision(post, revision);
+    const deps = await postDepsOf(ctx);
+    // The page asks a person to type the word; here the ID and the revision confirm the delete.
+    const result = settled(ctx, postId, await deletePost(deps, ctx.session, ctx.actor, postId, DELETE_WORD));
+    return { id: postId, deleted: true as const, message: result.message };
+  },
+});
+
+const undeletePost = operation({
+  name: "undelete_post",
+  title: "Bring back a deleted blog post",
+  description:
+    "Brings a deleted post back as it was. Needs the publish scope when it was visible, because it then returns to the site.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.delete"],
+  http: { method: "POST", path: "/posts/{id}/undelete" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id }),
+  output: z.object(changed),
+  async run(ctx, { id: postId }) {
+    const deps = await postDepsOf(ctx);
+    const result = unwrap(
+      await restoreDeleted(deps, ctx.session, ctx.actor, postId, { onVisible: () => requirePublish(ctx) }),
+    );
+    return changedPost(ctx, postId, result.message);
+  },
+});
+
+const askForReview = operation({
+  name: "send_post_for_review",
+  title: "Send a blog post for review",
+  description:
+    "Saves the draft to the site's repository as a hidden post and asks the members who may publish to look at it.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts/{id}/send-for-review" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id, revision: revisionField }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, revision }) {
+    requireRevision(await postOf(ctx, postId), revision);
+    const deps = await postDepsOf(ctx);
+    settled(ctx, postId, await sendForReview(deps, ctx.session, ctx.actor, postId));
+    return changedPost(ctx, postId, "Sent for review. The members who may publish were told.");
+  },
+});
+
+// What the site shows
+
+const showPost = operation({
+  name: "show_post",
+  title: "Make a blog post visible",
+  description:
+    "Saves the draft and makes the post visible. The site shows it after its next deploy. Send the revision you read, so nobody's newer text goes out unread.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/show" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id, revision: revisionField }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, revision }) {
+    requireRevision(await postOf(ctx, postId), revision);
+    const deps = await postDepsOf(ctx);
+    return finish(ctx, postId, await makeVisible(deps, ctx.session, ctx.actor, postId));
+  },
+});
+
+const finish = async (ctx: OperationContext, postId: string, result: VisibilityOutcome) =>
+  changedPost(ctx, postId, settled(ctx, postId, result).message);
+
+const hidePost = operation({
+  name: "hide_post",
+  title: "Hide a visible blog post",
+  description: "Takes a visible post off the site. It leaves the site after its next deploy.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/hide" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id }),
+  output: z.object(changed),
+  async run(ctx, { id: postId }) {
+    await postOf(ctx, postId);
+    const deps = await postDepsOf(ctx);
+    return finish(ctx, postId, await makeHidden(deps, ctx.session, ctx.actor, postId));
+  },
+});
+
+const planPost = operation({
+  name: "schedule_post",
+  title: "Schedule a blog post",
+  description:
+    "Saves the draft now and makes the post visible at a time in the workspace time zone, which studio_info gives.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/schedule" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({
+    id,
+    revision: revisionField,
+    at: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Write the time as 2027-01-31T09:00.")
+      .describe("The local time in the workspace time zone, as 2027-01-31T09:00."),
+  }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, revision, at }) {
+    requireZone(ctx);
+    requireRevision(await postOf(ctx, postId), revision);
+    const deps = await postDepsOf(ctx);
+    return finish(ctx, postId, await schedulePost(deps, ctx.session, ctx.actor, postId, at));
+  },
+});
+
+const cancelPlan = operation({
+  name: "cancel_post_schedule",
+  title: "Cancel a blog post's schedule",
+  description: "The scheduled post stays hidden and goes back to the drafts.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/cancel-schedule" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id }),
+  output: z.object(changed),
+  async run(ctx, { id: postId }) {
+    await postOf(ctx, postId);
+    const deps = await postDepsOf(ctx);
+    return finish(ctx, postId, await cancelSchedule(deps, ctx.session, ctx.actor, postId));
+  },
+});
+
+const approve = operation({
+  name: "approve_post",
+  title: "Approve a blog post",
+  description:
+    "Accepts a post that waits for review and tells its author. It stays hidden until show_post or schedule_post.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/approve" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id, revision: revisionField }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, revision }) {
+    requireRevision(await postOf(ctx, postId), revision);
+    const deps = await postDepsOf(ctx);
+    unwrap(await approvePost(deps, ctx.session, ctx.actor, postId));
+    return changedPost(ctx, postId, "Approved. It stays hidden until it is made visible or scheduled.");
+  },
+});
+
+const sendPostBack = operation({
+  name: "send_post_back",
+  title: "Send a blog post back to its author",
+  description: "Returns a post that waits for review, with a note that says what has to change.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "POST", path: "/posts/{id}/send-back" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({
+    id,
+    note: z
+      .string()
+      .trim()
+      .min(1, "Write what needs to change, so the author knows what to do.")
+      .max(REVIEW_NOTE_MAX)
+      .describe("What has to change. The author reads it in the editor and by email."),
+  }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, note }) {
+    await postOf(ctx, postId);
+    const deps = await postDepsOf(ctx);
+    unwrap(await sendBack(deps, ctx.session, ctx.actor, postId, note));
+    return changedPost(ctx, postId, "Sent back to its author with your note.");
+  },
+});
+
+export const blogOperations: readonly Operation[] = [
+  listPosts,
+  readPost,
+  postHistory,
+  newPost,
+  updateDraft,
+  saveToSite,
+  restorePostVersion,
+  removePost,
+  undeletePost,
+  askForReview,
+  showPost,
+  hidePost,
+  planPost,
+  cancelPlan,
+  approve,
+  sendPostBack,
+];

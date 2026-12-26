@@ -1,0 +1,67 @@
+import { csrfTokenFor } from "@studio/core/auth/csrf";
+import { ownPictureUrl } from "@studio/core/auth/picture";
+import { redirect } from "next/navigation";
+import type { ShellApp } from "./apps";
+import { visibleHrefs } from "./nav";
+import { db } from "@studio/core/db/client";
+import { listAppOptions } from "@studio/core/team/apps";
+import { effectivePermissions } from "@studio/core/rbac/authorize";
+import { currentSession } from "./session";
+import { workspaceZone } from "./time-zone";
+
+export type ShellMember = {
+  email: string;
+  name: string;
+  roleName: string;
+  theme: string | null;
+  /** Address of the profile picture, or null. */
+  picture: string | null;
+};
+export type ShellContext = {
+  member: ShellMember;
+  apps: ShellApp[];
+  csrfToken: string;
+  timeZone: string;
+  /** Nobody has chosen the time zone yet, so nothing can be scheduled. */
+  zoneMissing: boolean;
+  /** May set up the workspace now, which includes choosing the time zone. */
+  canSetUp: boolean;
+  /** The pages this member sees: from the previewed role while previewing. */
+  visibleHrefs: string[];
+  /** Name of the role being previewed, or null. */
+  previewRoleName: string | null;
+  /** True when the member may start a preview (they hold "manage roles" as themselves). */
+  canPreview: boolean;
+};
+
+/**
+ * What the shell needs to draw itself, or null without a live session.
+ * The apps are the site's apps (apps table, filled from the registry by task 10.2) the member's scope allows.
+ */
+export async function findShellContext(): Promise<ShellContext | null> {
+  const session = await currentSession();
+  if (!session) return null;
+  const zone = await workspaceZone();
+  return {
+    member: {
+      email: session.member.email,
+      name: session.member.name,
+      roleName: session.role.name,
+      theme: session.member.theme,
+      picture: ownPictureUrl(session.member.image),
+    },
+    apps: await listAppOptions(db(), session.member.appScope),
+    csrfToken: csrfTokenFor(session.session.csrfSecret),
+    timeZone: zone.zone,
+    zoneMissing: !zone.chosen,
+    visibleHrefs: visibleHrefs(effectivePermissions(session)),
+    previewRoleName: session.preview?.name ?? null,
+    canSetUp: !session.preview && session.role.permissions.includes("workspace.setup"),
+    canPreview: session.role.permissions.includes("workspace.roles"),
+  };
+}
+
+/** The same for the signed-in pages: without a live session the visitor is sent to sign-in. */
+export async function getShellContext(): Promise<ShellContext> {
+  return (await findShellContext()) ?? redirect("/sign-in");
+}

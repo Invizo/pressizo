@@ -1,0 +1,298 @@
+name: CI
+
+# Runs on every push and pull request. It builds and scans images but never publishes one: image.yml does that.
+#
+# The pipeline is built for a wall-clock time under five minutes: every gate is its own parallel job with one cached
+# install, the web app is built once and shared, and the Playwright suite is split into lanes that run at the same
+# time. Nothing is dropped: each gate of tools/test-all.sh (lint, types, text, format, unit, integration, contract,
+# end-to-end, live) still runs. The end-to-end lanes run the stack as processes beside service containers; the
+# Docker images are built and scanned in the images job, and `docker compose -f compose.test.yaml run --rm test`
+# stays the full local run.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Vulnerability scanner, pinned by version and digest. Update both together on purpose.
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: pnpm test
+      - name: Live smoke test (skipped without LIVE_ variables, never reaches a real network)
+        run: pnpm test:live
+
+  hygiene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: pnpm check:text
+      - run: pnpm format:check
+      - name: Dependency audit (critical advisories fail the run)
+        run: pnpm audit --audit-level critical
+
+  # Integration and contract tests against throwaway services, the same images and settings as compose.test.yaml.
+  # The integration files run one after the other (fileParallelism is off), so they are split over three runners.
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+        env:
+          POSTGRES_USER: studio
+          POSTGRES_PASSWORD: studio
+          POSTGRES_DB: studio
+        ports: ["5432:5432"]
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U studio -d studio"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      s3:
+        image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+        env:
+          RUSTFS_ACCESS_KEY: studio-test
+          RUSTFS_SECRET_KEY: studio-test-secret
+          RUSTFS_ADDRESS: 0.0.0.0:9000
+        ports: ["9000:9000"]
+        options: >-
+          --tmpfs /data:mode=1777
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health || exit 1"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      mailpit:
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        ports: ["1025:1025", "8025:8025"]
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      NODE_ENV: test
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgres://studio:studio@localhost:5432/studio
+      OWNER_EMAIL: owner@example.com
+      ENCRYPTION_KEY: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM= # gitleaks:allow test-only value
+      AUTH_SECRET: test-only-auth-secret-not-for-real-use-000
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAIL_FROM: Pressizo <studio@example.com>
+      MAILPIT_URL: http://localhost:8025
+      S3_ENDPOINT: http://localhost:9000
+      S3_BUCKET: studio-media
+      S3_ACCESS_KEY_ID: studio-test
+      S3_SECRET_ACCESS_KEY: studio-test-secret
+      S3_FORCE_PATH_STYLE: "true"
+      GITHUB_WEBHOOK_SECRET: test-only-webhook-secret
+      WORKSPACE_TIME_ZONE: Europe/Berlin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      # The client on the runner may be older than the server, and pg_dump refuses a newer one.
+      - name: Take pg_dump and pg_restore from the Postgres container
+        run: |
+          echo "STUDIO_PG_CONTAINER=${{ job.services.postgres.id }}" >> "$GITHUB_ENV"
+          echo "$PWD/tools/local/pg-bin" >> "$GITHUB_PATH"
+      - name: Integration tests, part ${{ matrix.shard }} of 3
+        run: pnpm exec vitest run --project integration --passWithNoTests --shard=${{ matrix.shard }}/3
+      - name: Contract tests
+        if: matrix.shard == 1
+        run: pnpm exec vitest run --project contract --passWithNoTests
+
+  # Builds the Next.js standalone app once. The end-to-end lanes download it instead of each building it.
+  web-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - name: Cache the Next.js build cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm --filter @studio/web build
+      # The standalone folder holds symlinks, which upload-artifact does not keep, so it travels as one archive.
+      - name: Pack the standalone server and its static files
+        run: tar -C apps/web/.next -czf web-build.tgz standalone static
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-build
+          path: web-build.tgz
+          retention-days: 1
+          compression-level: 0
+
+  # The Playwright suite against the same stack as compose.test.yaml (web, setup web, worker, two mock servers,
+  # Postgres, S3, Mailpit from compose.test.yaml), split into lanes that run in parallel. Each lane has its own throwaway services, runs the
+  # setup project first, and covers whole Playwright projects or a numbered part of one (--shard), so every spec in
+  # every project runs exactly once. tools/ci/e2e-lane.sh takes each service's settings from compose.test.yaml.
+  e2e:
+    needs: web-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: desktop-light-1, args: "--project=desktop-light --shard=1/5" }
+          - { lane: desktop-light-2, args: "--project=desktop-light --shard=2/5" }
+          - { lane: desktop-light-3, args: "--project=desktop-light --shard=3/5" }
+          - { lane: desktop-light-4, args: "--project=desktop-light --shard=4/5" }
+          - { lane: desktop-light-5, args: "--project=desktop-light --shard=5/5" }
+          - { lane: mobile-dark-1, args: "--project=mobile-dark --shard=1/4" }
+          - { lane: mobile-dark-2, args: "--project=mobile-dark --shard=2/4" }
+          - { lane: mobile-dark-3, args: "--project=mobile-dark --shard=3/4" }
+          - { lane: mobile-dark-4, args: "--project=mobile-dark --shard=4/4" }
+          - { lane: story-1280-light, args: "--project=story-1280-light" }
+          - { lane: story-1280-dark, args: "--project=story-1280-dark" }
+          - { lane: story-390-light, args: "--project=story-390-light" }
+          - { lane: story-390-dark, args: "--project=story-390-dark" }
+          - { lane: setup-stack-desktop-light, args: "--project=setup-stack-desktop-light" }
+          - { lane: setup-stack-mobile-dark, args: "--project=setup-stack-mobile-dark" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Postgres, S3 and Mailpit come from compose.test.yaml; the pull runs while the install below does.
+      - name: Start the backing services
+        run: tools/ci/services.sh start
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-build
+          path: ${{ runner.temp }}
+      - name: Unpack the web build
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-build"
+          tar -xzf "$RUNNER_TEMP/web-build.tgz" -C "$RUNNER_TEMP/web-build"
+          mkdir -p "$RUNNER_TEMP/web-build/standalone/apps/web/.next"
+          mv "$RUNNER_TEMP/web-build/static" "$RUNNER_TEMP/web-build/standalone/apps/web/.next/static"
+          echo "WEB_BUILD_DIR=$RUNNER_TEMP/web-build/standalone" >> "$GITHUB_ENV"
+      # The names compose.test.yaml uses for its services, pointing at this runner.
+      - name: Map the service host names
+        run: |
+          echo "127.0.0.1 web postgres s3 mailpit" | sudo tee -a /etc/hosts
+          echo "127.0.0.2 mocks" | sudo tee -a /etc/hosts
+      - name: Cache the Playwright browser
+        id: browser
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.66.1-chromium-ubuntu-24.04
+      - name: Install Chromium and its system libraries
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Wait for the backing services
+        run: tools/ci/services.sh wait
+      - name: Playwright, lane ${{ matrix.lane }}
+        run: tools/ci/e2e-lane.sh ${{ matrix.args }}
+      - name: Show the service logs after a failure
+        if: failure()
+        run: for f in test-results/ci-logs/*.log; do echo "--- $f"; tail -60 "$f"; done
+      - name: Keep the Playwright results and traces after a failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-${{ matrix.lane }}
+          path: test-results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Builds the web and worker production targets (migrate is the worker image with another command), checks the user, and scans each with Trivy. The layer cache is kept in the Actions cache.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - web
+          - worker
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the ${{ matrix.target }} image (layers come from the cache)
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        with:
+          source: .
+          files: docker-bake.ci.hcl
+          targets: ${{ matrix.target }}
+          load: true
+          set: |
+            *.cache-from=type=gha,scope=ci-${{ matrix.target == 'web' && 'web' || 'worker' }}
+            *.cache-to=type=gha,scope=ci-${{ matrix.target == 'web' && 'web' || 'worker' }},mode=max
+      - name: The migrate image is the worker image with another start command, so the worker scan covers it
+        run: grep -qx 'FROM worker AS migrate' Dockerfile
+      - name: The image must not run as root
+        run: |
+          user="$(docker image inspect --format '{{.Config.User}}' invizo-studio-${{ matrix.target }}:ci)"
+          echo "image user: ${user:-<none>}"
+          test -n "$user" && test "$user" != "root" && test "$user" != "0"
+      - name: Cache the Trivy vulnerability database
+        id: trivy-cache-key
+        run: |
+          mkdir -p "$HOME/.cache/trivy"
+          echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.trivy-cache-key.outputs.day }}
+          restore-keys: trivy-db-
+      - name: Scan, fail on critical vulnerabilities that have a fix
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/cache" \
+            "$TRIVY_IMAGE" image --cache-dir /cache \
+            --db-repository mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasec/trivy-db:2 \
+            --skip-java-db-update --scanners vuln \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 --format table \
+            invizo-studio-${{ matrix.target }}:ci
+      - name: Report high and critical findings, including ones with no fix yet (does not fail)
+        if: always()
+        run: |
+          {
+            echo "### Trivy: ${{ matrix.target }}"
+            echo '```'
+            docker run --rm \
+              --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/cache" \
+              "$TRIVY_IMAGE" image --cache-dir /cache \
+              --db-repository mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasec/trivy-db:2 \
+              --skip-java-db-update --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 0 --format table --quiet \
+              invizo-studio-${{ matrix.target }}:ci
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

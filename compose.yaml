@@ -1,0 +1,127 @@
+# The Studio on your own computer. Start it with `tools/studio.sh up`, which creates .env.local and works out the
+# addresses. This file holds no address, port, password or time zone: every value you may change is in .env.local, and a
+# missing one stops the start with its name (tools/compose-settings.test.ts keeps it that way).
+#
+# `postgres`, `s3` and `mailpit` are the services below, and the port after the last colon belongs to their image.
+# Everything is published on 127.0.0.1, so only this computer reaches it.
+#
+# GitHub and the social networks are the real ones: an account connected here is a real account. The mock servers belong
+# to the automated tests (compose.test.yaml).
+name: ${COMPOSE_PROJECT_NAME:?Start with tools/studio.sh up}
+
+x-app: &app
+  env_file:
+    - path: ./.env.local
+  environment:
+    # Worked out by tools/studio.sh from the ports, or from the tunnel's host names.
+    APP_URL: ${APP_URL:?Start with tools/studio.sh up}
+    S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?Start with tools/studio.sh up}
+    WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL?Start with tools/studio.sh up}
+    TRUST_PROXY: ${TRUST_PROXY:?Start with tools/studio.sh up}
+    # The rest of .env.local reaches the app through env_file. These are named so that a missing one stops the start.
+    DATABASE_URL: ${DATABASE_URL:?Set it in .env.local, see .env.example}
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set it in .env.local. A new Studio takes a new key from openssl rand -base64 32}
+    AUTH_SECRET: ${AUTH_SECRET:?Set it in .env.local. Create one with openssl rand -hex 32}
+    OWNER_EMAIL: ${OWNER_EMAIL:?Set it in .env.local to the address the first Owner signs in with}
+    SMTP_HOST: ${SMTP_HOST:?Set it in .env.local, mailpit for the mail viewer}
+    MAIL_FROM: ${MAIL_FROM:?Set it in .env.local, for example Studio <studio@example.com>}
+    S3_ENDPOINT: ${S3_ENDPOINT:?Set it in .env.local, see .env.example}
+    S3_BUCKET: ${S3_BUCKET:?Set it in .env.local, for example studio-media}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set it in .env.local, for example studio-local}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set it in .env.local. Create one with openssl rand -hex 32}
+    BACKUP_DIR: /backups # inside the container, where the volume `backups` is mounted
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    init: true # reaps a health check that Docker cut off; as process 1, Postgres takes it for a crash and restarts
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set it in .env.local, for example studio}
+      # Postgres stores it in the volume at the first start. Another one in .env.local later locks the Studio out.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in .env.local. A new Studio takes one from openssl rand -hex 32}
+      POSTGRES_DB: ${POSTGRES_DB:?Set it in .env.local, for example studio}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  s3:
+    # S3-compatible storage for local use.
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Set it in .env.local, for example studio-local}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Set it in .env.local. Create one with openssl rand -hex 32}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+    volumes:
+      - s3-data:/data
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:?Set it in .env.local, for example 9010}:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:${MAIL_PORT:?Set it in .env.local, for example 8125}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Compose names the images after the project, so two Studios on one computer never share one.
+  migrate:
+    <<: *app
+    build: { context: ., target: migrate }
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    <<: *app
+    # The type check needs the most memory and time of the build. `pnpm typecheck` and the CI run it.
+    build: { context: ., target: web, args: { SKIP_BUILD_TYPECHECK: "1" } }
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:?Set it in .env.local, for example 3010}:3000"
+    volumes:
+      - backups:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      s3: { condition: service_healthy }
+
+  worker:
+    <<: *app
+    build: { context: ., target: worker }
+    volumes:
+      - backups:/backups
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const t=+require('fs').readFileSync('/tmp/studio-worker-heartbeat','utf8');process.exit(Date.now()-t<60000?0:1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      s3: { condition: service_healthy }
+
+volumes:
+  postgres-data:
+  s3-data:
+  backups:

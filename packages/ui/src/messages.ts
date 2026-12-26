@@ -1,0 +1,60 @@
+/**
+ * Shared interface text. Plain, specific and short; buttons name the action; no em dashes.
+ * Screens add their own words for their own content, but anything reused lives here.
+ */
+export const messages = {
+  actions: {
+    retry: "Try again",
+    dismiss: "Dismiss",
+    closeDialog: "Close dialog",
+    openIntegrations: "Open Integrations",
+    collapseSidebar: "Collapse sidebar",
+    expandSidebar: "Expand sidebar",
+  },
+
+  states: {
+    loading: (what: string) => `Loading ${what}`,
+    loadFailed: (what: string) => `The ${what} could not be loaded.`,
+    loadFailedNoReason:
+      "No reason was reported. Try again in a moment. If it keeps failing, ask an Owner to check the Studio.",
+    loadFailedReason: (reason: string) => reason,
+    deniedTitle: (what: string) => `You can't open ${what}`,
+    deniedBody: (permission: string) =>
+      `It needs the "${permission}" permission. An Owner or Admin can change that on the Roles page.`,
+    emptyFiltered: "Nothing matches these filters. Clear a filter or change the search words.",
+  },
+
+  success: {
+    saved: (what: string) => `${what} saved.`,
+    loadedAgain: (what: string) => `${what} loaded.`,
+    copied: "Copied to the clipboard.",
+  },
+
+  shell: {
+    skipToContent: "Skip to content",
+    menu: "Menu",
+    menuTitle: "Menu",
+    studioNav: "Studio",
+    searchOrJump: "Search or jump to",
+    searchPlaceholder: "Type a page name",
+    searchEmpty: "Nothing matches. Try a page name such as Posts or Team.",
+    goTo: "Go to",
+    themeLabel: (current: string) => `Theme: ${current}`,
+    themeLight: "Light",
+    themeDark: "Dark",
+    themeSystem: "System",
+    appLabel: (name: string) => `App: ${name}`,
+    allApps: "All apps",
+    showContentFor: "Show content for",
+    noApps: "No apps yet. They appear here after GitHub is connected.",
+    accountMenu: (email: string) => `Account: ${email}`,
+    accountSettings: "Profile and settings",
+    signOut: "Sign out",
+  },
+
+  notBuilt: {
+    title: "Not built yet",
+    body: (summary: string, page: string, task: string) =>
+      `${summary} The ${page} page is built in task ${task} of the build plan, so there is nothing to show or do here yet.`,
+  },
+} as const;

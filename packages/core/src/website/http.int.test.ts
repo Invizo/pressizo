@@ -1,0 +1,412 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { media, posts } from "../db/schema";
+import type { Db } from "../db/client";
+import { newWebsiteState, PLACES, type WebsiteDeps } from "./guard";
+import { answerPicture, answerPost, answerPosts } from "./http";
+import { endWebsiteKey, pauseWebsiteAccess } from "./keys";
+import { websiteOpenApi } from "./openapi";
+import { ask, createWebsiteFixture, type WebsiteFixture } from "./testing";
+
+let fx: WebsiteFixture;
+let key: string;
+let deps: WebsiteDeps;
+beforeAll(async () => {
+  fx = await createWebsiteFixture();
+  ({ key } = await fx.makeKey("shop", { perMinute: 600 }));
+});
+afterAll(() => fx.auth.close());
+beforeEach(async () => {
+  deps = { ...fx.deps, state: newWebsiteState() };
+  await fx.auth.db.delete(posts);
+  await fx.auth.db.delete(media);
+  await fx.auth.temp.sql`delete from rate_limit_counters`;
+});
+
+/** A database that says so when anything asks it. */
+const untouched = () => {
+  const asked: string[] = [];
+  const db = new Proxy({} as Db, {
+    get(_, name) {
+      asked.push(String(name));
+      throw new Error("the database was asked");
+    },
+  });
+  return { db, asked };
+};
+const list = (query = "", k: string | null = key, init: Parameters<typeof ask>[2] = {}) =>
+  answerPosts(deps, ask(`shop/posts${query}`, k, init), "shop");
+const one = (slug: string, k: string | null = key, app = "shop", init: Parameters<typeof ask>[2] = {}) =>
+  answerPost(deps, ask(`${app}/posts/${slug}`, k, init), app, slug);
+const picture = (file: string, init: Parameters<typeof ask>[2] = {}, app = "shop") =>
+  answerPicture(deps, ask(`${app}/images/${encodeURIComponent(file)}`, null, init), app, file);
+const slugs = async (res: Response) =>
+  ((await res.json()) as { posts: { slug: string }[] }).posts.map((p) => p.slug);
+
+describe("which posts leave the Studio", () => {
+  it("gives visible posts of the key's app and nothing else", async () => {
+    await fx.addPost({ slug: "seen" });
+    await fx.addPost({ slug: "hidden", status: "hidden" });
+    await fx.addPost({ slug: "scheduled", status: "scheduled", scheduledAt: new Date("2027-02-01") });
+    await fx.addPost({ slug: "deleted", deletedAt: new Date() });
+    await fx.addPost({ slug: "elsewhere", appSlug: "notes" });
+    expect(await slugs(await list())).toEqual(["seen"]);
+
+    const none = await Promise.all([
+      one("hidden"),
+      one("scheduled"),
+      one("deleted"),
+      one("elsewhere"),
+      one("never-there"),
+      one("NOT A SLUG"),
+      one("elsewhere", key, "notes"),
+      one("seen", key, "no-such-app"),
+    ]);
+    const answers = await Promise.all(
+      none.map(async (r) => [r.status, await r.text(), JSON.stringify([...r.headers])]),
+    );
+    expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
+    expect(answers[0]![0]).toBe(404);
+  });
+
+  it("gives the text as last saved and nothing about members", async () => {
+    await fx.addPost({
+      slug: "seen",
+      body: "Saved text",
+      draftBody: "UNSAVED text",
+      draftFields: { title: "UNSAVED title" },
+      reviewNote: "NOTE inside",
+      authorId: fx.auth.ownerId,
+      authorName: "Olga Owner",
+      lastError: "ERROR inside",
+      frontMatter: "RAW inside",
+    });
+    const texts = (await (await one("seen")).text()) + (await (await list()).text());
+    expect(texts).toContain("Saved text");
+    expect(texts).not.toMatch(/UNSAVED|NOTE|ERROR|RAW|Olga|owner@/);
+    expect(texts).not.toContain(fx.auth.ownerId);
+  });
+
+  it("is gone from the very next answer after hiding, and does not follow the Blog switch", async () => {
+    const id = await fx.addPost({ slug: "seen" });
+    await fx.auth.temp.sql`update apps set blog_enabled = false where slug = 'shop'`;
+    expect((await one("seen")).status).toBe(200);
+    await fx.changePost(id, { status: "hidden" });
+    expect((await one("seen")).status).toBe(404);
+    expect(await slugs(await list())).toEqual([]);
+  });
+
+  it("works the same with posts on GitHub", async () => {
+    await fx.auth.temp.sql`delete from settings where key = 'posts.storage'`;
+    await fx.addPost({ slug: "seen", cover: "/blog/x.png" });
+    await fx.addPost({ slug: "hidden", status: "hidden" });
+    try {
+      expect(await slugs(await list())).toEqual(["seen"]);
+    } finally {
+      await fx.auth.temp.sql`insert into settings (key, value) values ('posts.storage', '"studio"')`;
+    }
+  });
+});
+
+describe("the list", () => {
+  it("goes through all pages without missing or repeating a post", async () => {
+    const dates = ["2027-01-03", "2027-01-02", "2027-01-02", "2027-01-02", "2027-01-01"];
+    for (const [i, date] of dates.entries()) await fx.addPost({ slug: `p${i}`, date });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await list(`?limit=2${cursor ? `&cursor=${cursor}` : ""}`);
+      const page = (await res.json()) as { posts: { slug: string }[]; nextCursor: string | null };
+      expect(page.posts.length).toBeLessThanOrEqual(2);
+      seen.push(...page.posts.map((p) => p.slug));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen[0]).toBe("p0");
+    expect(seen.at(-1)).toBe("p4");
+    expect([...seen].sort()).toEqual(["p0", "p1", "p2", "p3", "p4"]);
+  });
+
+  it("is empty without posts, and refuses wrong pages by name", async () => {
+    expect(await (await list()).json()).toEqual({ posts: [], nextCursor: null });
+    expect((await list("?limit=1")).status).toBe(200);
+    expect((await list("?limit=100")).status).toBe(200);
+    for (const wrong of ["limit=0", "limit=101", "limit=x", "limit=-1", "limit=", "limit=1.5"]) {
+      const res = await list(`?${wrong}`);
+      expect([wrong, res.status]).toEqual([wrong, 400]);
+      expect(await res.text()).toContain("limit");
+    }
+    const made = Buffer.from("2027-01-01|0f6c2c1e-0000-4000-8000-000000000000|x").toString("base64url");
+    for (const wrong of ["x", made, "%00", "a".repeat(300), ""]) {
+      const res = await list(`?cursor=${wrong}`);
+      expect([wrong, res.status]).toEqual([wrong, 400]);
+      expect(await res.text()).toContain("cursor");
+    }
+  });
+});
+
+describe("one post", () => {
+  it("has Markdown and safe HTML with full picture addresses", async () => {
+    const p = await fx.addPicture();
+    await fx.addPost({
+      slug: "seen",
+      cover: p.src,
+      coverAlt: "Shelves",
+      body: `<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n![Two shelves](${p.src})\n\n![Gone](/images/shop/gone-00000000.png)`,
+    });
+    const { post } = (await (await one("seen")).json()) as { post: Record<string, unknown> };
+    const url = `https://studio.example.com/api/content/v1/shop/images/${p.file}`;
+    expect(post.cover).toEqual({ url, alt: "Shelves", width: 800, height: 450 });
+    expect(post.markdown).toContain(`![Two shelves](${url})`);
+    expect(post.html).toContain(`<img src="${url}" alt="Two shelves"`);
+    expect(post.html).toContain("&lt;script&gt;");
+    expect(post.html).toContain("Gone");
+    expect(post.html).not.toMatch(/<script|javascript:alert\(1\)"/);
+  });
+
+  it("answers 304 while nothing changed and 200 after a save", async () => {
+    const id = await fx.addPost({ slug: "seen", body: "One" });
+    const first = await one("seen");
+    const etag = first.headers.get("etag")!;
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
+    expect(first.headers.get("vary")).toBe("Authorization");
+    for (const mark of [etag, `W/${etag}`, `"other", ${etag}`]) {
+      const same = await one("seen", key, "shop", { headers: { "if-none-match": mark } });
+      expect([same.status, await same.text()]).toEqual([304, ""]);
+    }
+    const listTag = (await list()).headers.get("etag")!;
+    expect((await list("", key, { headers: { "if-none-match": listTag } })).status).toBe(304);
+    await fx.changePost(id, { body: "Two", updatedAt: new Date("2027-01-11") });
+    const after = await one("seen", key, "shop", { headers: { "if-none-match": etag } });
+    expect(after.status).toBe(200);
+    expect(after.headers.get("etag")).not.toBe(etag);
+    expect((await list("", key, { headers: { "if-none-match": listTag } })).status).toBe(200);
+  });
+});
+
+describe("pictures", () => {
+  it("are given while a visible post shows them, with headers that keep them pictures", async () => {
+    const [cover, inText] = [
+      await fx.addPicture(),
+      await fx.addPicture({ mimeType: "image/png", appSlug: null }),
+    ];
+    const id = await fx.addPost({ slug: "seen", cover: cover.src, body: `![x](${inText.src})` });
+    const res = await picture(cover.file);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("picture bytes");
+    expect(Object.fromEntries(res.headers)).toMatchObject({
+      "content-type": "image/webp",
+      "content-length": "13",
+      "cache-control": "public, max-age=86400",
+      "x-content-type-options": "nosniff",
+    });
+    const second = await picture(inText.file);
+    expect([second.headers.get("content-type"), await second.text()]).toEqual(["image/png", "picture bytes"]);
+    expect((await picture(cover.file, {}, "notes")).status).toBe(404);
+    const etag = res.headers.get("etag")!;
+    expect((await picture(cover.file, { headers: { "if-none-match": etag } })).status).toBe(304);
+    const head = await picture(cover.file, { method: "HEAD" });
+    expect([head.status, await head.text()]).toEqual([200, ""]);
+    await fx.changePost(id, { status: "hidden" });
+    expect((await picture(cover.file, { headers: { "if-none-match": etag } })).status).toBe(404);
+    expect(deps.state.sending.inUse).toBe(0);
+  });
+
+  it("are not given for drafts, other kinds of files or other paths", async () => {
+    const p = await fx.addPicture();
+    const svg = await fx.addPicture({ mimeType: "image/svg+xml", fileName: "a.svg" });
+    const video = await fx.addPicture({ mimeType: "video/mp4", fileName: "a.mp4" });
+    const deleted = await fx.addPicture({ deletedAt: new Date() });
+    await fx.addPost({ slug: "draft", status: "hidden", cover: p.src });
+    await fx.addPost({ slug: "planned", status: "scheduled", body: `![x](${p.src})` });
+    await fx.addPost({ slug: "editing", draftBody: `![x](${p.src})` });
+    await fx.addPost({ slug: "seen", body: `![a](${svg.src}) ![b](${video.src}) ![c](${deleted.src})` });
+    const never = await (await picture("never-00000000.png")).text();
+    for (const file of [p.file, svg.file, video.file, deleted.file, `../${p.file}`, "..", "a/b.png", ""]) {
+      const res = await picture(file);
+      expect([file, res.status, await res.text()]).toEqual([file, 404, never]);
+    }
+  });
+
+  it("give back their bytes when a browser stops in the middle", async () => {
+    const p = await fx.addPicture();
+    fx.files.set(
+      (await fx.auth.db.select().from(media).where(eq(media.id, p.id)))[0]!.storageKey,
+      Buffer.alloc(200_000),
+    );
+    await fx.addPost({ slug: "seen", cover: p.src });
+    const reader = (await picture(p.file)).body!.getReader();
+    await reader.read();
+    expect(deps.state.sending.inUse).toBeGreaterThan(0);
+    await reader.cancel();
+    expect(deps.state.sending.inUse).toBe(0);
+  });
+
+  it("are limited to 300 a minute for one address, by /64 for IPv6, and for nobody when it is not known", async () => {
+    const go = (ip: string) => picture("never-00000000.png", { ip });
+    for (let i = 0; i < 300; i++) deps.state.pictures.add("2001:db8:1:2::/64", fx.auth.clock.now.getTime());
+    const res = await go("2001:db8:1:2:aaaa::9");
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await go("2001:db8:1:3::9")).status).toBe(404);
+    deps = { ...deps, trustProxy: false };
+    expect((await go("2001:db8:1:2:aaaa::9")).status).toBe(404);
+  });
+});
+
+describe("who is refused, in this order", () => {
+  it("other methods, before anything is counted", async () => {
+    const { db } = untouched();
+    deps = { ...deps, db };
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      for (const res of [await list("", key, { method }), await picture("a-00000000.png", { method })]) {
+        expect([method, res.status, res.headers.get("allow")]).toEqual([method, 405, "GET, HEAD"]);
+        expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      }
+    }
+    expect(deps.state.keys.size).toBe(0);
+  });
+
+  it("no key, a key in the address, a cookie, a member's token and made-up keys, without the database", async () => {
+    const { db, asked } = untouched();
+    deps = { ...deps, db };
+    const answers = [
+      await list("", null),
+      await list(`?key=${key}&access_token=${key}`, null),
+      await list("", null, { headers: { cookie: "studio_session=abc" } }),
+      await list("", "ivz_pat_0123456789012345678901234567890123456789012"),
+      await list("", `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`),
+      await list("", "ivz_web_madeup"),
+    ];
+    for (const res of answers) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe("Bearer");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("an address after 30 wrong keys, even with a good one, for a quarter of an hour", async () => {
+    for (let i = 0; i < 30; i++) expect((await list("", `ivz_web_wrong${i}000`)).status).toBe(401);
+    const real = deps.db;
+    const { db } = untouched();
+    deps = { ...deps, db };
+    const res = await list();
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("900");
+    deps = { ...deps, db: real };
+    expect((await list("", key, { ip: "203.0.113.10" })).status).toBe(200);
+    // Whoever has no key at all is not guessing.
+    expect((await list("", null, { ip: "203.0.113.10" })).status).toBe(401);
+    expect(deps.state.wrong.hits("203.0.113.10", fx.auth.clock.now.getTime())).toBe(0);
+    const later = new Date(fx.auth.clock.now.getTime() + 15 * 60_000);
+    deps = { ...deps, now: () => later };
+    expect((await list()).status).toBe(200);
+  });
+
+  it("nobody for what another did when the address is not known", async () => {
+    deps = { ...deps, trustProxy: false };
+    for (let i = 0; i < 40; i++) await list("", `ivz_web_wrong${i}000`);
+    expect((await list()).status).toBe(200);
+  });
+
+  it("the 121st request of a key, without touching other keys", async () => {
+    const [limited, other] = [await fx.makeKey(), await fx.makeKey()];
+    for (let i = 0; i < 120; i++) expect((await list("", limited.key)).status).toBe(200);
+    const { db } = untouched();
+    const refused = await answerPosts({ ...deps, db }, ask("shop/posts", limited.key), "shop");
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await list("", other.key)).status).toBe(200);
+    // Another process has its own memory and shares only the count in the database.
+    const second = { ...deps, state: newWebsiteState() };
+    expect((await answerPosts(second, ask("shop/posts", limited.key), "shop")).status).toBe(429);
+    const next = new Date(fx.auth.clock.now.getTime() + 60_000);
+    deps = { ...deps, now: () => next };
+    expect((await list("", limited.key)).status).toBe(200);
+  });
+
+  it("an ended key, a key past its day, and everybody during a pause", async () => {
+    await fx.addPost({ slug: "seen" });
+    const p = await fx.addPicture();
+    await fx.addPost({ slug: "with-picture", cover: p.src });
+    const ending = await fx.makeKey();
+    expect((await list("", ending.key)).status).toBe(200);
+    await endWebsiteKey(fx.auth.deps, fx.owner, ending.id);
+    expect((await list("", ending.key)).status).toBe(401);
+
+    await pauseWebsiteAccess(fx.auth.db, fx.owner, true);
+    try {
+      for (const res of [await list(), await one("seen"), await picture(p.file)]) {
+        expect(res.status).toBe(503);
+        expect(res.headers.get("retry-after")).toBe("60");
+      }
+    } finally {
+      await pauseWebsiteAccess(fx.auth.db, fx.owner, false);
+    }
+    expect((await list()).status).toBe(200);
+    expect((await picture(p.file)).status).toBe(200);
+  });
+});
+
+describe("under load", () => {
+  /** Holds every request at its first query until `go` is called. */
+  function holding() {
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => (go = resolve));
+    const real = fx.deps.db;
+    const slow = (next: () => unknown) => ({
+      from: () => ({ where: () => gate.then(() => next()) }),
+    });
+    return { go, db: { ...real, select: () => slow(() => []) } as unknown as Db };
+  }
+
+  it("answers the 21st request at once, and takes the next when a place is free", async () => {
+    const real = deps.db;
+    const { go, db } = holding();
+    deps = { ...deps, db };
+    const waiting = Array.from({ length: PLACES }, () => list());
+    const res = await list();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("2");
+    expect(deps.state.postPlaces.inUse).toBe(PLACES);
+    // Pictures have places of their own.
+    deps = { ...deps, db: real };
+    expect((await picture("never-00000000.png")).status).toBe(404);
+    go();
+    await Promise.all(waiting);
+    expect(deps.state.postPlaces.inUse).toBe(0);
+    expect((await list()).status).toBe(200);
+  });
+
+  it("ends a slow request with 503 and keeps its place until the work has ended", async () => {
+    const { go, db } = holding();
+    deps = { ...deps, db, requestMs: 20 };
+    const res = await list();
+    expect(res.status).toBe(503);
+    expect(deps.state.postPlaces.inUse).toBe(1);
+    go();
+    await vi.waitFor(() => expect(deps.state.postPlaces.inUse).toBe(0));
+  });
+
+  it("gives the place back after an error, and refuses when requests cannot be counted", async () => {
+    deps = { ...deps, db: untouched().db };
+    const res = await list();
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain("database");
+    expect(deps.state.postPlaces.inUse).toBe(0);
+    await fx.auth.temp.sql`alter table rate_limit_counters rename to counters_away`;
+    try {
+      deps = { ...deps, db: fx.deps.db };
+      expect((await list()).status).toBe(503);
+    } finally {
+      await fx.auth.temp.sql`alter table counters_away rename to rate_limit_counters`;
+    }
+  });
+});
+
+describe("the description", () => {
+  it("names nothing of this Studio but its address", () => {
+    const text = JSON.stringify(websiteOpenApi("https://studio.example.com/"));
+    expect(text).toContain("https://studio.example.com/api/content/v1");
+    expect(text).not.toMatch(/shop|notes|ivz_web_[A-Za-z0-9]/);
+  });
+});

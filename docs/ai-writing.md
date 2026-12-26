@@ -1,0 +1,82 @@
+# AI writing help
+
+Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. The Studio sends text only when the person presses Send in the writing help, "Send and draft" on an idea in the plan, or "Make picture" for a cover, and it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. An answer is never saved, scheduled or posted by itself.
+
+## Provider calls (confirmed against the official reference, task 6.1)
+
+Read from the OpenAI developer documentation while building this change:
+
+- Create a response: `POST {OPENAI_API_URL}/responses`, so `https://api.openai.com/v1/responses` by default. Source: https://developers.openai.com/api/reference/resources/responses/methods/create and the curl example in https://developers.openai.com/api/docs/guides/text. Headers `Authorization: Bearer <key>` and `Content-Type: application/json`. Body used: `model` (string), `input` (string), `instructions` (top-level string, takes priority over `input`), `store: false`.
+- Reading the answer: the `output` array can hold several items (reasoning, tool calls, message). Take items with `"type": "message"`, then their content parts with `"type": "output_text"`, and join each part's `text`. The `output_text` convenience property exists only in the SDKs, not in the raw JSON.
+- List models: `GET {OPENAI_API_URL}/models`, same bearer header, answer `{ "object": "list", "data": [{ "id", "object": "model", "created", "owned_by" }] }`. Source: https://developers.openai.com/api/reference/resources/models/methods/list.
+
+Not verified, so not relied on: the page text read for the create call did not show the definitions of `max_output_tokens` and the error body shape (the reference page is very long and was only partly read), and `store` was seen only in notes. The code therefore sends no `max_output_tokens` (the input length is capped on our side instead), reads errors defensively (`error.message`, `error.code`, HTTP status) and treats `store: false` as a best-effort privacy request. No model id or base URL is fixed in code: the model comes from the setting `ai.model` or `AI_MODEL`, the base URL from `OPENAI_API_URL`.
+
+## The other providers (read from their documentation, 2026-12-24)
+
+All send `Authorization: Bearer <key>` and answer 401 for a wrong key. Code: `packages/core/src/ai/providers.ts`.
+
+| Provider     | Suggestion call                                      | Key check            | Model list             | Source                                                        |
+| ------------ | ---------------------------------------------------- | -------------------- | ---------------------- | ------------------------------------------------------------- |
+| Claude       | `POST /messages`, header `anthropic-version`         | `GET /models`        | `GET /models`          | https://platform.claude.com/docs/en/api/overview              |
+| DeepSeek     | `POST /chat/completions`                             | `GET /models`        | `GET /models`          | https://api-docs.deepseek.com/api/create-chat-completion      |
+| GLM          | `POST /chat/completions`                             | a call with no model | none documented        | https://docs.z.ai/api-reference/llm/chat-completion           |
+| Command Code | `POST /chat/completions`, `/messages` for `claude-*` | a call with no model | `GET /models` (public) | https://commandcode.ai/docs/provider-api                      |
+| OpenRouter   | `POST /chat/completions`                             | `GET /key`           | `GET /models/user`     | https://openrouter.ai/docs/api/reference/errors-and-debugging |
+
+GLM and Command Code answer 401 before they look at the model, so the check asks for a model that does not exist; any other refusal of that call counts as an accepted key. Not verified with real keys.
+
+## The chat and its stream (read from their documentation, 2026-12-25)
+
+Draft, Rewrite and Shorten open a chat for one field. `POST /api/ai/suggest` takes the action, the text, the first instruction and `turns`: each answer so far with what the person asked next, at most 20 of them and 60,000 characters. Nothing of the chat is stored; it is gone when the page is left.
+
+With `stream: true` the answer has status 200 and one JSON object per line: `{"text"}` for each piece, then `{"done": true}` or `{"error", "message"}`. An empty line every 15 seconds keeps proxies from closing the connection. Whatever goes wrong before the text is sent is an ordinary answer with its own status. Stop, or leaving the page, ends the call to the provider as well. "Draft with AI" on the plan asks without `stream`, because it needs the whole answer to fill the title, the description and the text.
+
+| Provider     | Pieces                                             | End                                                          | Source                                                                   |
+| ------------ | -------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| OpenAI       | `response.output_text.delta`                       | `response.completed`, `.incomplete`, `.failed` or `error`    | https://developers.openai.com/api/docs/guides/streaming-responses        |
+| Claude       | `content_block_delta` with `text_delta`            | `message_delta.stop_reason`, or `error`; `ping` is skipped   | https://platform.claude.com/docs/en/build-with-claude/streaming          |
+| DeepSeek     | `choices[0].delta.content`                         | `[DONE]`; `reasoning_content` and `: keep-alive` are skipped | https://api-docs.deepseek.com/api/create-chat-completion                 |
+| GLM          | `choices[0].delta.content`                         | `finish_reason` names a failure                              | https://docs.z.ai/guides/capabilities/streaming                          |
+| OpenRouter   | `choices[0].delta.content`                         | `[DONE]`, or a piece with `error`; comment lines are skipped | https://openrouter.ai/docs/api/reference/streaming                       |
+| Command Code | as OpenAI chat, or as Claude for `claude-*` models | the same                                                     | not documented; assumed from the two formats its addresses are named for |
+
+An OpenAI account may be allowed to use a model but not to stream it. That refusal names the field `stream`, and the Studio then asks once more without it, so the answer comes in one piece. No stream was verified with a real key.
+
+## Cover pictures (read from their documentation, 2026-12-25)
+
+"Make with AI" in the blog editor asks for one picture. Code: `packages/core/src/ai/images.ts` (the calls), `cover.ts` (the route), `cover-prompt.ts` (the text that is sent and shown).
+
+| Provider   | Call                       | Asked for                                                           | Picture in the answer | Model list                              | Source                                                                         |
+| ---------- | -------------------------- | ------------------------------------------------------------------- | --------------------- | --------------------------------------- | ------------------------------------------------------------------------------ |
+| OpenAI     | `POST /images/generations` | `size` 1536x864, `quality` medium, `output_format` jpeg             | `data[0].b64_json`    | `GET /models`, ids with "image" in them | https://developers.openai.com/api/reference/resources/images/methods/generate/ |
+| OpenRouter | `POST /images`             | `aspect_ratio` 16:9, nothing else, since models refuse other fields | `data[0].b64_json`    | `GET /images/models`                    | https://openrouter.ai/docs/guides/overview/multimodal/image-generation         |
+
+Whatever size comes back is cut to 1600 by 900 and saved as a JPEG under 1 MB. An SVG or GIF is refused. Z.ai has `POST /images/generations` too, but answers with a link instead of the picture, so it is not offered.
+
+OpenAI may ask an account to verify its organisation before it can use picture models; the Studio then says that the provider does not allow this for the key. Not verified with real keys.
+
+## Settings
+
+| Setting          | Where                                    | Default                     |
+| ---------------- | ---------------------------------------- | --------------------------- |
+| `OPENAI_API_URL` | environment                              | `https://api.openai.com/v1` |
+| `AI_MODEL`       | environment, OpenAI's model for everyone | none                        |
+
+The model for writing is each person's own choice. It stands in `ai_keys.model` next to their key and is changed with `POST /api/ai/model`; `GET /api/ai/model?provider=` lists the models of that provider with the person's own key. The settings `ai.model` and `ai.model.<provider>` are from the time an Owner chose it for everyone. Migration 0019 copied them to each person's keys, and nothing reads them any more.
+
+The models for cover pictures are the settings `ai.image_model.openai` and `ai.image_model.openrouter`, chosen by an Owner on the Settings page through `/api/ai/picture-model`. `AI_MODEL` does not touch them.
+
+The other providers use the addresses `ANTHROPIC_API_URL`, `DEEPSEEK_API_URL`, `ZAI_API_URL`, `COMMANDCODE_API_URL` and `OPENROUTER_API_URL`.
+
+Without a model Send is off, and the chat says to choose one.
+
+After a key is saved, Settings shows it as dots and its last four characters, to its own person only. A key under 20 characters shows as dots alone.
+
+## Mock
+
+`tools/mock-servers` serves `GET /openai/v1/models` and `POST /openai/v1/responses`. The key picks the case: any `sk-mock-...` key is accepted, `sk-mock-slow` answers after 4 s and stops for that long after the first word of a stream, `sk-mock-breaks` ends a stream with an error after its first word, `sk-mock-ratelimit` answers 429, other keys answer 401. In `compose.test.yaml`, `OPENAI_API_URL=http://mocks:4010/openai/v1`.
+
+Pictures: `POST /openai/v1/images/generations` and `POST /openrouter/api/v1/images` answer with a small PNG. `sk-mock-blocked` makes OpenAI refuse it, and the OpenRouter model `mock/vector` answers with an SVG.
+
+Each other provider has a mock of the same kind under `tools/mock-servers/src/ai/`, with `sk-mock-nocredit`, `sk-mock-noplan` and the model `missing-model` for the other failures.

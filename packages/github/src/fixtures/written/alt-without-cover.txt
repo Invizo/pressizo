@@ -1,0 +1,8 @@
+---
+title: Alt only
+description: No cover.
+date: 2026-05-12
+draft: true
+---
+
+x

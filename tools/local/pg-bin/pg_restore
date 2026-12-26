@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# See pg_dump beside this file. A file of its own and not a link, because the public copy takes no links.
+STUDIO_PG_PROGRAM=pg_restore exec "$(dirname "$0")/pg_dump" "$@"

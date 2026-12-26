@@ -1,0 +1,97 @@
+# Your website: read posts with a key
+
+A website can show the visible posts that are kept in this Studio. It asks for them at `/api/content/v1` with a key of its
+own. This is a different door from the one for tools (`docs/api-and-mcp.md`): a website key belongs to no member, reads
+the visible posts of one app, and cannot change anything.
+
+`/api/content/v1/openapi.json` describes every address and field for machines.
+
+## Set it up
+
+1. An Owner opens **API & MCP, Your website** and chooses **Create a key**: a name, one app, 60, 120 or 600 requests a
+   minute, and a last day (90 days or one year).
+2. Copy the key. It is shown once. The Studio keeps a fingerprint and the last four characters, so nobody can look it up
+   again, in the database or in a backup either.
+3. Put it into the **server settings** of the website:
+
+   ```bash
+   PRESSIZO_URL=https://studio.example.com
+   PRESSIZO_CONTENT_KEY=<the key>
+   ```
+
+   Never write it into a page, an app or a repository. Whoever has it can read the visible posts until it is ended.
+
+A key can be made only when `APP_URL` starts with https. A Studio on your own computer is the exception.
+
+## Ask for posts
+
+```bash
+curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" "$PRESSIZO_URL/api/content/v1/my-app/posts"
+```
+
+| Address                               | Answer                                                                                                                                |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/content/v1/{app}/posts`         | Visible posts, newest first. `?limit=` from 1 to 100, 20 without it. `?cursor=` with `nextCursor` gives the next page.                |
+| `/api/content/v1/{app}/posts/{slug}`  | One post under `post`, with its text as `markdown` and as `html`. In `html`, raw HTML is shown as text and unsafe links are left out. |
+| `/api/content/v1/{app}/images/{file}` | A picture that a visible post uses. It needs no key, because visitors' browsers load it.                                              |
+
+Next.js, on the server:
+
+```ts
+const res = await fetch(`${process.env.PRESSIZO_URL}/api/content/v1/my-app/posts`, {
+  headers: { Authorization: `Bearer ${process.env.PRESSIZO_CONTENT_KEY}` },
+  next: { revalidate: 60 },
+});
+if (!res.ok) throw new Error(`Posts: ${res.status}`);
+const { posts } = await res.json();
+```
+
+Let the website keep each answer for a minute or longer. Every answer has an `ETag`: send it back as `If-None-Match`, and
+an unchanged answer comes as an empty 304.
+
+| Status | Meaning                                                                                                  |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| 400    | A wrong page size or cursor.                                                                             |
+| 401    | No key in the header, a wrong one, one that was ended or is past its last day, or the token of a member. |
+| 404    | No visible post there. It does not say whether a hidden one exists.                                      |
+| 405    | Only `GET` and `HEAD` are answered.                                                                      |
+| 429    | Over a limit. `Retry-After` says how many seconds to wait.                                               |
+| 503    | Paused by an Owner, or too much at once. `Retry-After` says when to try again.                           |
+
+## What is never sent
+
+Drafts, unsaved changes, hidden, scheduled and deleted posts (or that they exist), names and addresses of members, review
+notes, history and social posts. One file, `packages/core/src/website/read.ts`, reads the database for websites, with named
+columns only.
+
+## Limits and protection
+
+- **Each key:** the chosen number of requests a minute.
+- **Wrong keys:** after 30 in a quarter of an hour a network address is refused for that time. A made-up key is recognised
+  without asking the database.
+- **All websites together:** at most 20 requests for posts and 20 for pictures at the same moment, on four database
+  connections of their own, each stopped after a few seconds. More get 503 at once, so the Studio goes on working.
+- **Pictures:** 300 a minute for each network address.
+- **Pause website access** on the page stops all of it at once. Home warns Owners when 100 or more requests of a key were
+  refused within an hour, and 30 days before the last day of a key that is in use.
+
+Limits are counted in the memory of the web process. After a restart they begin again.
+
+### Against a very large attack
+
+No program on your server can stop a flood that fills the server's line. Put a service such as Cloudflare in front:
+
+1. Send the Studio's address through the service, and let the server accept traffic from that service only.
+2. Let it keep pictures: everything under `/api/content/v1/*/images/`.
+3. Do not let it keep answers that carry a key.
+4. Limit `/api/content/` to 1,000 requests a minute for each network address.
+5. Set `CLIENT_IP_HEADER` in the Studio to the header that names the visitor (`cf-connecting-ip` at Cloudflare), together
+   with `TRUST_PROXY=true`. Without the first step, leave it empty: anybody could write that header. Without a known
+   address, limits for each network address are off and only the others work.
+
+## Change or end a key
+
+Make the new key first, put it into the website, then end the old one. Both work in between. An ended key gets 401 from its
+next request on and cannot be turned on again. A backup from before that day does not bring it back.
+
+A picture can stay in a visitor's browser, or in a service in front, for up to a day after its post was hidden.

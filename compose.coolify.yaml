@@ -1,0 +1,157 @@
+# Pressizo on Coolify with ready-made images: nothing is built on your server. Guide: docs/deploy-coolify.md
+#
+# In Coolify: new resource, this repository, build pack Docker Compose, this file. Then give two services a domain:
+#   web  https://studio.example.com:3000         where your team signs in
+#   s3   https://studio-files.example.com:9000   where browsers and social networks load pictures and videos
+# Enter OWNER_EMAIL, SMTP_HOST, SMTP_USER, SMTP_PASSWORD and MAIL_FROM, then deploy.
+#
+# Coolify makes every SERVICE_ value itself and keeps it. Copy SERVICE_REALBASE64_ENCRYPTION and SERVICE_HEX_64_AUTH into
+# your password manager: without the first, nobody can open the saved network tokens again, in a backup either.
+# To use a database or a storage of your own, or to set every value by hand, take compose.prod.yaml.
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_URL: ${SERVICE_URL_WEB}
+  # Coolify's proxy ends TLS and names the visitor.
+  TRUST_PROXY: "true"
+  CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SOURCE_CODE_URL: ${SOURCE_CODE_URL:-}
+  OWNER_EMAIL: ${OWNER_EMAIL:?Enter the address the first Owner signs in with}
+  OWNER_NAME: ${OWNER_NAME:-Owner}
+  WORKSPACE_TIME_ZONE: ${WORKSPACE_TIME_ZONE:-}
+
+  ENCRYPTION_KEY: ${SERVICE_REALBASE64_ENCRYPTION}
+  AUTH_SECRET: ${SERVICE_HEX_64_AUTH}
+  DATABASE_URL: postgres://studio:${SERVICE_PASSWORD_64_POSTGRES}@postgres:5432/studio
+
+  # Sign-in codes go out by email, so nobody gets in without a mail server.
+  SMTP_HOST: ${SMTP_HOST:?Enter the address of your mail server}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:?Enter the sender, for example Pressizo <studio@example.com>}
+
+  S3_ENDPOINT: http://s3:9000
+  S3_PUBLIC_ENDPOINT: ${SERVICE_URL_S3}
+  S3_REGION: us-east-1
+  S3_BUCKET: studio-media
+  S3_ACCESS_KEY_ID: ${SERVICE_USER_STORAGE}
+  S3_SECRET_ACCESS_KEY: ${SERVICE_PASSWORD_64_STORAGE}
+  S3_FORCE_PATH_STYLE: "true"
+
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+  CLOUDFLARE_WEB_ANALYTICS_SITE_TAG: ${CLOUDFLARE_WEB_ANALYTICS_SITE_TAG:-}
+
+  BACKUP_DIR: /backups
+  BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    init: true # reaps a health check that Docker cut off; as process 1, Postgres takes it for a crash and restarts
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_64_POSTGRES}
+      POSTGRES_DB: studio
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Public through its own domain, because browsers and networks load files from it. Every link is signed and ends.
+  s3:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    restart: unless-stopped
+    environment:
+      SERVICE_URL_S3_9000: ${SERVICE_URL_S3_9000:-}
+      RUSTFS_ACCESS_KEY: ${SERVICE_USER_STORAGE}
+      RUSTFS_SECRET_KEY: ${SERVICE_PASSWORD_64_STORAGE}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+    expose: ["9000"]
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Brings the database up to date and ends. The others start only after it succeeded.
+  migrate:
+    image: ghcr.io/invizo/pressizo-worker:${PRESSIZO_VERSION:-latest}
+    command: ["pnpm", "--filter", "@studio/core", "db:migrate"]
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    <<: *hardening
+    image: ghcr.io/invizo/pressizo-web:${PRESSIZO_VERSION:-latest}
+    environment:
+      <<: *app-env
+      SERVICE_URL_WEB_3000: ${SERVICE_URL_WEB_3000:-}
+    expose: ["3000"]
+    volumes:
+      - backups:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3: { condition: service_healthy }
+    healthcheck:
+      # Only whether the Studio answers. The proxy takes an unhealthy service offline, so a check that also asks the mail
+      # server would close the Studio with every outage there. /api/health/ready is the one to watch.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *hardening
+    image: ghcr.io/invizo/pressizo-worker:${PRESSIZO_VERSION:-latest}
+    environment: *app-env
+    volumes:
+      - backups:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const t=+require('fs').readFileSync('/tmp/studio-worker-heartbeat','utf8');process.exit(Date.now()-t<60000?0:1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  s3-data:
+  backups:

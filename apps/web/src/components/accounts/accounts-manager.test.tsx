@@ -1,0 +1,449 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ToastProvider } from "@studio/ui";
+import type { ComponentProps } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountsManager, type AccountItem, type PendingItem } from "./accounts-manager";
+import { writeProgress } from "./setup-progress";
+import { networkView as network, setupView } from "./testing";
+
+const refresh = vi.fn();
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
+
+beforeEach(() => {
+  localStorage.clear();
+  refresh.mockClear();
+  replace.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const APPS = [
+  { slug: "gridora", name: "Gridora" },
+  { slug: "odoosync", name: "OdooSync" },
+];
+const account = (over: Partial<AccountItem> = {}): AccountItem => ({
+  id: "a1",
+  network: "x",
+  networkName: "X",
+  kind: "profile",
+  name: "Example",
+  handle: "@example",
+  status: "connected",
+  company: false,
+  apps: ["gridora"],
+  connectedByName: "Sam",
+  paused: 0,
+  ...over,
+});
+
+function show(over: Partial<ComponentProps<typeof AccountsManager>> = {}) {
+  const props: ComponentProps<typeof AccountsManager> = {
+    csrfToken: "t",
+    networks: [network("x", { ready: true })],
+    accounts: [],
+    apps: APPS,
+    canCompany: true,
+    canWrite: true,
+    pending: null,
+    banner: null,
+    ...over,
+  };
+  const page = (p: typeof props) => (
+    <ToastProvider>
+      <AccountsManager {...p} />
+    </ToastProvider>
+  );
+  const view = render(page(props));
+  return { again: (next: Partial<typeof props>) => view.rerender(page({ ...props, ...next })) };
+}
+
+const row = (id: string) => within(screen.getByTestId(`network-${id}`));
+const tick = (app: string, name = "Example") =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(`^${name} on .+ posts for ${app}$`) });
+const ok = (body: unknown = {}) => new Response(JSON.stringify(body), { status: 200 });
+const sent = (fetch: ReturnType<typeof vi.fn>) =>
+  fetch.mock.calls.map(([url, init]) => [
+    (init as RequestInit).method,
+    url,
+    (init as RequestInit).body ? JSON.parse((init as RequestInit).body as string) : undefined,
+  ]);
+const openMenu = (name: string) =>
+  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter", code: "Enter" });
+
+describe("a network that is not set up, seen by an Owner", () => {
+  it("says what to know before starting, how much there is to do, and offers the setup", () => {
+    show({ networks: [network("x"), network("linkedin", { ready: true })] });
+    const x = row("x");
+    expect(x.getByText(/X charges for each use of its API/)).toBeTruthy();
+    expect(x.getByText("Set up needed, 3 steps")).toBeTruthy();
+    expect(x.getByRole("button", { name: "Set up X" })).toBeTruthy();
+    expect(x.queryByRole("button", { name: /^Connect/ })).toBeNull();
+    expect(row("linkedin").getByRole("button", { name: "Connect LinkedIn" })).toBeTruthy();
+  });
+
+  it("never promises that it is quick, and never names server settings", () => {
+    show({ networks: [network("x"), network("linkedin"), network("facebook"), network("youtube")] });
+    expect(document.body.textContent).not.toMatch(/few minutes|server settings|META_APP_ID/i);
+  });
+
+  it("shows Facebook and Instagram as one setup, because one Meta app covers both", () => {
+    show({ networks: [network("facebook"), network("instagram"), network("x")] });
+    const both = row("facebook");
+    expect(both.getAllByTestId("network-name").map((n) => n.textContent)).toEqual(["Facebook", "Instagram"]);
+    expect(screen.queryByTestId("network-instagram")).toBeNull();
+    fireEvent.click(both.getByRole("button", { name: "Set up both, Facebook and Instagram" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole<HTMLInputElement>("radio", { name: /^Facebook and Instagram/ }).checked).toBe(
+      true,
+    );
+  });
+
+  it("shows the steps already ticked in this browser", () => {
+    const x = network("x");
+    writeProgress(x.guide!, { kind: null, ticks: { app: ["app", "auth"] } });
+    show({ networks: [x] });
+    expect(row("x").getByText("2 of 3 steps done")).toBeTruthy();
+    expect(row("x").getByRole("button", { name: "Continue setup of X" }).textContent).toBe("Continue setup");
+  });
+
+  it("follows the popup while steps are ticked in it", () => {
+    show({ networks: [network("x")] });
+    fireEvent.click(row("x").getByRole("button", { name: "Set up X" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done, next step" }));
+    expect(row("x").getByText("1 of 3 steps done")).toBeTruthy();
+  });
+
+  it("asks for the values again when the saved ones can no longer be read", () => {
+    show({ networks: [network("x", { setup: setupView({ source: "stored", unreadable: true }) })] });
+    expect(row("x").getByText(/can no longer be read/)).toBeTruthy();
+    expect(row("x").getByRole("button", { name: "Set up X" })).toBeTruthy();
+  });
+});
+
+describe("a member who cannot set up", () => {
+  const member = { canSetup: false, setup: null, guide: null };
+
+  it("is told to ask an Owner and gets no setup button", () => {
+    show({
+      networks: [
+        network("facebook", member),
+        network("instagram", member),
+        network("linkedin", { ...member, ready: true }),
+      ],
+    });
+    expect(screen.getByTestId("ask-owner-facebook").textContent).toContain(
+      "Ask an Owner to set up Facebook and Instagram.",
+    );
+    expect(screen.queryByRole("button", { name: /set up/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect LinkedIn" })).toBeTruthy();
+    expect(screen.queryByText(/Change a developer app/)).toBeNull();
+  });
+});
+
+describe("networks that are set up", () => {
+  it("one waiting for its first account has the filled button; several have none", () => {
+    show({ networks: [network("x", { ready: true }), network("linkedin")] });
+    expect(screen.getByRole("button", { name: "Connect X" }).className).toContain("bg-primary");
+    cleanup();
+    show({ networks: [network("x", { ready: true }), network("linkedin", { ready: true })] });
+    for (const name of ["Connect X", "Connect LinkedIn"])
+      expect(screen.getByRole("button", { name }).className).not.toContain("bg-primary");
+  });
+
+  it("their developer apps can be changed in one line under the list, Meta once for both", () => {
+    show({
+      networks: [
+        network("x", { ready: true }),
+        network("facebook", { ready: true }),
+        network("instagram", { ready: true }),
+        network("linkedin"),
+      ],
+    });
+    expect(screen.getAllByRole("button", { name: /^Change .+ setup$/ }).map((b) => b.textContent)).toEqual([
+      "X",
+      "Facebook and Instagram",
+    ]);
+  });
+
+  it("Connect lists what happens next and what the Studio asks for before leaving", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Connect X" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByTestId("connect-steps").children).toHaveLength(3);
+    expect(dialog.getByText("Post on your behalf")).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Continue to X" })).toBeTruthy();
+  });
+
+  it("Bluesky asks for a handle and an app password, never for a developer app", () => {
+    show({
+      networks: [
+        network("bluesky", { ready: true, needsApp: false, canSetup: false, setup: null, guide: null }),
+      ],
+    });
+    expect(screen.queryByText(/Set up/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect Bluesky" }));
+    expect(screen.getByLabelText("Bluesky handle")).toBeTruthy();
+    expect(screen.getByLabelText("App password")).toBeTruthy();
+  });
+});
+
+describe("a connected account", () => {
+  it("says what it is, who connected it, and ticks the apps it posts for", () => {
+    show({ accounts: [account()] });
+    const line = within(screen.getByTestId("account-row"));
+    expect(line.getByText("Profile, @example")).toBeTruthy();
+    expect(line.getByTestId("account-status").textContent).toBe("Connected");
+    expect(line.getByText(/by Sam/)).toBeTruthy();
+    expect([tick("Gridora").checked, tick("OdooSync").checked, tick("the whole company").checked]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(screen.getByTestId("accounts-lead").textContent).toBe("1 account on 1 network. It can post.");
+  });
+
+  it("saves a tick at once, says so, and Undo puts it back", async () => {
+    const fetch = vi.fn(async () => ok());
+    vi.stubGlobal("fetch", fetch);
+    show({ accounts: [account()] });
+    fireEvent.click(tick("OdooSync"));
+    expect(tick("OdooSync").checked).toBe(true);
+    await screen.findByText("Example on X now posts for OdooSync.");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByText("Example on X no longer posts for OdooSync.");
+    expect(tick("OdooSync").checked).toBe(false);
+    expect(sent(fetch)).toEqual([
+      ["PATCH", "/api/accounts/a1", { apps: ["gridora", "odoosync"], company: false }],
+      ["PATCH", "/api/accounts/a1", { apps: ["gridora"], company: false }],
+    ]);
+  });
+
+  it("sends quick ticks one after the other, so the last one always wins", async () => {
+    const answers: (() => void)[] = [];
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => answers.push(() => resolve(ok()))));
+    vi.stubGlobal("fetch", fetch);
+    show({ accounts: [account()] });
+    fireEvent.click(tick("OdooSync"));
+    fireEvent.click(tick("the whole company"));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(async () => answers[1]!());
+    expect(sent(fetch)[1]![2]).toEqual({ apps: ["gridora", "odoosync"], company: true });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("puts the tick back and says why when the Studio refuses it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ message: "That app is not yours." }), { status: 403 })),
+    );
+    show({ accounts: [account()] });
+    fireEvent.click(tick("OdooSync"));
+    expect((await screen.findByRole("alert")).textContent).toContain("That app is not yours.");
+    expect(tick("OdooSync").checked).toBe(false);
+  });
+
+  it("keeps the last app and explains it instead of asking the server", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    show({ accounts: [account()] });
+    fireEvent.click(tick("Gridora"));
+    expect(tick("Gridora").checked).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Example needs at least one app or the whole company.",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("takes over what someone else changed when the page loads again", () => {
+    const { again } = show({ accounts: [account()] });
+    again({ accounts: [account({ apps: ["odoosync"] })] });
+    expect([tick("Gridora").checked, tick("OdooSync").checked]).toEqual([false, true]);
+  });
+
+  it("keeps the column of an app whose social posting was switched off while an account still posts for it", () => {
+    show({
+      accounts: [account({ apps: ["gridora", "oldapp"] })],
+      apps: [...APPS, { slug: "oldapp", name: "Old app", off: true }],
+    });
+    expect(tick("Old app").checked).toBe(true);
+    expect(screen.getByRole("columnheader", { name: /Old app/ }).textContent).toContain("Social is off");
+  });
+
+  it("a member with some apps sees only those, and no company column", () => {
+    show({ accounts: [account()], apps: [APPS[0]!], canCompany: false });
+    expect(within(screen.getByTestId("account-row")).getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(tick("Gridora"));
+    expect(screen.getByRole("alert").textContent).toContain("Example needs at least one app.");
+  });
+
+  it("stays listed when its network is no longer offered, without a way to add another", () => {
+    show({
+      networks: [network("x", { ready: true }), network("threads", { ready: true, offered: false })],
+      accounts: [account({ id: "t1", network: "threads", networkName: "Threads" })],
+    });
+    expect(row("threads").getByText("Example")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Threads account$/ })).toBeNull();
+  });
+
+  it("stays listed when the setup was removed, with the way to set it up again", () => {
+    show({ networks: [network("x")], accounts: [account()] });
+    expect(row("x").getByTestId("account-row")).toBeTruthy();
+    expect(row("x").getByRole("button", { name: "Set up X" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect another X account" })).toBeNull();
+  });
+});
+
+describe("an account that lost its access", () => {
+  const broken = (paused: number) => account({ status: "reconnect_needed", paused });
+
+  it("says how many posts wait, offers Reconnect, and the first line of the page leads there", () => {
+    show({ accounts: [broken(3), account({ id: "a2", name: "Second" })] });
+    expect(screen.getAllByTestId("account-status")[0]!.textContent).toBe("Reconnect needed");
+    expect(screen.getByText(/3 queued posts are paused until you sign in again/)).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Reconnect Example" });
+    const link = screen.getByRole("link", { name: "Example on X needs a new sign-in" });
+    expect(link.getAttribute("href")).toBe(`#${button.id}`);
+  });
+
+  it("does not speak of paused posts when none are", () => {
+    show({ accounts: [broken(0)] });
+    expect(screen.queryByText(/queued post/)).toBeNull();
+    expect(screen.getByText(/no longer accepts the saved access/)).toBeTruthy();
+  });
+});
+
+describe("the More menu", () => {
+  it("writes a post with this account, signs in again and disconnects", async () => {
+    show({ accounts: [account()] });
+    openMenu("More for Example on X");
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Write a post", "Sign in again", "Disconnect"]);
+    expect(items[0]!.getAttribute("href")).toBe("/compose?account=a1");
+  });
+
+  it("leaves Write a post out for a member who may not write", async () => {
+    show({ accounts: [account()], canWrite: false });
+    openMenu("More for Example on X");
+    expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual([
+      "Sign in again",
+      "Disconnect",
+    ]);
+  });
+
+  it.each(["Sign in again", "Disconnect"])("closing %s puts the focus back on More", async (item) => {
+    show({ accounts: [account()] });
+    openMenu("More for Example on X");
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "More for Example on X" })),
+    );
+  });
+
+  it("Disconnect says what happens first, and only then does it", async () => {
+    const fetch = vi.fn(async () => ok({ message: "Example is disconnected." }));
+    vi.stubGlobal("fetch", fetch);
+    show({ accounts: [account()] });
+    openMenu("More for Example on X");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Disconnect Example?" }));
+    expect(dialog.getByText(/moves every queued post for this account back to drafts/)).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Disconnect account" }));
+    await waitFor(() => expect(sent(fetch)).toEqual([["DELETE", "/api/accounts/a1", undefined]]));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+});
+
+describe("accounts found by a sign-in", () => {
+  const target = (externalId: string, name: string, over = {}) => ({
+    externalId,
+    kind: "company_page",
+    name,
+    handle: null,
+    alreadyConnected: false,
+    links: null,
+    ...over,
+  });
+  const pending = (...targets: PendingItem["targets"]): PendingItem => ({
+    id: "p1",
+    network: "linkedin",
+    networkName: "LinkedIn",
+    targets,
+  });
+  const linkedin = [network("linkedin", { ready: true })];
+
+  it("appear inside the list, with the app of the same name ticked", () => {
+    show({ networks: linkedin, pending: pending(target("1", "Gridora"), target("2", "Example")) });
+    const panel = within(screen.getByTestId("pending-panel"));
+    expect(panel.getByRole("heading", { name: "LinkedIn found 2 accounts" })).toBe(document.activeElement);
+    expect(tick("Gridora", "Gridora").checked).toBe(true);
+    expect(tick("OdooSync", "Gridora").checked).toBe(false);
+    expect(tick("Gridora").checked).toBe(false);
+  });
+
+  it("an account that is connected already keeps its apps", () => {
+    show({
+      networks: linkedin,
+      pending: pending(
+        target("1", "Gridora", { alreadyConnected: true, links: { apps: ["odoosync"], company: true } }),
+      ),
+    });
+    expect([
+      tick("Gridora", "Gridora").checked,
+      tick("OdooSync", "Gridora").checked,
+      tick("the whole company", "Gridora").checked,
+    ]).toEqual([false, true, true]);
+    expect(screen.getByText(/Already connected/)).toBeTruthy();
+  });
+
+  it("says what is missing and goes there: an account first, then its app", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    show({ networks: linkedin, pending: pending(target("1", "Example"), target("2", "Second")) });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(screen.getByRole("alert").textContent).toBe("Choose at least one account to connect.");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Connect Example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect 1 account" }));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Choose what Example posts for: an app or the whole company.",
+    );
+    expect(document.activeElement).toBe(tick("Gridora"));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("ticking an app chooses the account, and each account is sent with its own apps", async () => {
+    const fetch = vi.fn(async () => ok({ accounts: [{}, {}] }));
+    vi.stubGlobal("fetch", fetch);
+    show({ networks: linkedin, pending: pending(target("1", "Example"), target("2", "Second")) });
+    fireEvent.click(tick("Gridora"));
+    fireEvent.click(tick("the whole company", "Second"));
+    fireEvent.click(screen.getByRole("button", { name: "Connect 2 accounts" }));
+    await screen.findByText("2 accounts are connected.");
+    expect(sent(fetch)).toEqual([
+      [
+        "POST",
+        "/api/accounts/pending/p1/confirm",
+        {
+          accounts: [
+            { externalId: "1", apps: ["gridora"], company: false },
+            { externalId: "2", apps: [], company: true },
+          ],
+        },
+      ],
+    ]);
+    expect(replace).toHaveBeenCalledWith("/accounts");
+  });
+
+  it("says where to switch social posting on when no app has it", () => {
+    show({ networks: linkedin, apps: [], pending: pending(target("1", "Example")) });
+    expect(screen.getByText(/No app has social posting switched on yet/)).toBeTruthy();
+  });
+});

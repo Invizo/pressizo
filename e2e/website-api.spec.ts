@@ -1,0 +1,179 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { THEMES, openInTheme, seriousViolations } from "./axe";
+import { withDb } from "./db";
+
+/** Runs against the second web app: posts are kept in the Studio, and a website reads them with a key. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+const PAGE = "/api-and-mcp/website";
+const clean = () =>
+  withDb(async (sql) => {
+    await sql`delete from website_keys`;
+    await sql`delete from post_versions`;
+    await sql`delete from post_revisions`;
+    await sql`delete from posts`;
+    await sql`delete from media where file_name = 'boat.png'`;
+    await sql`delete from apps where slug in ('paper-boat', 'empty-shelf')`;
+    await sql`delete from repo_connection`;
+    await sql`delete from settings where key in ('posts.storage', 'website.paused')`;
+  });
+test.beforeEach(async () => {
+  await clean();
+  await withDb(async (sql) => {
+    await sql`insert into settings (key, value) values ('posts.storage', '"studio"')`;
+    await sql`insert into apps (slug, name, blog_enabled)
+      values ('paper-boat', 'Paper Boat', true), ('empty-shelf', 'Empty Shelf', true)`;
+  });
+});
+test.afterAll(clean);
+
+const shot = (page: Page, name: string) =>
+  page.screenshot({
+    path: `test-results/website-api-${name}-${page.viewportSize()!.width}.png`,
+    fullPage: true,
+  });
+const fits = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+const addPost = () =>
+  withDb(
+    (sql) => sql`insert into posts (app_slug, slug, title, description, date, body) values
+      ('paper-boat', 'first-post', 'First post', 'A short one.', '2027-01-10', 'Hello **reader**.') returning id`,
+  ).then(([row]) => row!.id as string);
+async function makeKey(page: Page, name: string): Promise<string> {
+  await page.goto(PAGE);
+  await page.getByRole("button", { name: "Create a key" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("dialog").getByRole("combobox", { name: "App" }).click();
+  await page.getByRole("option", { name: "Paper Boat" }).click();
+  await page.getByRole("button", { name: "Create key" }).click();
+  const key = await page.getByRole("textbox", { name: "Key", exact: true }).inputValue();
+  expect(key).toMatch(/^ivz_web_/);
+  return key;
+}
+/** What a website does: a request with the key and without the Studio's cookie. */
+const reader = (request: APIRequestContext, key: string) => (path: string) =>
+  request.get(`/api/content/v1/paper-boat${path}`, {
+    headers: { authorization: `Bearer ${key}` },
+    failOnStatusCode: false,
+  });
+
+test("a website reads a visible post with its picture until the post is hidden or the key is ended", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const id = await addPost();
+  await page.goto("/integrations");
+  await page.getByRole("link", { name: "Connect your website" }).click();
+  await page.waitForURL(`**${PAGE}`);
+  const key = await makeKey(page, "Paper Boat website");
+  await shot(page, "shown-once");
+  await page.getByRole("button", { name: "I have copied it" }).click();
+  await expect(page.getByRole("heading", { name: "1 website has a key" })).toBeVisible();
+  await page.reload();
+  expect(await page.content()).not.toContain(key);
+
+  const website = await playwright.request.newContext({
+    baseURL: baseURL!,
+    storageState: { cookies: [], origins: [] },
+  });
+  const ask = reader(website, key);
+  expect(await (await ask("/posts")).json()).toEqual({ posts: [], nextCursor: null });
+  expect((await ask("/posts/first-post")).status()).toBe(404);
+
+  await page.goto(`/posts/${id}`);
+  await page.getByRole("button", { name: "Choose cover" }).click();
+  await page
+    .locator("#post-image-upload")
+    .setInputFiles({ name: "boat.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("button", { name: /boat\.png/ })).toBeVisible();
+  await page.locator("#post-image-alt").fill("A paper boat");
+  await page.getByRole("button", { name: "Use as cover" }).click();
+  await page.getByRole("button", { name: "Save post" }).click();
+  await expect(page.getByText(/^Saved \d/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Make visible" }).click();
+  await expect(page.locator("#main")).toContainText("A website that has a key for this app can show it.");
+
+  const { posts } = (await (await ask("/posts")).json()) as {
+    posts: { title: string; cover: { url: string; alt: string } }[];
+  };
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ title: "First post", cover: { alt: "A paper boat" } });
+  const one = await ask("/posts/first-post");
+  expect((await one.json()) as object).toMatchObject({
+    post: { html: expect.stringContaining("<p>Hello <strong>reader</strong>.</p>") },
+  });
+  const picture = await website.get(posts[0]!.cover.url);
+  expect(picture.status()).toBe(200);
+  expect(picture.headers()["content-type"]).toBe("image/png");
+  // The Studio's own cookie opens nothing here.
+  expect((await page.request.get("/api/content/v1/paper-boat/posts")).status()).toBe(401);
+
+  await page.getByRole("button", { name: "Hide again" }).click();
+  await expect.poll(async () => (await ask("/posts/first-post")).status()).toBe(404);
+  expect((await website.get(posts[0]!.cover.url)).status()).toBe(404);
+
+  await page.goto(PAGE);
+  await page.getByRole("button", { name: "Pause website access" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Pause website access" }).click();
+  await expect(page.getByRole("heading", { name: "Website access is paused" })).toBeVisible();
+  expect((await ask("/posts")).status()).toBe(503);
+  await shot(page, "paused");
+  await page.getByRole("button", { name: "Resume website access" }).click();
+  await expect(page.getByRole("heading", { name: "1 website has a key" })).toBeVisible();
+  expect((await ask("/posts")).status()).toBe(200);
+
+  await page.getByRole("button", { name: "End key of Paper Boat website" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "End key" }).click();
+  await expect(page.getByRole("heading", { name: "Give your website a key" })).toBeVisible();
+  expect((await ask("/posts")).status()).toBe(401);
+  await website.dispose();
+});
+
+test("an app that holds nothing can be removed, one with a post says what it holds", async ({ page }) => {
+  await addPost();
+  await page.goto("/integrations");
+  await page.getByRole("button", { name: "Remove Paper Boat" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Paper Boat cannot be removed yet");
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["Blog posts1"]);
+  await shot(page, "kept");
+  await page.getByRole("button", { name: "Keep Paper Boat" }).click();
+
+  await page.getByRole("button", { name: "Remove Empty Shelf" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove Empty Shelf" }).click();
+  await expect(page.getByTestId("app-list")).not.toContainText("Empty Shelf");
+  await page.getByLabel("Name of the app").fill("Empty Shelf");
+  await page.getByRole("button", { name: "Add an app" }).click();
+  await expect(page.getByTestId("app-list")).toContainText("Empty Shelf");
+});
+
+for (const theme of THEMES)
+  test(`every state of the page is accessible and fits the screen (${theme})`, async ({ page }) => {
+    await openInTheme(page, PAGE, theme);
+    const check = async (name: string) => {
+      expect(await seriousViolations(page), name).toEqual([]);
+      expect(await fits(page), name).toBe(true);
+      await shot(page, `${name}-${theme}`);
+    };
+    await check("empty");
+    await page.getByRole("button", { name: "Create a key" }).click();
+    await check("create");
+    await page.keyboard.press("Escape");
+    await makeKey(page, "Paper Boat website");
+    await page.getByRole("button", { name: "I have copied it" }).click();
+    await withDb(
+      (sql) => sql`insert into website_key_counts (key_id, at, answered, refused)
+        select id, now() - interval '5 minutes', 6210, 1840 from website_keys`,
+    );
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "More requests than allowed" })).toBeVisible();
+    await check("busy");
+    await openInTheme(page, "/integrations", theme);
+    await check("integrations");
+    await openInTheme(page, "/", theme);
+    await expect(page.getByText("Too many requests").first()).toBeVisible();
+    await check("home");
+  });

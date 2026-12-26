@@ -1,0 +1,10 @@
+---
+title: A rule
+description: With three dashes.
+date: 2026-05-13
+draft: true
+---
+
+---
+title: not mine
+---

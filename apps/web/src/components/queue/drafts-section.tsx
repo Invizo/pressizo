@@ -1,0 +1,124 @@
+"use client";
+
+import { Button } from "@studio/ui";
+import { useRef, useState } from "react";
+import { queueText as t } from "../../lib/queue-text";
+import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
+
+export type BoardDraft = {
+  id: string;
+  /** The start of the text, not all of it. */
+  text: string;
+  author: string;
+  changedLabel: string;
+  accounts: string[];
+};
+
+const linkClass = "inline-flex min-h-tap items-center text-sm text-link underline";
+
+/**
+ * The drafts a member may open. Its result line sits here and not at the top of the page: the list is below the
+ * queues, where a message at the top would be out of view.
+ */
+export function DraftsSection({ csrfToken, drafts }: { csrfToken: string; drafts: BoardDraft[] }) {
+  const { busy, notice, call } = useQueueCall(csrfToken);
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <section
+      id="drafts"
+      aria-labelledby="drafts-h"
+      data-testid="drafts"
+      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card"
+    >
+      <div>
+        <h2 ref={heading} tabIndex={-1} id="drafts-h" className="text-md font-strong outline-none">
+          {t.draftsHeading}
+        </h2>
+        <p className="text-sm text-text-2">{drafts.length === 0 ? t.draftsEmpty : t.draftsHelp}</p>
+      </div>
+      <QueueNotice notice={notice} testId="drafts-notice" />
+      {drafts.length === 0 ? (
+        <div>
+          <a href="/compose" className={linkClass}>
+            {t.writePost}
+          </a>
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {drafts.map((d) => (
+            <DraftRow
+              key={d.id}
+              draft={d}
+              busy={busy !== null}
+              call={call}
+              onAnswered={() => heading.current?.focus()}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DraftRow({
+  draft,
+  busy,
+  call,
+  onAnswered,
+}: {
+  draft: BoardDraft;
+  busy: boolean;
+  call: Call;
+  /** Moves focus to the heading, next to the result: the row may be far down the list, or gone. */
+  onAnswered: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [asked, setAsked] = useState(false);
+  return (
+    <li className="grid gap-2 rounded-md bg-surface-2 p-3" data-testid="draft-item">
+      <p className="text-sm text-text [overflow-wrap:anywhere]">{draft.text || t.noText}</p>
+      <div className="grid gap-0.5 text-xs text-text-2">
+        <p>{draft.accounts.length === 0 ? t.noAccountChosen : draft.accounts.join(", ")}</p>
+        <p>{t.by(draft.author || "unknown")}</p>
+        <p>{t.lastChanged(draft.changedLabel)}</p>
+      </div>
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="basis-full text-sm font-medium text-text">{t.deleteDraftQuestion}</p>
+          <Button autoFocus disabled={busy} onClick={() => setConfirming(false)}>
+            {t.keepDraft}
+          </Button>
+          <Button
+            variant="critical"
+            disabled={busy}
+            onClick={async () => {
+              await call(`delete-${draft.id}`, "DELETE", `/api/social/posts/${draft.id}`, {}, t.done.deleted);
+              setAsked(false);
+              setConfirming(false);
+              onAnswered();
+            }}
+          >
+            {t.deleteDraftConfirm}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <a href={`/compose?post=${draft.id}`} className={linkClass}>
+            {t.openDraft}
+          </a>
+          <Button
+            variant="plain"
+            autoFocus={asked}
+            disabled={busy}
+            onClick={() => {
+              setAsked(true);
+              setConfirming(true);
+            }}
+          >
+            {t.deleteDraft}
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}

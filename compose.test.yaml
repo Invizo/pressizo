@@ -1,0 +1,277 @@
+# Full test run against throwaway services: docker compose -f compose.test.yaml run --rm test
+# Data lives in tmpfs and disappears with the containers. Secrets below are test-only values.
+name: invizo-studio-test
+
+x-test-env: &test-env
+  NODE_ENV: test
+  COMPONENT_GALLERY: "1" # exposes /states, a page that shows every interface state
+  APP_URL: http://localhost:3000
+  DATABASE_URL: postgres://studio:studio@postgres:5432/studio
+  OWNER_EMAIL: owner@example.com
+  ENCRYPTION_KEY: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM= # gitleaks:allow test-only value
+  AUTH_SECRET: test-only-auth-secret-not-for-real-use-000
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  MAIL_FROM: Pressizo <studio@example.com>
+  MAILPIT_URL: http://mailpit:8025
+  S3_ENDPOINT: http://s3:9000
+  S3_BUCKET: studio-media
+  S3_ACCESS_KEY_ID: studio-test
+  S3_SECRET_ACCESS_KEY: studio-test-secret
+  S3_FORCE_PATH_STYLE: "true"
+  MOCK_PROVIDERS: "1" # the only place that allows provider addresses on a mock server (packages/core/src/config.ts)
+  MOCKS_URL: http://mocks:4010
+  OPENAI_API_URL: http://mocks:4010/openai/v1
+  ANTHROPIC_API_URL: http://mocks:4010/anthropic/v1
+  DEEPSEEK_API_URL: http://mocks:4010/deepseek
+  ZAI_API_URL: http://mocks:4010/zai/api/paas/v4
+  COMMANDCODE_API_URL: http://mocks:4010/commandcode/provider/v1
+  OPENROUTER_API_URL: http://mocks:4010/openrouter/api/v1
+  GITHUB_WEBHOOK_SECRET: test-only-webhook-secret
+  GITHUB_API_URL: http://mocks:4010/github
+  GITHUB_WEB_URL: http://mocks:4010/github-web
+  X_API_URL: http://mocks:4010/x
+  X_AUTH_URL: http://mocks:4010/x-auth
+  LINKEDIN_API_URL: http://mocks:4010/linkedin
+  LINKEDIN_AUTH_URL: http://mocks:4010/linkedin-auth
+  BLUESKY_SERVICE_URL: http://mocks:4010/bluesky
+  META_GRAPH_URL: http://mocks:4010/meta
+  META_AUTH_URL: http://mocks:4010/meta-auth
+  THREADS_API_URL: http://mocks:4010/threads
+  THREADS_AUTH_URL: http://mocks:4010/threads-auth
+  YOUTUBE_API_URL: http://mocks:4010/youtube
+  YOUTUBE_UPLOAD_URL: http://mocks:4010/youtube
+  GOOGLE_AUTH_URL: http://mocks:4010/google-auth
+  GOOGLE_TOKEN_URL: http://mocks:4010/google
+  CLOUDFLARE_API_URL: http://mocks:4010/cloudflare
+  # The mock GitHub App. Its private key is generated when the web container starts (see the web service), so no key is stored in this file.
+  GITHUB_APP_ID: "12345"
+  GITHUB_APP_SLUG: studio-mock-app
+  GITHUB_APP_CLIENT_ID: test-github-client
+  GITHUB_APP_CLIENT_SECRET: test-github-secret
+  GITHUB_SETUP_URL: http://localhost:3000/api/github/callback
+  # Client settings for the mock networks, all seven reachable. The "not set up" card is checked by a render test.
+  X_CLIENT_ID: test-x-client
+  X_CLIENT_SECRET: test-x-secret
+  LINKEDIN_CLIENT_ID: test-linkedin-client
+  LINKEDIN_CLIENT_SECRET: test-linkedin-secret
+  LINKEDIN_ACCESS: pages
+  META_APP_ID: test-meta-app
+  META_APP_SECRET: test-meta-secret
+  THREADS_APP_ID: test-threads-app
+  THREADS_APP_SECRET: test-threads-secret
+  GOOGLE_CLIENT_ID: test-google-client
+  GOOGLE_CLIENT_SECRET: test-google-secret
+  BACKUP_DIR: /backups
+  WORKSPACE_TIME_ZONE: Europe/Berlin
+
+services:
+  postgres:
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    init: true # reaps a health check that Docker cut off; as process 1, Postgres takes it for a crash and restarts
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: studio
+      POSTGRES_DB: studio
+    command: ["postgres", "-c", "shared_buffers=32MB"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  s3:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_ACCESS_KEY: studio-test
+      RUSTFS_SECRET_KEY: studio-test-secret
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+    tmpfs: ["/data:mode=1777"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  mocks:
+    build: { context: ., target: mocks }
+    environment:
+      GITHUB_WEBHOOK_SECRET: test-only-webhook-secret
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment: *test-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    build: { context: ., target: web }
+    environment:
+      <<: *test-env
+      NODE_OPTIONS: --max-old-space-size=256 # keeps the whole stack inside a 4 GB Docker VM
+    # Makes a throwaway App key for the mock GitHub at start; the mock does not check the signature.
+    command:
+      - sh
+      - -c
+      - |
+        GITHUB_APP_PRIVATE_KEY="$$(node -e "process.stdout.write(require('crypto').generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey)")"
+        export GITHUB_APP_PRIVATE_KEY
+        exec node apps/web/server.js
+    volumes: [backups:/backups]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      s3: { condition: service_healthy }
+      mocks: { condition: service_healthy }
+
+  # A mock server inside the web container's network, so the browser reaches it as localhost. A form post to a host
+  # other than localhost is upgraded to https by the Content Security Policy, so the pages that post to GitHub
+  # (Create GitHub App) need the mock at localhost. Used only by web-setup and the setup-stack specs.
+  mocks-setup:
+    build: { context: ., target: mocks }
+    network_mode: service:web
+    environment:
+      GITHUB_WEBHOOK_SECRET: test-only-webhook-secret
+      # Where the pretend GitHub sends the browser after an install: the second web app, not the default port 3000.
+      GITHUB_SETUP_URL: http://localhost:3001/api/github/callback
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      web: { condition: service_healthy }
+
+  # A second web app on port 3001, in the web container's network, with no GitHub App and no social client values in
+  # its environment: the specs that create the App and set a network up from the pages run against it (project
+  # setup-stack-*). It shares the database, so the signed-in owner session works on both.
+  web-setup:
+    build: { context: ., target: web }
+    network_mode: service:web
+    environment:
+      <<: *test-env
+      PORT: "3001"
+      NODE_OPTIONS: --max-old-space-size=192
+      HOSTNAME: 0.0.0.0
+      APP_URL: http://localhost:3001
+      GITHUB_APP_ID: ""
+      GITHUB_APP_SLUG: ""
+      GITHUB_APP_CLIENT_ID: ""
+      GITHUB_APP_CLIENT_SECRET: ""
+      GITHUB_WEBHOOK_SECRET: ""
+      GITHUB_SETUP_URL: http://localhost:3001/api/github/callback
+      GITHUB_API_URL: http://localhost:4010/github
+      GITHUB_WEB_URL: http://localhost:4010/github-web
+      X_API_URL: http://localhost:4010/x
+      X_AUTH_URL: http://localhost:4010/x-auth
+      X_CLIENT_ID: ""
+      X_CLIENT_SECRET: ""
+      WORKSPACE_TIME_ZONE: ""
+    volumes: [backups:/backups]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      web: { condition: service_healthy }
+      mocks-setup: { condition: service_healthy }
+
+  # The job runner, so specs that wait for scheduled publishing find it working (visibility and social publishing).
+  worker:
+    build: { context: ., target: worker }
+    environment:
+      <<: *test-env
+      NODE_OPTIONS: --max-old-space-size=192
+    command:
+      - sh
+      - -c
+      - |
+        GITHUB_APP_PRIVATE_KEY="$$(node -e "process.stdout.write(require('crypto').generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey)")"
+        export GITHUB_APP_PRIVATE_KEY
+        exec pnpm --filter @studio/worker start
+    volumes: [backups:/backups]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const t=+require('fs').readFileSync('/tmp/studio-worker-heartbeat','utf8');process.exit(Date.now()-t<60000?0:1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      s3: { condition: service_healthy }
+      mocks: { condition: service_healthy }
+
+  test:
+    build: { context: ., target: test }
+    # Chromium keeps page data in shared memory; the 64 MB default makes big pages (compose with eight accounts and a
+    # video) crash the tab ("Target crashed") when the machine is under load.
+    shm_size: 1gb
+    # Shares the web container's network so the browser opens http://localhost:3000,
+    # which Chromium serves over plain HTTP (it upgrades other host names to HTTPS).
+    network_mode: service:web
+    environment:
+      <<: *test-env
+      E2E_BASE_URL: http://localhost:3000
+      # Specs that talk to the mock GitHub and mock networks the web app is wired to.
+      E2E_GITHUB_MOCK_URL: http://mocks:4010
+      E2E_ACCOUNTS_MOCK_URL: http://mocks:4010
+      E2E_AI_MOCK_URL: http://mocks:4010
+      E2E_SETUP_BASE_URL: http://localhost:3001
+      E2E_SETUP_MOCK_URL: http://localhost:4010
+      E2E_GITHUB_CREATE: "1"
+      E2E_NETWORK_SETUP: "1"
+      E2E_GITHUB_WEBHOOK_SECRET: test-only-webhook-secret
+      # The mock servers send webhooks to the web app themselves, so they need its service address, not localhost.
+      E2E_WEBHOOK_BASE_URL: http://web:3000
+      # Lets the sign-in specs clear the hourly code counters between runs (this throwaway database only).
+      E2E_DATABASE_URL: postgres://studio:studio@postgres:5432/studio
+    volumes:
+      - ./test-results:/app/test-results
+    depends_on:
+      web: { condition: service_healthy }
+      web-setup: { condition: service_healthy }
+      worker: { condition: service_healthy }
+
+volumes:
+  # In memory like the other data, owned by the node user of the images.
+  backups:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "uid=1000,gid=1000" }

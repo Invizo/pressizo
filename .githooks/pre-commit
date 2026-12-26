@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks commits that contain secrets. Install: git config core.hooksPath .githooks
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml || {
+    echo "Commit blocked: gitleaks found a secret in the staged changes." >&2
+    exit 1
+  }
+else
+  docker run --rm -v "$(pwd):/repo" -w /repo zricethezav/gitleaks:v8.30.1 git --pre-commit --staged --redact --no-banner --config .gitleaks.toml || exit 1
+fi
+node tools/text-check.mjs >/dev/null || { node tools/text-check.mjs; exit 1; }

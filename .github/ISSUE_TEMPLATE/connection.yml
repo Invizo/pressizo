@@ -1,0 +1,34 @@
+name: I tried a connection
+description: Tell us whether a social network, a site layout or an AI provider worked with a real account.
+labels: [connection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The connections are tested against stand-ins, not against every real account. Reports about what works help as much as reports about what fails.
+
+        Please leave out keys and names of people.
+  - type: input
+    id: service
+    attributes:
+      label: Which network, site layout or provider?
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Did it work?
+      options: ["Yes", "In part", "No"]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you see?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 0.1.0

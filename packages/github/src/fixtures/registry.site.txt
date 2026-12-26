@@ -1,0 +1,13 @@
+import type { AppConfig } from "./_shared/types";
+import { validateAppConfig } from "./_shared/schema";
+import { config as invizoai } from "./invizoai/config";
+import { config as gridora } from "./gridora/config";
+import { config as odoosync } from "./odoosync/config";
+import { config as fraudguard } from "./fraudguard/config";
+
+// The order of this list is the order of the sections, not the order of the imports.
+export const appConfigs: AppConfig[] = [gridora, odoosync, fraudguard, invizoai].map(
+  validateAppConfig,
+);
+
+export const findApp = (slug: string) => appConfigs.find((config) => config.slug === slug);

@@ -1,0 +1,10 @@
+---
+title: With a cover
+description: Cover and text.
+date: 2026-05-10
+draft: true
+cover: /blog/gridora/a-0a1b2c3d.png
+coverAlt: 'A: grey "square"'
+---
+
+x

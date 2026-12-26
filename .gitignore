@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+coverage/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.pnpm-store/
+backups/
+*.tsbuildinfo
+e2e/.auth/
+# Written by `next dev`
+apps/web/AGENTS.md

@@ -1,0 +1,3 @@
+#!/bin/sh
+# A pg_dump that never ends, for the test of the timeout.
+exec sleep 30

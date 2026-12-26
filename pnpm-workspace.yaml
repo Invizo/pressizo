@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: false
+# One esbuild for tsx, drizzle-kit (through @esbuild-kit) and vite. The older copies (0.18, 0.25) ship Go standard
+# library versions with fixed critical advisories, which the image scan reports.
+overrides:
+  esbuild: 0.28.2
+  # Better Auth brings kysely, an optional peer of drizzle-orm. Left in, the packages that use Better Auth would get a
+  # second copy of drizzle-orm, whose types do not fit the first. The Studio reaches the database only through drizzle.
+  "drizzle-orm>kysely": "-"

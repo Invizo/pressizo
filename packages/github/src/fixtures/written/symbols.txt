@@ -1,0 +1,8 @@
+---
+title: "- not a list"
+description: "@you & [me] {us} *all* !now %x |y >z `code`"
+date: 2026-05-06
+draft: true
+---
+
+x

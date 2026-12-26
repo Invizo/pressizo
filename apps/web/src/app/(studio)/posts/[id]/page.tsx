@@ -1,0 +1,103 @@
+import { csrfTokenFor } from "@studio/core/auth/csrf";
+import { rulesFor } from "@studio/core/blog/checks";
+import { editorState, lockedForReview } from "@studio/core/blog/draft";
+import { getAppName, getPost, listBlogApps } from "@studio/core/blog/list";
+import { formatInZone } from "@studio/core/blog/time";
+import { db } from "@studio/core/db/client";
+import { mediaView } from "@studio/core/media/http";
+import { listMedia } from "@studio/core/media/service";
+import { aiUse, ownKeys } from "@studio/core/ai/connection";
+import { coverProvider, readImageModels } from "@studio/core/ai/settings";
+import { effectivePermissions } from "@studio/core/rbac/authorize";
+import { viewOf } from "@studio/core/site/profile";
+import { getSiteProfile } from "@studio/core/site/store";
+import { getConnection } from "@studio/github/connection";
+import { Badge, DeniedState, buttonClasses } from "@studio/ui";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PageHeader } from "../../../../components/page-header";
+import { EditorWordsProvider } from "../../../../components/posts/editor-words";
+import { PostEditor } from "../../../../components/posts/post-editor";
+import { aiDeps } from "../../../../lib/ai";
+import { blogText as t } from "../../../../lib/blog-text";
+import { editorText as e } from "../../../../lib/editor-text";
+import { guardPage } from "../../../../lib/guard";
+import { timeZone } from "../../../../lib/time-zone";
+
+export const metadata: Metadata = { title: "Edit post" };
+export const dynamic = "force-dynamic";
+
+export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const guard = await guardPage(["blog.view"], "/posts/[id]");
+  if (!guard.ok) return <DeniedState what="this post" permission={guard.missing} title={t.deniedTitle} />;
+  const session = guard.session;
+  const post = await getPost(db(), session, id);
+  if (!post) notFound();
+  const appName = await getAppName(db(), post.appSlug);
+  const perms = effectivePermissions(session);
+  const mayWrite = perms.includes("blog.write");
+  const locked = lockedForReview(session, post.status);
+  const canWrite = mayWrite && !locked;
+  const mayUseAi = perms.includes("ai.use");
+  const ai = mayUseAi ? await aiUse(aiDeps(), session.member.id) : null;
+  // Taking a made cover adds it to the files, so it needs that permission too.
+  const coverAi =
+    mayUseAi && perms.includes("blog.upload")
+      ? { from: coverProvider(await ownKeys(aiDeps(), session.member.id), await readImageModels(db())) }
+      : null;
+  const liveLocked =
+    (post.status === "visible" || post.status === "scheduled") && !perms.includes("blog.publish");
+  const blogApps = canWrite && !liveLocked ? await listBlogApps(db(), session.member.appScope) : [];
+  const state = editorState(post);
+  const site = await getSiteProfile(db());
+  const { items } = await listMedia(db(), session, {
+    app: post.appSlug,
+    withShared: true,
+    type: "image",
+    limit: 200,
+  });
+
+  return (
+    <>
+      <PageHeader title={post.title || t.untitled}>
+        <Badge>{t.statuses[post.status]}</Badge>
+        <a href="/posts" className={buttonClasses("default")}>
+          {e.back}
+        </a>
+      </PageHeader>
+      <EditorWordsProvider inStudio={site?.inStudio === true}>
+        <PostEditor
+          postId={post.id}
+          app={{ slug: post.appSlug, name: appName }}
+          appChoices={blogApps.some((a) => a.slug === post.appSlug) ? blogApps : []}
+          onGithub={post.fileSha !== null}
+          csrfToken={csrfTokenFor(session.session.csrfSecret)}
+          canWrite={canWrite}
+          canTakeBack={mayWrite && locked}
+          site={site && viewOf(site)}
+          rules={rulesFor(site, post)}
+          branch={(await getConnection(db()))?.branch ?? null}
+          liveLocked={liveLocked}
+          postStatus={post.status}
+          reviewNote={post.reviewNote}
+          read={post.updatedAt.toISOString()}
+          canPublish={perms.includes("blog.publish")}
+          scheduledLabel={post.scheduledAt ? formatInZone(post.scheduledAt, await timeZone()) : null}
+          lastError={post.lastError}
+          canDelete={perms.includes("blog.delete")}
+          timeZone={await timeZone()}
+          initial={{
+            fields: state.fields,
+            body: state.body,
+            autosavedAt: state.autosavedAt ? state.autosavedAt.toISOString() : null,
+            hasDraft: state.hasDraft,
+          }}
+          images={items.map((r) => mediaView(r))}
+          ai={ai}
+          coverAi={coverAi}
+        />
+      </EditorWordsProvider>
+    </>
+  );
+}

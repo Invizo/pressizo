@@ -1,0 +1,5 @@
+import { validateAppConfig } from "./_shared/schema";
+import { config as gridora } from "./gridora/config";
+
+// The list is built somewhere else now and cannot be read as a plain array.
+export const appConfigs = loadAppConfigs(gridora).map(

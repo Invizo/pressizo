@@ -1,0 +1,38 @@
+# The Studio on your own Mac, beside other Docker projects: only three ports are published, all on this machine only.
+#   Studio:      http://localhost:3010
+#   Mail viewer: http://localhost:8125 (the sign-in codes arrive here)
+#   Storage:     http://localhost:9010 (the browser loads uploaded pictures and videos from here)
+#
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build
+#
+# Its own project name and image names keep it apart from any other copy of the Studio on the same Docker.
+# The web build skips the type check here (it needs the most memory and time); run `pnpm typecheck` instead, as CI does.
+# The GitHub App values are emptied so the Studio offers "Create GitHub App" instead of using an App from .env.
+name: invizo-studio-local
+
+services:
+  postgres:
+    ports: !override []
+  s3:
+    # Not 9000: another project's storage often stands there, and then every picture is broken.
+    ports: !override
+      - "127.0.0.1:9010:9000"
+  mailpit:
+    ports: !override
+      - "127.0.0.1:8125:8025"
+  migrate:
+    image: invizo-studio-local-migrate:latest
+  web:
+    image: invizo-studio-local-web:latest
+    build:
+      args: { SKIP_BUILD_TYPECHECK: "1" }
+    ports: !override
+      - "127.0.0.1:3010:3000"
+    environment: &local-env
+      APP_URL: http://localhost:3010
+      S3_PUBLIC_ENDPOINT: http://localhost:9010
+      GITHUB_APP_ID: ""
+      GITHUB_APP_SLUG: ""
+  worker:
+    image: invizo-studio-local-worker:latest
+    environment: *local-env

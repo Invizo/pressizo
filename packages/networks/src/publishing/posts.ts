@@ -1,0 +1,499 @@
+import { record } from "@studio/core/activity/record";
+import { currentRequestId } from "@studio/core/logging/context";
+import { logger } from "@studio/core/logging/logger";
+import { members, socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { mediaByIds, mediaInScope, type MediaRow } from "@studio/core/media/service";
+import type { GuardSession } from "@studio/core/rbac/authorize";
+import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { listAccounts } from "../accounts/accounts";
+import { ACCOUNT_MESSAGES } from "../accounts/messages";
+import { factsFromMedia } from "../media-check";
+import type { NetworkId } from "../media-limits";
+import { checkComposition, cleanLink, type ComposeCheck, type Variants } from "./compose";
+import { PUBLISH_MESSAGES as M } from "./messages";
+import { failure, nowOf, type Failure, type PublishDeps } from "./types";
+
+export type SocialPostRow = typeof socialPosts.$inferSelect;
+export type DeliveryRow = typeof socialDeliveries.$inferSelect;
+
+export type PostInput = {
+  mainText: string;
+  link: string | null;
+  mediaIds: string[];
+  variants: Variants;
+  accountIds: string[];
+};
+
+const MAX_TEXT = 70_000;
+const MAX_MEDIA = 20;
+
+const actorOf = (session: GuardSession, ip?: string | null) => ({
+  memberId: session.member.id,
+  actorEmail: session.member.email,
+  actorName: session.member.name,
+  ip: ip ?? null,
+});
+
+/** Variants as stored: only known networks, only the fields the composer has, trimmed. */
+export function cleanVariants(value: unknown): Variants {
+  const out: Variants = {};
+  if (!value || typeof value !== "object") return out;
+  for (const network of [
+    "x",
+    "linkedin",
+    "bluesky",
+    "facebook",
+    "instagram",
+    "threads",
+    "youtube",
+  ] as const) {
+    const raw = (value as Record<string, unknown>)[network];
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Record<string, unknown>;
+    const v: Variants[NetworkId] = {};
+    if (typeof r.text === "string" && r.text.trim() !== "") v.text = r.text.slice(0, MAX_TEXT);
+    if (typeof r.title === "string" && r.title.trim() !== "") v.title = r.title.trim().slice(0, 300);
+    if (r.privacy === "public" || r.privacy === "unlisted" || r.privacy === "private") v.privacy = r.privacy;
+    if (Object.keys(v).length > 0) out[network] = v;
+  }
+  return out;
+}
+
+type Resolved = {
+  accounts: { id: string; network: NetworkId; name: string; status: "connected" | "reconnect_needed" }[];
+  media: MediaRow[];
+};
+
+/** The chosen accounts and files, each checked against what this member may reach. */
+async function resolve(
+  deps: PublishDeps,
+  session: GuardSession,
+  input: PostInput,
+): Promise<Resolved | Failure> {
+  const visible = await listAccounts(deps.accounts, session.member.appScope);
+  const accounts = [];
+  for (const id of new Set(input.accountIds)) {
+    const found = visible.find((a) => a.id === id);
+    if (!found) return failure(404, "account_not_found", M.accountGone);
+    accounts.push({ id: found.id, network: found.network, name: found.name, status: found.status });
+  }
+  const ids = [...new Set(input.mediaIds)];
+  if (ids.length > MAX_MEDIA) return failure(400, "too_much_media", `Attach at most ${MAX_MEDIA} files.`);
+  const rows = await mediaByIds(deps.media.db, ids);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const media: MediaRow[] = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row || !mediaInScope(session, row)) return failure(404, "media_not_found", M.mediaGone);
+    media.push(row);
+  }
+  return { accounts, media };
+}
+
+/** The composer's checks, run again on the server from the stored facts of the files. */
+export function checkFor(resolved: Resolved, input: PostInput): ComposeCheck {
+  return checkComposition({
+    networks: resolved.accounts.map((a) => a.network),
+    mainText: input.mainText,
+    link: input.link,
+    variants: input.variants,
+    media: resolved.media.map(factsFromMedia),
+  });
+}
+
+/** The input as it would be stored, with its accounts and files looked up and the composer's checks run. */
+async function prepare(deps: PublishDeps, session: GuardSession, input: PostInput) {
+  if (input.mainText.length > MAX_TEXT) return failure(400, "too_long", "That text is far too long to post.");
+  const link = cleanLink(input.link);
+  if (!link.ok) return failure(400, "bad_link", M.badLink);
+  const clean: PostInput = { ...input, link: link.url, variants: cleanVariants(input.variants) };
+  const resolved = await resolve(deps, session, clean);
+  if ("ok" in resolved) return resolved;
+  return { ok: true, clean, resolved, check: checkFor(resolved, clean) } as const;
+}
+
+/** The composer's checks for a post that is not saved: the same lookups and rules as saving it, and nothing is stored. */
+export async function checkSocialPost(
+  deps: PublishDeps,
+  session: GuardSession,
+  input: PostInput,
+): Promise<{ ok: true; check: ComposeCheck; accounts: Resolved["accounts"] } | Failure> {
+  const prepared = await prepare(deps, session, input);
+  return prepared.ok ? { ok: true, check: prepared.check, accounts: prepared.resolved.accounts } : prepared;
+}
+
+export type SaveResult = { ok: true; id: string; check: ComposeCheck } | Failure;
+
+/**
+ * Creates a draft, or updates one (`id`). A draft keeps its chosen accounts as `pending` delivery rows, which
+ * nothing sends until the post is queued. Only drafts can be edited.
+ */
+export async function saveSocialPost(
+  deps: PublishDeps,
+  session: GuardSession,
+  input: PostInput,
+  options: { id?: string | null; ip?: string | null } = {},
+): Promise<SaveResult> {
+  const db = deps.media.db;
+  const prepared = await prepare(deps, session, input);
+  if (!prepared.ok) return prepared;
+  const { clean, resolved, check } = prepared;
+
+  let id = options.id ?? null;
+  const values = {
+    mainText: clean.mainText,
+    link: clean.link,
+    mediaIds: resolved.media.map((m) => m.id),
+    variants: clean.variants,
+    updatedAt: nowOf(deps),
+  };
+  if (id) {
+    const existing = await loadVisiblePost(deps, session, id);
+    if (!existing) return failure(404, "not_found", M.notFound);
+    if (existing.post.status !== "draft") return failure(409, "not_draft", M.notDraft);
+    await db.update(socialPosts).set(values).where(eq(socialPosts.id, id));
+  } else {
+    const [row] = await db
+      .insert(socialPosts)
+      .values({
+        ...values,
+        authorId: session.member.id,
+        authorName: session.member.name.trim() || session.member.email,
+      })
+      .returning({ id: socialPosts.id });
+    id = row!.id;
+    await record(db, {
+      ...actorOf(session, options.ip),
+      action: "social.created",
+      targetType: "social_post",
+      targetId: id,
+      targetLabel: clean.mainText.slice(0, 60),
+    });
+  }
+  // Accounts: add the new ones, drop the ones no longer chosen. A draft's rows have not been sent anywhere.
+  const keep = resolved.accounts.map((a) => a.id);
+  if (keep.length === 0) await db.delete(socialDeliveries).where(eq(socialDeliveries.socialPostId, id));
+  else
+    await db
+      .delete(socialDeliveries)
+      .where(and(eq(socialDeliveries.socialPostId, id), notInArray(socialDeliveries.accountId, keep)));
+  if (keep.length > 0)
+    await db
+      .insert(socialDeliveries)
+      .values(keep.map((accountId) => ({ socialPostId: id!, accountId })))
+      .onConflictDoNothing();
+  return { ok: true, id, check };
+}
+
+/**
+ * Deletes a draft with its delivery rows, which nothing has sent yet. The delete itself asks for the status, so a
+ * post that is queued at the same moment stays.
+ */
+export async function deleteSocialDraft(
+  deps: PublishDeps,
+  session: GuardSession,
+  id: string,
+  options: { ip?: string | null } = {},
+): Promise<{ ok: true } | Failure> {
+  const db = deps.media.db;
+  if (!(await loadVisiblePost(deps, session, id))) return failure(404, "not_found", M.notFound);
+  const [deleted] = await db
+    .delete(socialPosts)
+    .where(and(eq(socialPosts.id, id), eq(socialPosts.status, "draft")))
+    .returning({ mainText: socialPosts.mainText });
+  if (!deleted) return failure(409, "not_draft", M.notDraftToDelete);
+  await record(db, {
+    ...actorOf(session, options.ip),
+    action: "social.draft_deleted",
+    targetType: "social_post",
+    targetId: id,
+    targetLabel: deleted.mainText.slice(0, 60),
+  });
+  return { ok: true };
+}
+
+export type PostDetail = {
+  post: SocialPostRow;
+  deliveries: (DeliveryRow & { network: NetworkId; accountName: string; accountHandle: string | null })[];
+  media: MediaRow[];
+};
+
+/** A post with its per-account records, or null when it does not exist or touches an account outside the scope. */
+export async function loadVisiblePost(
+  deps: PublishDeps,
+  session: GuardSession,
+  id: string,
+): Promise<PostDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const db = deps.media.db;
+  const [post] = await db.select().from(socialPosts).where(eq(socialPosts.id, id));
+  if (!post) return null;
+  const rows = await db
+    .select({
+      d: socialDeliveries,
+      network: socialAccounts.network,
+      name: socialAccounts.name,
+      handle: socialAccounts.handle,
+    })
+    .from(socialDeliveries)
+    .innerJoin(socialAccounts, eq(socialAccounts.id, socialDeliveries.accountId))
+    .where(eq(socialDeliveries.socialPostId, id))
+    .orderBy(asc(socialAccounts.network), asc(socialAccounts.name));
+  const scope = session.member.appScope;
+  if (scope !== null) {
+    // A scoped member may open a post only when every account on it is one of theirs. A post with no account yet is its author's.
+    const visible = new Set((await listAccounts(deps.accounts, scope)).map((a) => a.id));
+    if (
+      rows.length === 0 ? post.authorId !== session.member.id : rows.some((r) => !visible.has(r.d.accountId))
+    )
+      return null;
+  }
+  return {
+    post,
+    deliveries: rows.map((r) => ({
+      ...r.d,
+      network: r.network,
+      accountName: r.name,
+      accountHandle: r.handle,
+    })),
+    media: await mediaByIds(db, post.mediaIds),
+  };
+}
+
+export type SocialPostSummary = {
+  post: SocialPostRow;
+  accounts: { id: string; network: NetworkId; name: string; apps: string[] }[];
+};
+
+/**
+ * Social posts the member may open, in any order. The same rule as `loadVisiblePost`: a scoped member sees a post
+ * only when every account on it is one of theirs, and a post without accounts only when they wrote it.
+ * Older posts may have no author name stored; those take it from the member.
+ */
+export async function listSocialPosts(
+  deps: PublishDeps,
+  session: GuardSession,
+  filter: { status?: SocialPostRow["status"] | null } = {},
+): Promise<SocialPostSummary[]> {
+  const db = deps.media.db;
+  const rows = await db
+    .select({ post: socialPosts, memberName: members.name, memberEmail: members.email })
+    .from(socialPosts)
+    .leftJoin(members, eq(members.id, socialPosts.authorId))
+    .where(filter.status ? eq(socialPosts.status, filter.status) : undefined);
+  const posts = rows.map(({ post, memberName, memberEmail }) => ({
+    ...post,
+    authorName: post.authorName || memberName || memberEmail || "",
+  }));
+  const visible = new Map((await listAccounts(deps.accounts, session.member.appScope)).map((a) => [a.id, a]));
+  const links = await db
+    .select({
+      postId: socialDeliveries.socialPostId,
+      id: socialAccounts.id,
+      network: socialAccounts.network,
+      name: socialAccounts.name,
+    })
+    .from(socialDeliveries)
+    .innerJoin(socialAccounts, eq(socialAccounts.id, socialDeliveries.accountId))
+    .orderBy(asc(socialAccounts.network), asc(socialAccounts.name));
+  const accountsOf = new Map<string, typeof links>();
+  for (const link of links) accountsOf.set(link.postId, [...(accountsOf.get(link.postId) ?? []), link]);
+  const scoped = session.member.appScope !== null;
+  return posts.flatMap((post) => {
+    const accounts = accountsOf.get(post.id) ?? [];
+    if (
+      scoped &&
+      (accounts.length === 0 ? post.authorId !== session.member.id : accounts.some((a) => !visible.has(a.id)))
+    )
+      return [];
+    return [
+      {
+        post,
+        accounts: accounts.map(({ id, network, name }) => ({
+          id,
+          network,
+          name,
+          apps: visible.get(id)?.apps ?? [],
+        })),
+      },
+    ];
+  });
+}
+
+export type QueueResult =
+  { ok: true; status: "queued" | "waiting_approval"; scheduledAt: Date | null } | Failure;
+
+/**
+ * The checks every route into the queue shares: the accounts and files are still the member's to use, every
+ * account is connected, and the composer's rules pass for the stored post. Returns the failure, or null.
+ */
+export async function checkBeforeQueue(
+  deps: PublishDeps,
+  session: GuardSession,
+  post: SocialPostRow,
+  accountIds: string[],
+): Promise<Failure | null> {
+  const input = {
+    mainText: post.mainText,
+    link: post.link,
+    mediaIds: post.mediaIds,
+    variants: post.variants as Variants,
+    accountIds,
+  };
+  const resolved = await resolve(deps, session, input);
+  if ("ok" in resolved) return resolved;
+  for (const a of resolved.accounts)
+    if (a.status !== "connected") return failure(409, "needs_reconnect", M.accountNeedsReconnect(a.name));
+  const check = checkFor(resolved, input);
+  if (!check.ok) return { ...failure(422, "problems", M.problems), problems: check.problems };
+  return null;
+}
+
+/**
+ * Makes the deliveries of a post due at `due`. A delivery of an account whose queue is paused starts `paused`
+ * (it is sent when the queue is resumed), everything else `pending`.
+ */
+export async function activateDeliveries(deps: PublishDeps, postId: string, due: Date): Promise<void> {
+  const db = deps.media.db;
+  const now = nowOf(deps);
+  const paused = db
+    .select({ id: socialAccounts.id })
+    .from(socialAccounts)
+    .where(eq(socialAccounts.queuePaused, true));
+  const patch = {
+    nextAttemptAt: due,
+    attempts: 0,
+    errorKind: null,
+    updatedAt: now,
+    requestId: currentRequestId(),
+  } as const;
+  await db
+    .update(socialDeliveries)
+    .set({ ...patch, status: "paused", lastError: ACCOUNT_MESSAGES.queuePausedNote })
+    .where(and(eq(socialDeliveries.socialPostId, postId), inArray(socialDeliveries.accountId, paused)));
+  await db
+    .update(socialDeliveries)
+    .set({ ...patch, status: "pending", lastError: null })
+    .where(and(eq(socialDeliveries.socialPostId, postId), notInArray(socialDeliveries.accountId, paused)));
+}
+
+/**
+ * Hands a draft to the publisher: status `queued`, every delivery due at `at` (null means now). The same
+ * checks as the composer run again from the stored post. With `hold` the post goes to `waiting_approval`
+ * instead and nothing is sent until an approver moves it (approval.ts); `at` may then be null.
+ */
+export async function queueSocialPost(
+  deps: PublishDeps,
+  session: GuardSession,
+  id: string,
+  options: { at: Date | null; ip?: string | null; hold?: boolean },
+): Promise<QueueResult> {
+  const db = deps.media.db;
+  const found = await loadVisiblePost(deps, session, id);
+  if (!found) return failure(404, "not_found", M.notFound);
+  const { post, deliveries } = found;
+  if (post.status !== "draft")
+    return failure(
+      409,
+      "not_draft",
+      post.status === "queued" || post.status === "waiting_approval" ? M.alreadyQueued : M.notDraft,
+    );
+  if (deliveries.length === 0) return failure(400, "no_accounts", M.noAccounts);
+  const now = nowOf(deps);
+  if (options.at && options.at.getTime() <= now.getTime()) return failure(400, "past_time", M.pastTime);
+  const problem = await checkBeforeQueue(
+    deps,
+    session,
+    post,
+    deliveries.map((d) => d.accountId),
+  );
+  if (problem) return problem;
+
+  const hold = options.hold === true;
+  const due = options.at ?? (hold ? null : now);
+  const changed = await db
+    .update(socialPosts)
+    .set({
+      status: hold ? "waiting_approval" : "queued",
+      scheduledAt: due,
+      reviewNote: null,
+      approvedBy: null,
+      updatedAt: now,
+    })
+    .where(and(eq(socialPosts.id, id), eq(socialPosts.status, "draft")))
+    .returning({ id: socialPosts.id });
+  if (changed.length === 0) return failure(409, "not_draft", M.alreadyQueued);
+  if (!hold) await activateDeliveries(deps, id, due!);
+  await record(db, {
+    ...actorOf(session, options.ip),
+    action: hold ? "social.submitted" : options.at ? "social.scheduled" : "social.publish_now",
+    targetType: "social_post",
+    targetId: id,
+    targetLabel: post.mainText.slice(0, 60),
+    details: { accounts: deliveries.length, at: due ? due.toISOString() : null },
+  });
+  logger().info(
+    {
+      event: "social.queued",
+      postId: id,
+      accounts: deliveries.length,
+      held: hold,
+      at: due?.toISOString() ?? null,
+    },
+    "social post queued",
+  );
+  return {
+    ok: true,
+    status: hold ? "waiting_approval" : "queued",
+    scheduledAt: options.at ? due : null,
+  };
+}
+
+export type RetryResult = { ok: true; retried: number } | Failure;
+
+/**
+ * Sends again to the accounts that failed, and only to them. Accounts that published are not touched, so no
+ * post can appear twice. `accountId` limits the retry to one account. A failure that may have reached the
+ * network (a temporary error) keeps its attempt id, so the publisher looks for the post before sending.
+ */
+export async function retryFailedDeliveries(
+  deps: PublishDeps,
+  session: GuardSession,
+  postId: string,
+  options: { accountId?: string | null; ip?: string | null } = {},
+): Promise<RetryResult> {
+  const db = deps.media.db;
+  const found = await loadVisiblePost(deps, session, postId);
+  if (!found) return failure(404, "not_found", M.notFound);
+  const failed = found.deliveries.filter(
+    (d) => d.status === "failed" && (!options.accountId || d.accountId === options.accountId),
+  );
+  if (failed.length === 0) return failure(409, "nothing_to_retry", M.nothingToRetry);
+  const now = nowOf(deps);
+  for (const d of failed) {
+    await db
+      .update(socialDeliveries)
+      .set({
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+        errorKind: null,
+        attemptId: d.errorKind === "temporary" ? d.attemptId : null,
+        updatedAt: now,
+      })
+      .where(and(eq(socialDeliveries.id, d.id), eq(socialDeliveries.status, "failed")));
+    await record(db, {
+      ...actorOf(session, options.ip),
+      action: "social.delivery_retried",
+      targetType: "social_post",
+      targetId: postId,
+      targetLabel: `${d.network}: ${d.accountName}`,
+    });
+  }
+  await db
+    .update(socialPosts)
+    .set({ status: "publishing", updatedAt: now })
+    .where(and(eq(socialPosts.id, postId), inArray(socialPosts.status, ["partly_failed", "failed"])));
+  return { ok: true, retried: failed.length };
+}

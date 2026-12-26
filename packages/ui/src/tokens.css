@@ -1,0 +1,169 @@
+/*
+  Design tokens for Pressizo. Light values live in @theme static; dark overrides follow.
+  The purpose of every token is written in docs/design-read.md and checked by contrast.test.ts.
+  Contrast results are in docs/contrast.md.
+*/
+@theme static {
+  --color-bg: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f4f6f5;
+  --color-hover: #f0f4f2;
+  --color-pressed: #e0eae6;
+  --color-border: #dfe5e2;
+  --color-input-border: #5f8076;
+  --color-text: #1d3832;
+  --color-text-2: #46625a;
+  --color-link: #0b6f64;
+  --color-focus: #0b6f64;
+  --color-primary: #0b6f64;
+  --color-primary-hover: #095a51;
+  --color-on-primary: #ffffff;
+  --color-crit: #8e0b21;
+  --color-crit-bg: #fde8e6;
+  --color-crit-fill: #c70a24;
+  --color-ok: #0c5132;
+  --color-ok-bg: #d3f5e2;
+  --color-info: #0a4f78;
+  --color-info-bg: #dcedfa;
+  --color-warn: #574000;
+  --color-warn-bg: #fff0bd;
+  --color-neutral-bg: #e8ecea;
+  --color-nav: #ffffff;
+  --color-nav-on: #e8f2ef;
+
+  --tint-sage: #cdeedb;
+
+  --app-gridora: #00806f;
+  --app-odoosync: #7a4fd1;
+  --app-fraudguard: #c4501b;
+  --app-invizoai: #9a6a00;
+  --app-none: #757575;
+
+  --chart-blog: #046c46;
+  --chart-x: #1d3832;
+  --chart-linkedin: #3265f3;
+  --chart-facebook: #5f3d8e;
+  --chart-instagram: #f84b9f;
+  --chart-youtube: #b71c0e;
+  --chart-bluesky: #3d9bc3;
+  --chart-threads: #be7f49;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 22px;
+  --text-lg: 20px;
+  --text-lg--line-height: 24px;
+  --font-weight-medium: 550;
+  --font-weight-strong: 650;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --spacing-tap: 44px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-panel: 24px;
+
+  /* Tailwind copies shadow values into its utilities, so the values that change per theme sit behind a variable. */
+  --elevation-card: 0 1px 0 rgb(23 51 46 / 0.06), inset 0 0 0 1px rgb(23 51 46 / 0.1);
+  --shadow-card: var(--elevation-card);
+  --elevation-control: inset 0 -1px 0 #a9c4bb, inset 0 0 0 1px rgb(23 51 46 / 0.12);
+  --shadow-control: var(--elevation-control);
+  --elevation-pop: 0 20px 20px -8px rgb(26 26 26 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.08);
+  --shadow-pop: var(--elevation-pop);
+  --elevation-panel: 0 1px 2px rgb(23 51 46 / 0.05), 0 12px 32px rgb(23 51 46 / 0.07);
+  --shadow-panel: var(--elevation-panel);
+
+  /* The networks' own marks on Accounts, in their own colours. */
+  --mark-x: #000000;
+  --mark-linkedin: #0a66c2;
+  --mark-facebook: #0866ff;
+  --mark-instagram: #ff0069;
+  --mark-youtube: #ff0000;
+  --mark-bluesky: #1185fe;
+  --mark-threads: #000000;
+
+  --motion-fast: 120ms;
+  --motion-sheet: 180ms;
+  --motion-link: 420ms;
+
+  /* The arrow of a native dropdown, in the text colour. A picture cannot read a variable, so each theme has its own. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d3832' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #101a18;
+  --color-surface: #172421;
+  --color-surface-2: #1c2c28;
+  --color-hover: #213430;
+  --color-pressed: #2a403a;
+  --color-border: #2f4640;
+  --color-input-border: #7f9a91;
+  --color-text: #e3f0ec;
+  --color-text-2: #a9c2ba;
+  --color-link: #7fe0cf;
+  --color-focus: #7fe0cf;
+  --color-primary: #7fe0cf;
+  --color-primary-hover: #a0ecdf;
+  --color-on-primary: #0b2420;
+  --color-crit: #ffb4ae;
+  --color-crit-bg: #3d1518;
+  --color-crit-fill: #d92d3a;
+  --color-ok: #a6f4c5;
+  --color-ok-bg: #0f3a2b;
+  --color-info: #b3dbff;
+  --color-info-bg: #0e3140;
+  --color-warn: #ffe680;
+  --color-warn-bg: #3b3300;
+  --color-neutral-bg: #2a403a;
+  --color-nav: #172421;
+  --color-nav-on: #26403a;
+
+  --tint-sage: #173a2d;
+
+  --app-gridora: #3fc1ad;
+  --app-odoosync: #b79cf2;
+  --app-fraudguard: #f08f5e;
+  --app-invizoai: #e3b341;
+  --app-none: #9a9a9a;
+
+  --chart-blog: #207b54;
+  --chart-x: #e3f0ec;
+  --chart-linkedin: #1777b8;
+  --chart-facebook: #7c64fe;
+  --chart-instagram: #c72da2;
+  --chart-youtube: #de1d3f;
+  --chart-bluesky: #2aa9a9;
+  --chart-threads: #bb8b45;
+
+  --elevation-card: inset 0 0 0 1px #2c3f3a;
+  --elevation-control: inset 0 0 0 1px #4b625b;
+  --elevation-pop: 0 20px 20px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.1);
+  --elevation-panel: inset 0 0 0 1px #2f4640;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23e3f0ec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+
+  --mark-x: #ffffff;
+  --mark-linkedin: #ffffff;
+  --mark-facebook: #0866ff;
+  --mark-instagram: #ff0069;
+  --mark-youtube: #ff0000;
+  --mark-bluesky: #1185fe;
+  --mark-threads: #ffffff;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}

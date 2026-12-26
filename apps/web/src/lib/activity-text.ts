@@ -1,0 +1,51 @@
+/** Words on the Activity page. */
+export const activityText = {
+  title: "Activity",
+  intro:
+    "Who did what, newest first. Entries are kept for at least a year and nobody can change or delete them, the Owner included.",
+  filtersLabel: "Filter the activity log",
+  member: "Member",
+  anyMember: "Anyone",
+  action: "Action",
+  anyAction: "Any action",
+  app: "App",
+  anyApp: "Any app",
+  search: "Search entries",
+  searchPlaceholder: "Target, name, email or IP",
+  searchTooShort: "Type at least 3 letters or digits to search.",
+  updating: "Updating the list.",
+  when: "When",
+  anyTime: "Any time",
+  customDays: "Custom days",
+  periods: {
+    today: "Today",
+    yesterday: "Yesterday",
+    last7: "Last 7 days",
+    last30: "Last 30 days",
+    thisMonth: "This month",
+    lastMonth: "Last month",
+  },
+  from: "From",
+  to: "To",
+  dateHelp: "Days in the workspace time zone, both included.",
+  clear: "Clear filters",
+  export: "Download CSV",
+  exportNote: (n: number) => `Downloads the ${n} matching ${n === 1 ? "entry" : "entries"} as a CSV file.`,
+  exportCapped: (limit: number) =>
+    `The CSV holds the newest ${limit} matching entries. Narrow the dates to get the rest.`,
+  emptyTitle: "Nothing is logged yet",
+  emptyBody: "Entries appear here as people sign in, change things or are refused. Nothing to do yet.",
+  count: (shown: number, total: number, capped: boolean) =>
+    total === 0
+      ? "No entries"
+      : `Showing ${shown} of ${capped ? `more than ${total.toLocaleString("en-GB")}` : total.toLocaleString("en-GB")} ${total === 1 ? "entry" : "entries"}`,
+  newest: "Newest entries",
+  previous: "Newer entries",
+  next: "Older entries",
+  typedAddress: (email: string) => `Address typed: ${email}`,
+  noTarget: "No target",
+  onlyThisMember: "Show only this person's entries",
+  onlyThisApp: "Show only this app's entries",
+  loadFailed: "The activity log could not be loaded.",
+  deniedTitle: "You can't open the Activity page",
+} as const;

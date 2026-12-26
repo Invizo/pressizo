@@ -1,0 +1,6 @@
+export const config = {
+  company: { name: "Wrong" },
+  /* name: "Also wrong" */
+  name: 'Right One',
+  slug: "right-one",
+};

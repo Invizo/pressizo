@@ -1,0 +1,168 @@
+/* Base layer for every Studio page. Tokens come from tokens.css. */
+
+/* Written with @slot: in the short form Tailwind splits a media list at the comma and loses the second half. */
+@custom-variant touch {
+  @media (pointer: coarse), (max-width: 760px) {
+    @slot;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+    /* Checkboxes and radio buttons in the brand teal instead of the browser's blue. */
+    accent-color: var(--color-primary);
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    overflow-x: clip;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  a {
+    color: var(--color-link);
+  }
+
+  /* Tailwind's reset leaves buttons with the arrow cursor; every enabled control gets the pointer. */
+  a[href],
+  button,
+  select,
+  summary,
+  label[for],
+  input[type="checkbox"],
+  input[type="radio"],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="combobox"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
+  main:focus {
+    outline: none;
+  }
+}
+
+@keyframes sheet-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sheet-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Integrations map: a mark runs along the line from the repository to the Studio while the Studio reads from it. */
+/* A setup step that opens (network setup on Accounts): the content comes down from its own heading. No fade, so the
+   text is readable from the first frame. */
+@keyframes step-open {
+  from {
+    transform: translateY(-6px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes link-read {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@custom-variant phone (@media (max-width: 760px));
+@custom-variant desktop (@media (min-width: 761px));
+
+/* Chart fill for "the previous period": hatching, so it differs from the solid fill by pattern and not only by colour. */
+@layer components {
+  .bar-hatch {
+    background-image: repeating-linear-gradient(135deg, var(--color-text-2) 0 2px, transparent 2px 6px);
+    box-shadow: inset 0 0 0 1px var(--color-text-2);
+  }
+
+  .select-arrow {
+    appearance: none;
+    background-image: var(--select-arrow);
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.25rem;
+  }
+
+  @media (forced-colors: active) {
+    .select-arrow {
+      appearance: auto;
+      background-image: none;
+    }
+  }
+}

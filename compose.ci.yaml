@@ -1,0 +1,9 @@
+# CI only, used together with compose.test.yaml: publishes the ports of the backing services so the end-to-end lanes,
+# which run the app as processes on the runner (tools/ci/e2e-lane.sh), reach them on localhost.
+services:
+  postgres:
+    ports: ["5432:5432"]
+  s3:
+    ports: ["9000:9000"]
+  mailpit:
+    ports: ["1025:1025", "8025:8025"]
