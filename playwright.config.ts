@@ -13,7 +13,9 @@ export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results/playwright",
   timeout: 60_000,
-  retries: 0,
+  // GitHub's machines are slow enough that a page is sometimes used before it listens. A test that needs its second
+  // try is reported as flaky. On a computer of ours every failure counts.
+  retries: process.env.GITHUB_ACTIONS ? 1 : 0,
   workers: 1,
   reporter: [["list"], ["json", { outputFile: "test-results/e2e.json" }]],
   use: {

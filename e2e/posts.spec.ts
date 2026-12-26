@@ -189,6 +189,7 @@ test("a post on GitHub moves to another app only after a yes, and a refusal says
     await route.fulfill({ status: 409, json: { error: "conflict", message: "Nothing was moved." } });
   });
   await page.goto(`/posts/${row!.id}`);
+  await page.waitForLoadState("networkidle"); // Before that the page does not notice a choice.
   const app = page.locator("#post-app:visible");
   await expect(app).toHaveValue("postsb");
   await app.selectOption("postsa");
