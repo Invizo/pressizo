@@ -3,8 +3,11 @@
  * counted as they arrive: without that, anybody could fill the server's memory with one request that never ends.
  */
 
-/** The bytes, or null when there are more than allowed. */
-export async function readLimited(request: Request, maxBytes: number): Promise<Buffer | null> {
+/** The bytes, or null when there are more than allowed. An answer from another server is read the same way. */
+export async function readLimited(
+  request: Pick<Request, "headers" | "body">,
+  maxBytes: number,
+): Promise<Buffer | null> {
   if (Number(request.headers.get("content-length") ?? "0") > maxBytes) return null;
   if (!request.body) return Buffer.alloc(0);
   const parts: Uint8Array[] = [];

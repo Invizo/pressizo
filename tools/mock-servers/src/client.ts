@@ -41,6 +41,8 @@ export function mockControl(baseUrl: string) {
     requests: async (filter: { service?: string; limit?: number } = {}) =>
       (await call<{ requests: LoggedRequest[] }>("GET", `/requests${qs(filter)}`)).requests,
     expireTokens: (service: string) => call<{ expired: number }>("POST", "/tokens/expire", { service }),
+    /** The person signing in to Facebook manages these Pages too, until the next reset. */
+    facebookPages: (names: string[]) => call<{ ok: true }>("POST", "/meta/pages", { names }),
     /** Someone else commits on the mock GitHub; sends a signed push webhook when a target is set. */
     githubPush: (opts: {
       files: Record<string, string | null>;

@@ -62,6 +62,7 @@ const ROUTES: Record<string, Need> = {
   "POST /api/accounts/connect": "social.accounts",
   "POST /api/accounts/pending/[id]/confirm": "social.accounts",
   "DELETE /api/accounts/pending/[id]": "social.accounts",
+  "GET /api/accounts/pending/[id]/picture": "social.accounts",
   "GET /api/activity/export": "workspace.activity",
   "POST /api/apps": "workspace.apps",
   "POST /api/apps/[slug]": "workspace.apps",

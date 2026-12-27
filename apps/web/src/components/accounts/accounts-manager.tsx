@@ -86,6 +86,8 @@ export type PendingItem = {
     kind: string;
     name: string;
     handle: string | null;
+    /** Where the Studio serves its picture; null when the network has none. */
+    picture: string | null;
     alreadyConnected: boolean;
     links: { apps: string[]; company: boolean } | null;
   }[];
@@ -279,7 +281,8 @@ export function AccountsManager({
   const of = (id: string) => accounts.filter((a) => a.network === id);
   const groups = groupsOf(networks, (id) => of(id).length > 0 || pending?.network === id);
   const toConnect = networks.filter((n) => n.ready && n.offered && of(n.id).length === 0);
-  const bare = accounts.length === 0 && !pending;
+  // Ticks belong to connected accounts, so their column names wait for the first one.
+  const bare = accounts.length === 0;
   return (
     <div className="grid gap-4">
       <p
@@ -332,7 +335,7 @@ export function AccountsManager({
                     key={pending.id}
                     pending={pending}
                     apps={apps}
-                    columns={columns}
+                    rest={columns.length + 2}
                     canCompany={canCompany}
                     csrfToken={csrfToken}
                     onDone={toLead}

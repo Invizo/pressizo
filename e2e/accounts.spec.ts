@@ -24,16 +24,17 @@ async function connectX(page: Page, app: string) {
   await page.getByRole("button", { name: "Connect X", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Continue to X" }).click();
   await page.waitForURL(/\/accounts\?pending=/);
-  await page
-    .getByTestId("pending-panel")
-    .getByRole("checkbox", { name: postsFor(app) })
-    .check();
   await page.getByRole("button", { name: "Connect 1 account" }).click();
   await expect(page.getByTestId("account-row")).toHaveCount(1);
+  // The mock account is named after no app, so it starts with the whole company.
+  await page.getByRole("checkbox", { name: postsFor(app) }).check();
+  await page.getByRole("checkbox", { name: COMPANY }).uncheck();
+  await expect.poll(() => withDb((sql) => sql`select 1 from social_accounts where company`)).toHaveLength(0);
 }
 
 /** The tick of one app in an account's row. */
 const postsFor = (app: string) => new RegExp(` on X posts for ${app}$`);
+const COMPANY = / on X posts for the whole company$/;
 const linksInDb = () =>
   withDb(async (sql) =>
     (await sql`select app_slug from social_account_apps order by app_slug`).map((r) => r.app_slug),
@@ -116,15 +117,20 @@ test.describe("with the mock networks", () => {
       await openInTheme(page, page.url(), theme);
       expect(await seriousViolations(page)).toEqual([]);
     }
-    // Without an app nothing is saved, and the message says what is missing.
-    await panel.getByRole("button", { name: "Connect 1 account" }).click();
-    await expect(panel.getByRole("alert")).toContainText("an app or the whole company");
-    await panel.getByRole("checkbox", { name: postsFor("Gridora") }).check();
+    // One card, one thing to decide. What it posts for is said, not asked.
+    const card = panel.getByRole("checkbox");
+    await expect(card).toBeChecked();
+    await expect(panel).toContainText("Posts for the whole company");
+    await card.uncheck();
+    await panel.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(panel.getByRole("alert")).toHaveText("Choose at least one account to connect.");
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Space");
     await panel.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(page.getByTestId("account-row")).toHaveCount(1);
     await expect(page.getByTestId("account-status")).toHaveText("Connected");
-    await expect(page.getByRole("checkbox", { name: postsFor("Gridora") })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: postsFor("Stackly") })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: COMPANY })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: postsFor("Gridora") })).not.toBeChecked();
     await expect(page.getByTestId("accounts-lead")).toHaveText("1 account on 1 network. It can post.");
     await expect(page.locator("body")).not.toContainText("x-client-secret");
     for (const theme of THEMES) {
@@ -210,7 +216,55 @@ test.describe("with the mock networks", () => {
     await page.getByRole("menuitem", { name: "Sign in again" }).click();
     await toX.click();
     await page.waitForURL(/\/accounts\?pending=/);
-    await expect(panel.getByRole("checkbox", { name: postsFor("Stackly") })).toBeChecked();
+    await expect(panel).toContainText(/Posts for .*Stackly/);
+  });
+
+  test("many Pages are cards with a picture and a name, and one click chooses one", async ({
+    page,
+  }, info) => {
+    const names = ["Gridora", "Sample Bakery", "Sample Bakery, the shop at the old harbour", "Stackly"];
+    await mockControl(MOCK!).facebookPages([...names, ...names.slice(1, 3).flatMap((n) => [n, n, n, n])]);
+    const asked: number[] = [];
+    page.on("response", (r) => {
+      if (/\/pending\/[^/]+\/picture/.test(r.url())) asked.push(r.status());
+    });
+    await page.goto("/accounts");
+    await page.getByRole("button", { name: "Connect Facebook", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Continue to Facebook" }).click();
+    await page.waitForURL(/\/accounts\?pending=/);
+    const panel = page.getByTestId("pending-panel");
+    await expect(panel.getByRole("checkbox")).toHaveCount(13);
+    await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    // The mock's pictures are on no host of a network, so the Studio leaves them out and the card shows letters.
+    await expect.poll(() => asked.length).toBe(12);
+    expect(new Set(asked)).toEqual(new Set([404]));
+    await expect(panel.locator("img")).toHaveCount(0);
+
+    await page.route(/\/pending\/[^/]+\/picture/, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#3b6"/><circle cx="48" cy="48" r="24" fill="#fff"/></svg>',
+      }),
+    );
+    for (const theme of THEMES) {
+      await openInTheme(page, page.url(), theme);
+      await expect(panel.locator("img")).toHaveCount(12);
+      // The whole card is the target, not only its box.
+      await panel.getByText("Gridora", { exact: true }).click();
+      await expect(panel.getByRole("checkbox", { name: "Connect Gridora" })).toBeChecked();
+      expect(await seriousViolations(page)).toEqual([]);
+      const over = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(await over()).toBeLessThanOrEqual(0);
+      await panel.screenshot({ path: `test-results/found-pages-${info.project.name}-${theme}.png` });
+    }
+    await panel.getByText("Sample Bakery", { exact: true }).first().click();
+    await panel.getByRole("button", { name: "Connect 2 accounts" }).click();
+    await expect(page.getByTestId("account-row")).toHaveCount(2);
+    await expect(page.getByRole("checkbox", { name: "Gridora on Facebook posts for Gridora" })).toBeChecked();
+    await expect(
+      page.getByRole("checkbox", { name: "Sample Bakery on Facebook posts for the whole company" }),
+    ).toBeChecked();
   });
 
   test("a revoked account shows Reconnect needed with the reason", async ({ page }) => {
@@ -225,9 +279,7 @@ test.describe("with the mock networks", () => {
     await page.getByRole("button", { name: /^Reconnect / }).click();
     await page.waitForURL(/\/accounts\?pending=/);
     await expect(page.getByTestId("pending-panel")).toContainText("Already connected");
-    await expect(
-      page.getByTestId("pending-panel").getByRole("checkbox", { name: postsFor("Gridora") }),
-    ).toBeChecked();
+    await expect(page.getByTestId("pending-panel")).toContainText(/Posts for .*Gridora/);
     await page.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(page.getByTestId("account-status")).toHaveText("Connected");
   });

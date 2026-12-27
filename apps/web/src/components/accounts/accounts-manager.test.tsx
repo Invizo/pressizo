@@ -368,6 +368,7 @@ describe("accounts found by a sign-in", () => {
     kind: "company_page",
     name,
     handle: null,
+    picture: null,
     alreadyConnected: false,
     links: null,
     ...over,
@@ -380,70 +381,131 @@ describe("accounts found by a sign-in", () => {
   });
   const linkedin = [network("linkedin", { ready: true })];
 
-  it("appear inside the list, with the app of the same name ticked", () => {
-    show({ networks: linkedin, pending: pending(target("1", "Gridora"), target("2", "Example")) });
-    const panel = within(screen.getByTestId("pending-panel"));
-    expect(panel.getByRole("heading", { name: "LinkedIn found 2 accounts" })).toBe(document.activeElement);
-    expect(tick("Gridora", "Gridora").checked).toBe(true);
-    expect(tick("OdooSync", "Gridora").checked).toBe(false);
-    expect(tick("Gridora").checked).toBe(false);
-  });
+  const card = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `Connect ${name}` });
+  const confirmed = (accounts: unknown[]) => [["POST", "/api/accounts/pending/p1/confirm", { accounts }]];
+  const answering = () => {
+    const fetch = vi.fn(async () => ok({ accounts: [] }));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
 
-  it("an account that is connected already keeps its apps", () => {
+  it("are cards with one thing to decide: connect it or not", () => {
     show({
       networks: linkedin,
-      pending: pending(
-        target("1", "Gridora", { alreadyConnected: true, links: { apps: ["odoosync"], company: true } }),
-      ),
+      pending: pending(target("1", "Gridora"), target("2", "Example", { picture: "/picture-of-2" })),
     });
-    expect([
-      tick("Gridora", "Gridora").checked,
-      tick("OdooSync", "Gridora").checked,
-      tick("the whole company", "Gridora").checked,
-    ]).toEqual([false, true, true]);
-    expect(screen.getByText(/Already connected/)).toBeTruthy();
+    const panel = within(screen.getByTestId("pending-panel"));
+    expect(panel.getByRole("heading", { name: "LinkedIn found 2 accounts" })).toBe(document.activeElement);
+    expect(panel.getAllByRole("checkbox")).toEqual([card("Gridora"), card("Example")]);
+    expect(card("Gridora").checked).toBe(false);
+    expect(screen.queryByRole("columnheader", { name: "Whole company" })).toBeNull();
+    // A picture, or the first letter where the network has none.
+    expect(document.querySelector('img[src="/picture-of-2"]')).toBeTruthy();
+    expect(panel.getByText("G")).toBeTruthy();
   });
 
-  it("says what is missing and goes there: an account first, then its app", () => {
-    const fetch = vi.fn();
-    vi.stubGlobal("fetch", fetch);
-    show({ networks: linkedin, pending: pending(target("1", "Example"), target("2", "Second")) });
-    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(screen.getByRole("alert").textContent).toBe("Choose at least one account to connect.");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Connect Example" }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect 1 account" }));
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Choose what Example posts for: an app or the whole company.",
-    );
-    expect(document.activeElement).toBe(tick("Gridora"));
-    expect(fetch).not.toHaveBeenCalled();
+  it("show the first letter when the picture does not load", () => {
+    show({ networks: linkedin, pending: pending(target("2", "Example", { picture: "/gone" })) });
+    fireEvent.error(document.querySelector("img")!);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText("E")).toBeTruthy();
   });
 
-  it("ticking an app chooses the account, and each account is sent with its own apps", async () => {
-    const fetch = vi.fn(async () => ok({ accounts: [{}, {}] }));
-    vi.stubGlobal("fetch", fetch);
-    show({ networks: linkedin, pending: pending(target("1", "Example"), target("2", "Second")) });
-    fireEvent.click(tick("Gridora"));
-    fireEvent.click(tick("the whole company", "Second"));
+  it("a page named after a site posts for it, the others for the whole company, and the cards say so", async () => {
+    const fetch = answering();
+    show({ networks: linkedin, pending: pending(target("1", "Gridora"), target("2", "Example")) });
+    expect(card("Gridora").getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByText("Posts for Gridora")).toBeTruthy();
+    expect(screen.getByText("Posts for the whole company")).toBeTruthy();
+    expect(screen.getByText(/You can change it in the list after connecting/)).toBeTruthy();
+    fireEvent.click(card("Gridora"));
+    fireEvent.click(card("Example"));
     fireEvent.click(screen.getByRole("button", { name: "Connect 2 accounts" }));
     await screen.findByText("2 accounts are connected.");
-    expect(sent(fetch)).toEqual([
-      [
-        "POST",
-        "/api/accounts/pending/p1/confirm",
-        {
-          accounts: [
-            { externalId: "1", apps: ["gridora"], company: false },
-            { externalId: "2", apps: [], company: true },
-          ],
-        },
-      ],
-    ]);
+    expect(sent(fetch)).toEqual(
+      confirmed([
+        { externalId: "1", apps: ["gridora"], company: false },
+        { externalId: "2", apps: [], company: true },
+      ]),
+    );
     expect(replace).toHaveBeenCalledWith("/accounts");
   });
 
-  it("says where to switch social posting on when no app has it", () => {
+  it("an account that is connected already keeps what it posts for", async () => {
+    const fetch = answering();
+    const links = { apps: ["odoosync"], company: true };
+    show({
+      networks: linkedin,
+      pending: pending(target("1", "Gridora", { alreadyConnected: true, links })),
+    });
+    expect(screen.getByText(/Already connected/)).toBeTruthy();
+    expect(screen.getByText("Posts for OdooSync and the whole company")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Connect 1 account" }));
+    await waitFor(() => expect(sent(fetch)).toEqual(confirmed([{ externalId: "1", ...links }])));
+  });
+
+  it("says that nothing is chosen and goes to the first card", () => {
+    const fetch = answering();
+    show({ networks: linkedin, pending: pending(target("1", "Example"), target("2", "Second")) });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(screen.getByRole("alert").textContent).toBe("Choose at least one account to connect.");
+    expect(document.activeElement).toBe(card("Example"));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("connects for the whole company when no app has social posting on", async () => {
+    const fetch = answering();
     show({ networks: linkedin, apps: [], pending: pending(target("1", "Example")) });
-    expect(screen.getByText(/No app has social posting switched on yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Connect 1 account" }));
+    await waitFor(() =>
+      expect(sent(fetch)).toEqual(confirmed([{ externalId: "1", apps: [], company: true }])),
+    );
+  });
+
+  describe("for a member with some apps, who may not choose the whole company", () => {
+    const scoped = { networks: linkedin, canCompany: false };
+
+    it("the only app is taken", async () => {
+      const fetch = answering();
+      show({ ...scoped, apps: [APPS[1]!], pending: pending(target("1", "Example")) });
+      expect(screen.queryByRole("combobox")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Connect 1 account" }));
+      await waitFor(() =>
+        expect(sent(fetch)).toEqual(confirmed([{ externalId: "1", apps: ["odoosync"], company: false }])),
+      );
+    });
+
+    it("with several apps, one question is asked, and only for a chosen page without its own", async () => {
+      const fetch = answering();
+      show({ ...scoped, pending: pending(target("1", "Gridora"), target("2", "Example")) });
+      fireEvent.click(card("Gridora"));
+      expect(screen.queryByRole("combobox")).toBeNull();
+      fireEvent.click(card("Example"));
+      const question = screen.getByRole<HTMLSelectElement>("combobox", {
+        name: "What does Example post for?",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Connect 2 accounts" }));
+      expect(screen.getByRole("alert").textContent).toBe("Choose what Example posts for.");
+      expect(document.activeElement).toBe(question);
+      expect(fetch).not.toHaveBeenCalled();
+      fireEvent.change(question, { target: { value: "odoosync" } });
+      fireEvent.click(screen.getByRole("button", { name: "Connect 2 accounts" }));
+      await waitFor(() =>
+        expect(sent(fetch)).toEqual(
+          confirmed([
+            { externalId: "1", apps: ["gridora"], company: false },
+            { externalId: "2", apps: ["odoosync"], company: false },
+          ]),
+        ),
+      );
+    });
+
+    it("without an app nothing can be connected, and the page says whom to ask", () => {
+      show({ ...scoped, apps: [], pending: pending(target("1", "Example")) });
+      expect(screen.getByText(/Ask an Owner or Admin to turn it on/)).toBeTruthy();
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Connect 1 account" }).disabled).toBe(
+        true,
+      );
+    });
   });
 });

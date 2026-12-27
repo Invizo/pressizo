@@ -182,6 +182,8 @@ test("Owner, Writer and Social manager take a post from draft to published", asy
     );
     await owner.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(owner.locator('[data-testid="review-result"]')).toBeVisible();
+    // The page schedules the post it shows, so it has to show the approved one first.
+    await expect(owner.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
     const visibility = owner.locator('[data-testid="visibility"]:visible');
     await visibility.locator("#schedule-at").fill(localIn(30));
     await visibility.getByRole("button", { name: "Schedule", exact: true }).click();
@@ -217,9 +219,9 @@ test("Owner, Writer and Social manager take a post from draft to published", asy
       await dialog.getByRole("button", { name: `Continue to ${network}` }).click();
       await s.waitForURL(/\/accounts\?pending=/);
       const panel = s.getByTestId("pending-panel");
-      // Ticking the app chooses the account with it.
-      for (const box of await panel.getByRole("checkbox", { name: /posts for Gridora$/ }).all())
-        await box.check();
+      // Gridora is the member's only app, so every account posts for it.
+      for (const card of await panel.getByRole("checkbox", { name: /^Connect / }).all()) await card.check();
+      await expect(panel.getByText("Posts for Gridora").first()).toBeVisible();
       await panel.getByRole("button", { name: /^Connect \d accounts?$/ }).click();
       await expect(s.getByTestId("pending-panel")).toHaveCount(0);
     }

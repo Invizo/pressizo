@@ -92,6 +92,9 @@ export default async function AccountsPage({ searchParams }: { searchParams: Sea
           kind: x.kind,
           name: x.name,
           handle: x.handle,
+          picture: x.pictureUrl
+            ? `/api/accounts/pending/${found.id}/picture?account=${encodeURIComponent(x.externalId)}`
+            : null,
           alreadyConnected: x.alreadyConnected,
           links: x.links,
         })),

@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.3
+
+- **Choosing pages is choosing cards.** After you sign in to a network, each page it found is a card with its picture and
+  name; click the ones to connect. The boxes for every site beside every page are gone.
+- A page named like one of your sites posts for that site, every other page for the whole company. The card says which, and
+  you change it on Accounts at any time.
+
 ## 0.1.2
 
 - **"Connect with GitHub" goes to GitHub at once.** You choose your account or an organization there; the Studio no longer

@@ -205,7 +205,7 @@ export type PendingView = {
   }[];
 };
 
-async function loadPending(deps: AccountDeps, id: string, who: Session) {
+export async function loadPending(deps: AccountDeps, id: string, who: Session) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await deps.db.select().from(pendingConnections).where(eq(pendingConnections.id, id));
   if (!row || row.memberId !== who.memberId || row.sessionId !== who.sessionId) return null;

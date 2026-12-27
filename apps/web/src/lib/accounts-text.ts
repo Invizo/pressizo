@@ -1,5 +1,6 @@
 import { ownerActionsPointer } from "@studio/core/owner-actions";
 
+const list = new Intl.ListFormat("en", { type: "conjunction" });
 const queuedPosts = (n: number) => (n === 1 ? "1 queued post is" : `${n} queued posts are`);
 
 /** Words on the Accounts page. */
@@ -71,8 +72,6 @@ export const accountsText = {
     "The Studio asks the network to end its access where the network allows it, deletes the saved access, and moves every queued post for this account back to drafts with a note. Posts already sent stay where they are.",
   disconnectConfirm: "Disconnect account",
   cancel: "Cancel",
-  noSocialApps:
-    "No app has social posting switched on yet. Turn it on for an app under Integrations, or tick Whole company.",
   noSocialAppsScoped:
     "None of your apps has social posting switched on yet. Ask an Owner or Admin to turn it on under Integrations.",
   // networks
@@ -127,7 +126,7 @@ export const accountsText = {
   nextSteps: (network: string) => [
     `You go to ${network} and sign in there. The Studio never sees your password.`,
     `${network} shows what the Studio is asking for. You approve it.`,
-    "You come back here, choose which accounts to connect and which apps use them.",
+    "You come back here and choose which accounts to connect.",
   ],
   readyBody: (network: string) => `Ready. Sign in to ${network} and choose which accounts to connect.`,
   connectButton: (network: string) => `Connect ${network}`,
@@ -145,11 +144,18 @@ export const accountsText = {
   // pending selection
   found: (network: string, accounts: number) =>
     `${network} found ${accounts === 1 ? "1 account" : `${accounts} accounts`}`,
-  pendingBody: "Tick each account to connect, then the apps it posts for.",
+  pendingBody: (accounts: number) =>
+    accounts === 1 ? "Connect it, or start over with another sign-in." : "Choose the ones to connect.",
+  willPostFor: (names: string[]) => `Posts for ${list.format(names)}`,
+  settledByName:
+    "An account with the name of one of your apps posts for that app, any other for the whole company. You can change it in the list after connecting.",
+  changeLater: "You can change what an account posts for in the list after connecting.",
+  whatFor: (names: string[]) => `What ${names.length === 1 ? "does" : "do"} ${list.format(names)} post for?`,
+  chooseApp: "Choose an app",
   connectTarget: (name: string) => `Connect ${name}`,
   chooseOne: "Choose at least one account to connect.",
-  choosePostsFor: (name: string, company: boolean) =>
-    `Choose what ${name} posts for: an app${company ? " or the whole company" : ""}.`,
+  choosePostsFor: (names: string[]) =>
+    `Choose what ${list.format(names)} ${names.length === 1 ? "posts" : "post"} for.`,
   alreadyConnected: "Already connected, signing in again refreshes its access",
   confirmConnect: (accounts: number) =>
     accounts === 0 ? "Connect" : accounts === 1 ? "Connect 1 account" : `Connect ${accounts} accounts`,

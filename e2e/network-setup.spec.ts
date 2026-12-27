@@ -193,7 +193,6 @@ test.describe("save the values in the page, then connect", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Continue to X" }).click();
     await page.waitForURL(/\/accounts\?pending=/);
     const panel = page.getByTestId("pending-panel");
-    await panel.getByRole("checkbox", { name: /posts for Gridora$/ }).check();
     await panel.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(page.getByTestId("account-row")).toHaveCount(1);
     await expect(page.getByTestId("account-status")).toHaveText("Connected");

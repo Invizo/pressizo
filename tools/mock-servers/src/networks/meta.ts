@@ -48,7 +48,13 @@ let igMedia: IgMedia[] = [];
 let containers = new Map<string, Container>();
 let photos = new Map<string, { page: string; alt?: string; source: string }>();
 const ids = counter(500000000000000n);
+/** Pages the person manages beside the usual one. */
+let morePages: string[] = [];
+export const addPages = (names: string[]) => {
+  morePages = names;
+};
 onReset(() => {
+  morePages = [];
   fbPosts = [];
   igMedia = [];
   containers = new Map();
@@ -494,21 +500,23 @@ const table: RouteTable = [
 
 function meAccounts(ctx: Ctx, rec: TokenRecord) {
   if (rec.meta.kind === "page") return fail(S, 400, { message: "(#100) Pages cannot list accounts" });
-  const page = issueToken(S, META_PAGE.id, {
-    prefix: "mock_fb_pg_",
-    ttlSeconds: null,
-    meta: { kind: "page" },
-  });
+  const extra = morePages.map((name, i) => ({ id: String(200000000000002n + BigInt(i)), name }));
   send(ctx, 200, {
-    data: [
-      {
-        id: META_PAGE.id,
-        name: META_PAGE.name,
-        access_token: page.token,
-        category: "Software",
-        tasks: ["ANALYZE", "ADVERTISE", "MODERATE", "CREATE_CONTENT", "MANAGE"],
-      },
-    ],
+    data: [META_PAGE, ...extra].map(({ id, name }) => ({
+      id,
+      name,
+      access_token: issueToken(S, id, {
+        prefix: "mock_fb_pg_",
+        ttlSeconds: null,
+        meta: { kind: "page" },
+      }).token,
+      category: "Software",
+      tasks: ["ANALYZE", "ADVERTISE", "MODERATE", "CREATE_CONTENT", "MANAGE"],
+      // No host of a network: the Studio must not ask for it.
+      ...(id === META_PAGE.id
+        ? {}
+        : { picture: { data: { url: `https://pictures.example.com/${id}.jpg` } } }),
+    })),
     paging: { cursors: { before: "", after: "" } },
   });
 }

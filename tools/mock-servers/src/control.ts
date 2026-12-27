@@ -9,6 +9,7 @@ import {
   currentHead,
 } from "./github/github";
 import { HttpError } from "./http";
+import { addPages } from "./networks/meta";
 import { addFault, clearFaults, listFaults, listPosted, listRequests, resetAll } from "./state";
 import { expireAccessTokens } from "./tokens";
 
@@ -97,6 +98,14 @@ export async function controlHandler(ctx: Ctx): Promise<boolean> {
     const b = body(ctx);
     if (!FAULT_SERVICES.includes(b.service)) bad(`service must be one of ${FAULT_SERVICES.join(", ")}`);
     return send(ctx, 200, { expired: expireAccessTokens(b.service) });
+  }
+
+  if (path === "/meta/pages" && method === "POST") {
+    const { names } = body(ctx);
+    if (!Array.isArray(names) || names.some((name) => typeof name !== "string"))
+      bad("names must be a list of texts");
+    addPages(names);
+    return send(ctx, 201, { ok: true });
   }
 
   if (path === "/github/manifest-codes/expire" && method === "POST") {

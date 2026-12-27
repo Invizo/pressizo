@@ -51,3 +51,23 @@ export const ownApp = (accountName: string, apps: AppChoice[]): string[] => {
   const own = apps.find((a) => !a.off && plain(a.name) && plain(accountName).startsWith(plain(a.name)));
   return own ? [own.slug] : [];
 };
+
+/** The apps an account can be linked to. The others only keep the links they have. */
+export const usable = (apps: AppChoice[]) => apps.filter((a) => !a.off);
+
+/**
+ * What a found account posts for without asking: what it posted for already, else the app it is named after, else the
+ * whole company. Empty when only the member can say: they may not choose the company and work on several apps.
+ */
+export function startLinks(
+  target: { name: string; links: Links | null },
+  apps: AppChoice[],
+  canCompany: boolean,
+): Links {
+  if (target.links && !isEmpty(target.links)) return target.links;
+  const own = ownApp(target.name, apps);
+  if (own.length > 0) return { apps: own, company: false };
+  if (canCompany) return { apps: [], company: true };
+  const only = usable(apps);
+  return { apps: only.length === 1 ? [only[0]!.slug] : [], company: false };
+}

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import sharp from "sharp";
 import { record } from "../activity/record";
 import { members } from "../db/schema";
 import { sniffFile } from "../media/sniff";
+import { squarePicture } from "../media/square-picture";
 import type { ObjectStore } from "../media/storage";
 import { clock, type AuthDeps } from "./deps";
 import { jsonResponse } from "./http";
@@ -13,8 +13,6 @@ import { readLimited } from "../net/body";
 
 export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 const PICTURE_SIZE = 256;
-/** Refused before it is decoded: a small file can unpack to a picture that fills the memory. */
-const MAX_PIXELS = 50_000_000;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** Changes with every new picture, so a browser can keep the old one without ever showing it for the new one. */
@@ -44,11 +42,7 @@ export async function handleSetPicture(
   if (!type || !TYPES.includes(type.mime)) return refused(415, "bad_type", profileMessages.pictureType);
   let bytes: Buffer;
   try {
-    bytes = await sharp(input, { limitInputPixels: MAX_PIXELS })
-      .rotate()
-      .resize(PICTURE_SIZE, PICTURE_SIZE, { fit: "cover" })
-      .webp({ quality: 85 })
-      .toBuffer();
+    bytes = await squarePicture(input, PICTURE_SIZE);
   } catch {
     return refused(400, "unreadable", profileMessages.pictureBroken);
   }
