@@ -203,6 +203,7 @@ const ROUTES: Record<string, Need> = {
     ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].flatMap((method) => [
       [`${method} /api/content/v1/[app]/posts`, "website"],
       [`${method} /api/content/v1/[app]/posts/[slug]`, "website"],
+      [`${method} /api/content/v1/[app]/categories`, "website"],
       [`${method} /api/content/v1/[app]/images/[file]`, "public"],
       [`${method} /api/content/v1/[...path]`, "public"],
     ]),
