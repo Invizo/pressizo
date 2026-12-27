@@ -109,7 +109,7 @@ test("a storage is saved only after it answered", async ({ page }) => {
   await expect(page.getByText("Upload to S3 is enabled.")).toBeVisible();
 
   await button(page, "Validate Test storage").click();
-  await expect(page.getByText("Test storage is usable.")).toBeVisible();
+  await expect(page.getByText("Test storage is usable.", { exact: true })).toBeVisible();
   // The keys never come back to the page.
   await button(page, "Edit Test storage").click();
   await expect(page.getByLabel("Access Key")).toHaveValue("");
