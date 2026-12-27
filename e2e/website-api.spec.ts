@@ -146,6 +146,11 @@ test("without a site the pages lead to adding one, and then to the key", async (
     await page.getByRole("link", { name: "Open Integrations" }).last().click();
     await page.waitForURL("**/integrations#apps-heading");
     await expect(page.getByRole("link", { name: "Connect your website" })).toHaveCount(0);
+    const headerEnds = (await page.locator("header").first().boundingBox())!;
+    const list = (await page.getByRole("heading", { name: "Your sites and products" }).boundingBox())!;
+    expect(list.y).toBeGreaterThanOrEqual(headerEnds.y + headerEnds.height);
+    // Scrolled, the time zone bar lies half under the header, and axe measures the half that is left.
+    await page.evaluate(() => window.scrollTo(0, 0));
     expect(await seriousViolations(page)).toEqual([]);
     expect(await fits(page)).toBe(true);
     await shot(page, "integrations-site-first");

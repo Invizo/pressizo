@@ -488,7 +488,7 @@ export function IntegrationsManager(props: Props) {
 
       <section aria-labelledby="apps-heading" className={panel}>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="apps-heading" className="flex-1 text-md font-strong">
+          <h2 id="apps-heading" className="flex-1 scroll-mt-20 text-md font-strong">
             {t.appsHeading}
           </h2>
           {props.appsCheckedAt && props.apps.length > 0 ? (
