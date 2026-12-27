@@ -45,7 +45,7 @@ Work through this list once. Each item points to the section with the details.
 - [ ] **SMTP.** Choose a mail provider, create SMTP credentials, set `SMTP_*` and `MAIL_FROM`. Sign-in codes are sent by email, and the Owner has no password at first, so nobody can sign in without it. Section 4.
 - [ ] **ENCRYPTION_KEY and AUTH_SECRET.** Generate them, store them in your password manager and in Coolify. Losing `ENCRYPTION_KEY` loses every saved network token. Section 3.
 - [ ] **TRUST_PROXY=true.** Already the default in `compose.prod.yaml`; confirm it is not overridden. It turns on HSTS and the per-address rate limits. Section 3.
-- [ ] **GitHub App.** Once the Studio runs, create it from Integrations, owned by your organization or your own GitHub account. Creating it by hand and copying its values into Coolify is optional. Section 5.
+- [ ] **GitHub App.** Once the Studio runs, press Connect with GitHub on Integrations and say where the repository is: your organization or your own GitHub account. Creating it by hand and copying its values into Coolify is optional. Section 5.
 - [ ] **Network developer apps.** Create one developer app per network you want (X, LinkedIn, Meta for Facebook and Instagram, Threads, Google for YouTube; Bluesky needs none) and register the redirect URLs. Some need a review that only you can request. Section 6.
 - [ ] **Cloudflare Web Analytics token** (optional, for blog traffic on Home). Section 7.
 - [ ] **A storage for the backups at another provider**, under Settings, Backup. Section 9.
@@ -185,7 +185,7 @@ Sign-in codes, invites and the codes that confirm a new account or a new passwor
 
 The Studio commits blog posts to the store repository as a GitHub App, never with a personal token.
 
-**Use the button first.** Once the Studio runs, an Owner opens Integrations, says who will own the App on GitHub (an organization, by name, or their own account), chooses **Create the Studio's App**, confirms the new App on GitHub (once) and chooses the organization or account and the store repository on the page that opens next. To create it for an organization, the person must own that organization on GitHub or be allowed to manage all its Apps. Who owns the App does not limit which accounts it can be connected to. The Studio asks GitHub for Contents read and write and the push event, makes the App installable on any account, and stores the App's values encrypted with `ENCRYPTION_KEY`. No key or secret is copied by hand. Finish within one hour of pressing the button. The Studio's own address (`APP_URL`) must already be right: GitHub sends the browser back to `APP_URL/api/github/app/callback` and `APP_URL/api/github/callback`.
+**Use the button first.** Once the Studio runs, an Owner opens Integrations, chooses GitHub for the posts, presses **Connect with GitHub** and says where the repository is (their own GitHub account, or an organization by name). GitHub asks once to create an App there; after that it opens the page for choosing the account and the store repository. To create it for an organization, the person must own that organization on GitHub or be allowed to manage all its Apps. Who owns the App does not limit which accounts it can be connected to. The Studio asks GitHub for Contents read and write and the push event, makes the App installable on any account, and stores the App's values encrypted with `ENCRYPTION_KEY`. No key or secret is copied by hand. Finish within one hour of going to GitHub. The Studio's own address (`APP_URL`) must already be right: GitHub sends the browser back to `APP_URL/api/github/app/callback` and `APP_URL/api/github/callback`.
 
 **Approve the account.** The App can be installed on a personal account or an organization, and on more than one. Anyone on GitHub can install a public App, so an installation counts for nothing by itself:
 
@@ -193,7 +193,7 @@ The Studio commits blog posts to the store repository as a GitHub App, never wit
 2. An Owner who chose the account on GitHub has approved it with that. An account that an Admin chose, or that was only found, shows "Waiting for approval" until an Owner chooses **Approve**. Until then the Studio lists none of its repositories and ignores its webhooks.
 3. Pick the repository and branch. With several approved accounts, switch between them in the picker and search by name.
 
-If the App was installed directly on GitHub, **Find accounts that already have the App** lists it, waiting for an Owner. **Connect GitHub**, **Add another account or organization** and **Manage accounts** open GitHub's own page. An Owner can remove an approved account that is not in use. When the App is uninstalled on GitHub, the approval is deleted; when it is suspended, the approval stays and the connection comes back after it is unsuspended.
+If the App was installed directly on GitHub, **Find accounts that already have the App** lists it, waiting for an Owner. **Connect with GitHub**, **Add another account or organization** and **Manage accounts** open GitHub's own page. An Owner can remove an approved account that is not in use. When the App is uninstalled on GitHub, the approval is deleted; when it is suspended, the approval stays and the connection comes back after it is unsuspended.
 
 **Apps created before this change** are private: GitHub lets only the account that owns them install them. To use another account, open the App's settings on GitHub, **Advanced**, **Make public**. GitHub does not let you make it private again while another account has it installed. A repository that was connected before the update keeps working: the update approves its installation.
 
@@ -213,7 +213,7 @@ If the App was installed directly on GitHub, **Find accounts that already have t
    **Client ID** (`GITHUB_APP_CLIENT_ID`). Generate a **client secret** (`GITHUB_APP_CLIENT_SECRET`).
 9. Generate a private key. Put it in `GITHUB_APP_PRIVATE_KEY` on one line with `\n` instead of line breaks, for example
    `awk 'NF {printf "%s\\n", $0}' downloaded-key.pem`. Delete the downloaded file afterwards.
-10. Redeploy. In the Studio, Integrations, **Connect GitHub**, choose the organization and the store repository on GitHub, pick the repository and branch.
+10. Redeploy. In the Studio, Integrations, **Connect with GitHub**, choose the organization and the store repository on GitHub, pick the repository and branch.
 
 The Studio's webhook checks the signature before it reads anything, and ignores every installation that no Owner approved, even when the signature is valid.
 

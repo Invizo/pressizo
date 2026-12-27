@@ -26,7 +26,7 @@ export function Choice({
   checked: boolean;
   disabled?: boolean;
   onChange: () => void;
-  label: string;
+  label: ReactNode;
   help?: string;
 }) {
   const id = useId();

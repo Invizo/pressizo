@@ -31,12 +31,16 @@ test("asks where to store post data before it shows anything of GitHub", async (
   await expect(page.getByRole("heading", { name: "Where to store post data" })).toBeVisible();
   await expect(own(page)).not.toBeChecked();
   await expect(github(page)).not.toBeChecked();
-  await expect(page.getByRole("button", { name: "Create the Studio's App" })).toHaveCount(0);
+  const recommended = page.getByText("Recommended", { exact: true });
+  await expect(recommended).toBeVisible();
+  await shot(page, "question");
+  await expect(page.getByRole("button", { name: "Connect with GitHub" })).toHaveCount(0);
   await github(page).check();
   await page.getByRole("button", { name: "Continue with GitHub" }).click();
-  await expect(page.getByRole("button", { name: "Create the Studio's App" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect with GitHub" })).toBeVisible();
   await page.reload();
   await expect(github(page)).toBeChecked();
+  await expect(recommended).toHaveCount(0);
 });
 
 test("on the own server: add an app, write, save and publish a post without GitHub", async ({ page }) => {

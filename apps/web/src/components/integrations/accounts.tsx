@@ -9,6 +9,7 @@ import {
   DialogTrigger,
   buttonClasses,
   useToast,
+  GitHubMark,
 } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -172,7 +173,14 @@ export function Accounts({
               href="/api/github/install"
               className={buttonClasses(accounts.length === 0 ? "primary" : "default", "min-h-9 px-4")}
             >
-              {accounts.length === 0 ? t.connectGithub : t.addAccount}
+              {accounts.length === 0 ? (
+                <>
+                  <GitHubMark size={18} />
+                  {t.connectGithub}
+                </>
+              ) : (
+                t.addAccount
+              )}
             </a>
             <a href="/api/github/find" className={buttonClasses("plain", "min-h-9")}>
               {t.findAccounts}

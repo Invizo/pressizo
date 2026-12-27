@@ -36,6 +36,7 @@ async function clean() {
     await sql`delete from github_installations`;
     await sql`delete from apps`;
     await sql`delete from connection_credentials where "group" in ('github_app', 'x')`;
+    await sql`delete from settings where key = 'posts.storage'`;
     await sql`delete from notifications where member_id in (select id from members where email = ${PERSON})`;
     await sql`delete from sessions where member_id in (select id from members where email = ${PERSON})`;
     await sql`delete from verifications where split_part(identifier, '-otp-', 2) = ${PERSON}`;
@@ -67,14 +68,15 @@ test("an Owner sets the Studio up from its pages, makes a role, and the invited 
 }) => {
   test.setTimeout(300_000);
 
-  await test.step("the Owner creates the Studio's App, chooses the account on GitHub and connects the repository", async () => {
+  await test.step("the Owner connects with GitHub, chooses the account there and connects the repository", async () => {
     await owner.goto("/integrations");
     await owner.getByRole("radio", { name: /^GitHub/ }).check();
     await owner.getByRole("button", { name: "Continue with GitHub" }).click();
-    await expect(owner.getByRole("heading", { name: "First, create the Studio's App" })).toBeVisible();
+    await owner.getByRole("button", { name: "Connect with GitHub" }).click();
+    await owner.getByRole("button", { name: /^An organization/ }).click();
     await screenIsClean(owner);
     await owner.getByLabel("Organization name").fill("example-org");
-    await owner.getByRole("button", { name: "Create the Studio's App" }).click();
+    await owner.getByRole("button", { name: "Continue to GitHub" }).click();
     await returnedApproved(owner);
     await screenIsClean(owner);
     await owner.getByRole("button", { name: "Connect this repository" }).click();

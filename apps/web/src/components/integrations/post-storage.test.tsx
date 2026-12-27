@@ -53,23 +53,41 @@ const answer = (status: number, body: unknown) => {
 const radio = (label: string) => screen.getByRole("radio", { name: (name) => name.startsWith(label) });
 const studio = () => radio(t.studio);
 const github = () => radio(t.github);
-const createApp = () => screen.queryByRole("button", { name: integrationsText.createApp });
+const connect = () => screen.queryByRole("button", { name: integrationsText.connectGithub });
 
 describe("where to store post data", () => {
   it("asks first: nothing is chosen, and GitHub's setup is not on the page", () => {
     show();
     expect((studio() as HTMLInputElement).checked).toBe(false);
     expect((github() as HTMLInputElement).checked).toBe(false);
-    expect(createApp()).toBeNull();
+    expect(connect()).toBeNull();
     expect(screen.queryByRole("button", { name: t.useStudio })).toBeNull();
+  });
+
+  it("recommends the database until somebody has chosen", () => {
+    show();
+    expect(studio().closest("label")!.textContent).toContain(t.recommended);
+    expect(github().closest("label")!.textContent).not.toContain(t.recommended);
+    cleanup();
+    show({ storage: { ...base.storage, chosen: "github" } });
+    expect(screen.queryByText(t.recommended)).toBeNull();
+  });
+
+  it("says how the website gets the posts, in words that need no explanation", () => {
+    expect(t.studioHelp).toMatch(/website reads .*key/);
+    expect(t.studioHelp).toMatch(/no GitHub account/);
+    expect(t.githubHelp).toMatch(/Markdown file in your own repository/);
+    expect(t.githubHelp).toMatch(/website is built from it/);
+    expect(t.githubHelp).toMatch(/public repository everyone can read hidden posts/);
+    expect(t.studioHelp + t.githubHelp).not.toMatch(/manifest|webhook|installation/i);
   });
 
   it("shows GitHub's setup once GitHub is chosen, and not with the own server", () => {
     show({ storage: { ...base.storage, chosen: "github" } });
-    expect(createApp()).not.toBeNull();
+    expect(connect()).not.toBeNull();
     cleanup();
     show({ storage: { ...base.storage, chosen: "studio" } });
-    expect(createApp()).toBeNull();
+    expect(connect()).toBeNull();
     expect(screen.getByRole("textbox", { name: t.addAppLabel })).toBeTruthy();
   });
 

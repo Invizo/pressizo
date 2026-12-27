@@ -2,9 +2,11 @@
 export const storageText = {
   heading: "Where to store post data",
   studio: "On my own server (database)",
-  studioHelp: "In this Studio's database. No GitHub account is needed.",
+  studioHelp: "Works at once, and no GitHub account is needed. Your website reads the posts with a key.",
+  recommended: "Recommended",
   github: "GitHub",
-  githubHelp: "As files in a repository, for a website that is built from it.",
+  githubHelp:
+    "Each post is a Markdown file in your own repository, and your website is built from it. In a public repository everyone can read hidden posts too.",
   noPermission: "An Owner or Admin can change this.",
   toStudio: (posts: number, repository: string | null) =>
     [

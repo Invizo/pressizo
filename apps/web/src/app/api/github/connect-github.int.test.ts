@@ -67,7 +67,7 @@ const chooseOnGithub = async (who: SignedIn, change?: (back: URL) => void) => {
   return signIn.headers.get("location")?.includes("/login/oauth/") ? throughGithub(signIn, who) : signIn;
 };
 
-describe("Connect GitHub once the App exists", () => {
+describe("Connect with GitHub once the App exists", () => {
   it("opens GitHub's page for choosing the account, with nothing in between", async () => {
     const to = goesTo(await install(fx.request("/api/github/install", owner)));
     expect(to.pathname).toBe("/github-web/apps/studio-app/installations/new");

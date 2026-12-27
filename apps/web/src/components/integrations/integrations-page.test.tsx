@@ -91,16 +91,34 @@ const account: Props["accounts"][number] = {
 const gridora = { slug: "gridora", name: "Gridora", blog: false, social: true, inSite: true, holds: null };
 
 describe("the connection map", () => {
-  it("says what comes next: the App, then an Owner's approval, then the repository", () => {
+  it("says what comes next: GitHub, then an Owner's approval, then the repository", () => {
+    const states = () => stops().map((s) => s.getAttribute("data-state"));
     const first = show();
-    expect(stops().map((s) => s.getAttribute("data-state"))).toEqual(["done", "next", "later"]);
-    expect(stops()[1]!.textContent).toContain(t.mapAppNext);
+    expect(states()).toEqual(["done", "next", "later"]);
+    expect(stops()[1]!.textContent).toContain(t.mapGithubNext);
     first.unmount();
+    // The App alone connects nothing: the button is still the next step.
+    const appOnly = show({ configured: true, setup: stored });
+    expect(states()).toEqual(["done", "next", "later"]);
+    appOnly.unmount();
     const waiting = show({ configured: true, setup: stored, accounts: [account] });
+    expect(stops()[1]!.textContent).toContain("example-org");
     expect(stops()[2]!.textContent).toContain(t.mapRepositoryWaiting);
     waiting.unmount();
     show({ configured: true, setup: stored, accounts: [{ ...account, approved: true }] });
     expect(stops()[2]!.textContent).toContain(t.mapRepositoryNext);
+  });
+
+  it("speaks of GitHub, not of an App", () => {
+    for (const over of [
+      {},
+      { configured: true, setup: stored },
+      { configured: true, setup: stored, connection },
+    ]) {
+      const view = show(over);
+      expect(screen.getByTestId("connection-map").textContent).not.toMatch(/\bApp\b/);
+      view.unmount();
+    }
   });
 
   it("is joined up when connected and broken when access is lost, in words as well as in colour", () => {
@@ -115,17 +133,13 @@ describe("the connection map", () => {
   });
 });
 
-describe("the first step, before the App exists", () => {
-  it("sends the organization that will own it, and shows the server's reason when it refuses", async () => {
-    const fetchMock = answer(409, { error: "exists", message: "The App is set up already." });
-    show();
-    fireEvent.change(screen.getByLabelText(t.createOrgLabel), { target: { value: "example-org" } });
-    fireEvent.click(screen.getByRole("button", { name: t.createApp }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The App is set up already.");
-    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(path).toBe("/api/github/app/create");
-    expect(JSON.parse(String(init.body))).toEqual({ organization: "example-org" });
-    expect((screen.getByRole("button", { name: t.createApp }) as HTMLButtonElement).disabled).toBe(false);
+describe("no apps yet", () => {
+  it("does not send anyone to GitHub before it is decided where posts are stored", () => {
+    const view = show({ storage: { ...base.storage, chosen: null } });
+    expect(view.container.textContent).toContain(t.appsEmptyUndecided);
+    expect(view.container.textContent).not.toContain(t.connectGithub);
+    view.unmount();
+    expect(show().container.textContent).toContain(t.appsEmptyBody);
   });
 });
 

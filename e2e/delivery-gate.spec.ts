@@ -92,7 +92,7 @@ async function inspect(page: Page, path: string, phone: boolean): Promise<Found>
   for (const n of facts.notPointer) problems.push(`no pointer cursor: ${n}`);
   if (phone) for (const s of facts.small.slice(0, 6)) problems.push(`target under 44 px: ${s}`);
   for (const href of facts.hrefs) {
-    // Connect GitHub leads out to GitHub and back, and would really connect an account: its first answer is enough.
+    // Connect with GitHub leads out to GitHub and back, and would really connect an account: its first answer is enough.
     const maxRedirects = href.includes("/api/github/") ? 0 : 3;
     const res = await page.request.get(href, { maxRedirects, failOnStatusCode: false });
     if (res.status() >= 400) problems.push(`link ${href} answers ${res.status()}`);

@@ -17,7 +17,7 @@ export const setUpMockSite = (sql: Sql) =>
 
 /** Connects the mock GitHub as the Owner, whose choice on GitHub approves the account. */
 export async function connectAndApprove(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Connect GitHub" }).click();
+  await page.getByRole("link", { name: "Connect with GitHub" }).click();
   await returnedApproved(page);
 }
 

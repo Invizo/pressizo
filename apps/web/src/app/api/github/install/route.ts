@@ -6,7 +6,7 @@ import { githubDeps, integrationsRedirect, notConfiguredResponse } from "../../.
 export const dynamic = "force-dynamic";
 
 /**
- * Connect GitHub, once the App exists: straight on to GitHub's page for choosing the account and its repositories.
+ * Connect with GitHub, once the App exists: straight on to GitHub's page for choosing the account and its repositories.
  * GitHub returns to /api/github/callback.
  */
 export async function GET(request: Request): Promise<Response> {

@@ -31,23 +31,22 @@ describe("docs/owner-actions.md", () => {
     expect(states[3]).toContain(ownerActionsPointer("traffic"));
   });
 
-  it("leads with the two buttons and keeps the environment route as optional", () => {
+  it("leads with the button and keeps the environment route as optional", () => {
     const section = doc.slice(doc.indexOf("## The GitHub App"), doc.indexOf("## Network developer apps"));
-    expect(section).toContain("Create the Studio's App");
-    expect(section).toContain("Connect GitHub");
-    expect(section.indexOf("Connect GitHub")).toBeLessThan(section.indexOf("GITHUB_"));
+    expect(section.indexOf("Connect with GitHub")).toBeGreaterThan(-1);
+    expect(section.indexOf("Connect with GitHub")).toBeLessThan(section.indexOf("GITHUB_"));
     expect(section).toMatch(/optional/i);
     expect(section).toContain("Set by the server");
     const deploy = readFileSync(join(import.meta.dirname, "../../../docs/deploy-coolify.md"), "utf8");
     const five = deploy.slice(deploy.indexOf("## 5. GitHub App"), deploy.indexOf("## 6. Social network"));
-    expect(five.indexOf("Create the Studio's App")).toBeGreaterThan(-1);
-    expect(five.indexOf("Create the Studio's App")).toBeLessThan(five.indexOf("GITHUB_APP_ID"));
+    expect(five.indexOf("Connect with GitHub")).toBeGreaterThan(-1);
+    expect(five.indexOf("Connect with GitHub")).toBeLessThan(five.indexOf("GITHUB_APP_ID"));
     expect(five).toMatch(/optional/i);
   });
 
-  it("tells every GitHub not-set-up message to use the first step, then points to the section", () => {
+  it("tells every GitHub not-set-up message to use the button, then points to the section", () => {
     for (const text of [GITHUB_MESSAGES.notConfigured, integrationsText.createOwnerOnly]) {
-      expect(text).toContain("Create the Studio's App");
+      expect(text).toContain("Connect with GitHub");
     }
     expect(GITHUB_MESSAGES.notConfigured).toContain(ownerActionsPointer("github"));
     expect(GITHUB_MESSAGES.notConfigured).toContain("GITHUB_APP_*");

@@ -40,47 +40,24 @@ const render = (over: Over = {}) =>
   );
 // renderToStaticMarkup escapes apostrophes, so compare against escaped text.
 const esc = (text: string) => text.replaceAll("'", "&#x27;");
-const button = `>${esc(t.createApp)}</button>`;
+/** Connects before the App exists. Once it exists, a link with the same words goes straight to GitHub. */
+const button = `${t.connectGithub}</button>`;
 
 describe("GitHub before the App exists", () => {
-  it("shows an Owner one first step, what it asks for, and who will own the App", () => {
+  it("shows an Owner one button, with no choice, no name field and no step about an App", () => {
     const html = render();
     expect(html).toContain(button);
-    // The same permissions as buildManifest(): repository contents, and push events when GitHub can reach the Studio.
-    for (const line of [t.powerFiles, t.powerFilesHelp, t.powerPushes, t.powerPushesHelp, t.powerNothingHelp])
-      expect(html).toContain(esc(line));
-    expect(html).not.toContain(t.powerPushesOff);
-    expect(html).toContain(esc(t.createTitle));
-    expect(html).toContain(esc(t.createFirstTime));
-    expect(html).toContain(esc(t.createOwnership));
-    expect(html).not.toContain(esc(t.createLocalNote));
-  });
-
-  it("offers an organization first and the Owner's own account second, and asks only for the name", () => {
-    const html = render();
-    expect(html).toContain(esc(t.createOwnerLegend));
-    const github = html.slice(html.indexOf(esc(t.createOwnerLegend)));
-    const radios = [...github.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0]);
-    expect(radios).toHaveLength(2);
-    expect(radios.map((radio) => /checked=""/.test(radio))).toEqual([true, false]);
-    expect(html.indexOf(t.createOwnerOrg)).toBeLessThan(html.indexOf(t.createOwnerSelf));
-    expect(html).toMatch(new RegExp(`<label for="gh-org"[^>]*>${t.createOrgLabel}</label>`));
-    expect(github.match(/<(input|select|textarea)/g)).toHaveLength(3);
-    // The name comes from the person: the Studio neither knows nor guesses it.
-    expect(html).toMatch(/<input[^>]*id="gh-org"[^>]*value=""/);
+    expect(html).not.toContain("/api/github/install");
+    const github = html.slice(html.indexOf('id="gh-heading"'), html.indexOf('id="apps-heading"'));
+    expect(github).not.toMatch(/<(input|select|textarea)/);
+    expect(github.match(/<button/g)).toHaveLength(1);
+    expect(html).not.toContain(esc(t.connectOnce));
   });
 
   it("shows an Admin that an Owner must set it up, with no button", () => {
     const html = render({ canSetup: false });
     expect(html).toContain(esc(t.createOwnerOnly));
     expect(html).not.toContain(button);
-  });
-
-  it("explains the missing webhook when the Studio is on a local address", () => {
-    const html = render({ webhookWillBeActive: false });
-    expect(html).toContain(t.powerPushesOff);
-    expect(html).toContain(esc(t.createLocalNote));
-    expect(html).not.toContain(esc(t.powerPushesHelp));
   });
 
   it("says the saved setup cannot be read and still offers to create again", () => {
@@ -112,7 +89,7 @@ describe("GitHub once the App exists", () => {
     const html = render({ configured: true, setup: stored });
     expect(html).not.toContain(button);
     expect(html).toContain("pressizo, created in the Studio on 21 Dec 2026, 10:00");
-    expect(html).toMatch(new RegExp(`<a href="/api/github/install"[^>]*>${t.connectGithub}</a>`));
+    expect(html).toMatch(new RegExp(`<a href="/api/github/install"[^>]*>.*?${t.connectGithub}</a>`));
     expect(html.match(/api\/github\/install/g)).toHaveLength(1);
     expect(html).toMatch(new RegExp(`<a href="/api/github/find"[^>]*>${t.findAccounts}</a>`));
   });
@@ -180,7 +157,7 @@ describe("GitHub accounts", () => {
   it("offers to add another account next to the ones there are", () => {
     const html = show({ accounts: [account({ approved: true })] });
     expect(html).toMatch(new RegExp(`<a href="/api/github/install"[^>]*>${t.addAccount}</a>`));
-    expect(html).not.toContain(`>${t.connectGithub}</a>`);
+    expect(html).not.toContain(`${t.connectGithub}</a>`);
   });
 
   it("offers Remove for an approved account, but not while its repository is connected", () => {
@@ -242,7 +219,7 @@ describe("GitHub accounts", () => {
   });
 
   it("never says that the App is limited to the account that creates it", () => {
-    expect(t.createOwnership).toMatch(/personal accounts and organizations/);
+    expect(t.connectLater).toMatch(/other accounts/);
     expect(JSON.stringify(t)).not.toMatch(/only on the account|cannot be installed/i);
   });
 });

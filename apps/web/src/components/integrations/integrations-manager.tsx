@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTrigger,
   Field,
+  cn,
   useToast,
   selectClass,
 } from "@studio/ui";
@@ -20,7 +21,7 @@ import { Alert } from "./alert";
 import { AppCard, NoApps, type AppView } from "./app-cards";
 import { ChooseRepository, type RepositoryPick } from "./choose-repository";
 import { ConnectionMap } from "./connection-map";
-import { AppPowers, CreateApp } from "./create-app";
+import { ConnectGitHub } from "./connect-github";
 import { send } from "./send";
 import { AddApp } from "./add-app";
 import { PostStorageChoice, type PostStorageView } from "./post-storage";
@@ -303,30 +304,37 @@ function statusBadge(connection: ConnectionView | null) {
 }
 
 function mapFor(props: Props, pick: RepositoryPick | null): ComponentProps<typeof ConnectionMap> {
-  const { configured, connection, accounts, setup } = props;
-  if (!configured)
-    return {
-      app: { state: "next", detail: props.canSetup ? t.mapAppNext : t.mapOwnerCreates },
-      appLink: "open",
-      repository: { state: "later", detail: t.mapRepositoryLater },
-      repositoryLink: "open",
-    };
-  const app = { state: "done" as const, detail: setup.slug ?? t.appSetByServer };
-  if (connection) {
+  const { configured, connection, accounts } = props;
+  if (configured && connection) {
     const lost = connection.status === "disconnected";
     return {
-      app,
-      appLink: "joined",
+      github: { state: "done", detail: connection.repository.split("/")[0]! },
+      githubLink: "joined",
       repository: lost
         ? { state: "next", detail: t.mapRepositoryLost(connection.repository) }
         : { state: "done", detail: `${connection.repository}, ${connection.branch}` },
       repositoryLink: lost ? "broken" : "joined",
     };
   }
-  const waiting = accounts.length > 0 && accounts.every((a) => !a.approved);
+  const [first] = accounts;
+  // The App by itself connects nothing, so until an account has it the button is still the next step.
+  if (!configured || !first)
+    return {
+      github: {
+        state: "next",
+        detail: (configured ? props.canGithub : props.canSetup) ? t.mapGithubNext : t.mapOwnerConnects,
+      },
+      githubLink: "open",
+      repository: { state: "later", detail: t.mapRepositoryLater },
+      repositoryLink: "open",
+    };
+  const waiting = accounts.every((a) => !a.approved);
   return {
-    app,
-    appLink: "joined",
+    github: {
+      state: "done",
+      detail: props.canGithub ? t.mapGithubReady(first.login, accounts.length - 1) : t.mapGithubSetUp,
+    },
+    githubLink: "joined",
     repository: {
       state: "next",
       detail: pick
@@ -360,7 +368,12 @@ function GitHubSection(props: Props) {
       <div className="px-2">
         <ConnectionMap {...mapFor(props, pick)} reading={reading} />
       </div>
-      <div className="grid gap-5 p-4 desktop:p-5 lg:grid-cols-[minmax(0,1fr)_264px] lg:gap-8">
+      <div
+        className={cn(
+          "grid gap-5 p-4 desktop:p-5",
+          configured && "lg:grid-cols-[minmax(0,1fr)_264px] lg:gap-8",
+        )}
+      >
         <div className="grid content-start gap-4">
           {props.createProblem ? <Alert>{props.createProblem}</Alert> : null}
           {!configured ? (
@@ -372,7 +385,10 @@ function GitHubSection(props: Props) {
                 </div>
               ) : null}
               {canSetup ? (
-                <CreateApp csrfToken={csrfToken} />
+                <div className="grid gap-3">
+                  <Step title={t.noneTitle} body={t.noneBody} />
+                  <ConnectGitHub csrfToken={csrfToken} webhookWillBeActive={props.webhookWillBeActive} />
+                </div>
               ) : (
                 <Step title={t.notConfiguredTitle} body={t.createOwnerOnly} />
               )}
@@ -427,13 +443,11 @@ function GitHubSection(props: Props) {
             </>
           )}
         </div>
-        <div className="border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-          {configured ? (
+        {configured ? (
+          <div className="border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
             <AppStatus setup={setup} canSetup={canSetup} csrfToken={csrfToken} />
-          ) : (
-            <AppPowers webhookWillBeActive={props.webhookWillBeActive} />
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
       {configured ? null : (
         <details className="group border-t border-border text-xs text-text-2">
@@ -488,7 +502,15 @@ export function IntegrationsManager(props: Props) {
           inStudio && props.canAddApps ? (
             <p className="text-text-2">{storageText.noApps}</p>
           ) : (
-            <NoApps canGithub={canGithub} />
+            <NoApps
+              body={
+                props.storage.chosen === null
+                  ? t.appsEmptyUndecided
+                  : canGithub
+                    ? t.appsEmptyBody
+                    : t.appsEmptyNoPermission
+              }
+            />
           )
         ) : (
           <>

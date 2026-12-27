@@ -1,7 +1,7 @@
 "use client";
 
 import type { PostStorage } from "@studio/core/site/storage";
-import { Button, useToast } from "@studio/ui";
+import { Badge, Button, useToast } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { storageText as t } from "../../lib/storage-text";
@@ -72,7 +72,15 @@ export function PostStorageChoice({
             checked={picked === "studio"}
             disabled={!canChange || busy}
             onChange={() => pick("studio")}
-            label={t.studio}
+            label={
+              chosen === null ? (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {t.studio} <Badge tone="ok">{t.recommended}</Badge>
+                </span>
+              ) : (
+                t.studio
+              )
+            }
             help={t.studioHelp}
           />
           <Choice

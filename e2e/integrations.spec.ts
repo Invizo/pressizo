@@ -163,7 +163,7 @@ test("App uninstalled on GitHub: shows Disconnected, drops the way to save and e
   await expect(page.getByText("Saving posts is turned off until an Owner connects again.")).toBeVisible();
   // The approval went with the installation: a new install starts from the beginning.
   await expect(page.getByTestId("github-accounts")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect with GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh apps and posts" })).toHaveCount(0);
   await expect(async () => {
     const found = (await (
@@ -180,7 +180,7 @@ const webhookTarget = (baseURL: string | undefined) => ({
   url: `${process.env.E2E_WEBHOOK_BASE_URL ?? baseURL}/api/github/webhook`,
   secret: WEBHOOK_SECRET,
 });
-/** GitHub's install page as Connect GitHub opens it for this member, without opening it. */
+/** GitHub's install page as Connect with GitHub opens it for this member, without opening it. */
 async function toInstallPage(page: Page): Promise<URL> {
   const res = await page.request.get("/api/github/install", { maxRedirects: 0 });
   const installPage = new URL(res.headers()["location"]!);
@@ -200,7 +200,7 @@ async function switchTo(page: Page, from: string, to: string) {
   await expect(switcher(page, to)).toBeVisible();
 }
 
-test("Connect GitHub opens GitHub's own page at once, and an Owner's choice there needs no approval here", async ({
+test("Connect with GitHub opens GitHub's own page at once, and an Owner's choice there needs no approval here", async ({
   page,
 }) => {
   await page.goto("/integrations");
@@ -208,7 +208,7 @@ test("Connect GitHub opens GitHub's own page at once, and an Owner's choice ther
   page.on("request", (r) => {
     if (r.isNavigationRequest()) visited.push(new URL(r.url()).pathname);
   });
-  await page.getByRole("link", { name: "Connect GitHub" }).click();
+  await page.getByRole("link", { name: "Connect with GitHub" }).click();
   await page.waitForURL(/\/integrations\?github=approved/);
   expect(visited[0]).toBe("/api/github/install");
   expect(visited[1]).toMatch(/\/apps\/[^/]+\/installations\/new$/);
@@ -486,7 +486,7 @@ test("the webhook refuses anything not signed by GitHub, and the connect route n
 
 test("keyboard: the install action is reachable by Tab and has a visible focus ring", async ({ page }) => {
   await page.goto("/integrations");
-  const install = page.getByRole("link", { name: "Connect GitHub" });
+  const install = page.getByRole("link", { name: "Connect with GitHub" });
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press("Tab");
     if (await install.evaluate((el) => el === document.activeElement)) break;

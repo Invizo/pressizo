@@ -7,9 +7,9 @@ export type MapState = "done" | "next" | "later";
 export type LinkState = "open" | "joined" | "broken";
 
 type Props = {
-  app: { state: MapState; detail: string };
+  github: { state: MapState; detail: string };
   repository: { state: MapState; detail: string };
-  appLink: LinkState;
+  githubLink: LinkState;
   repositoryLink: LinkState;
   /** The Studio is reading from GitHub right now. */
   reading?: boolean;
@@ -98,11 +98,11 @@ function Stop({
 }
 
 /**
-  The road a post takes: the Studio, its GitHub App, the blog repository. Each part is drawn solid only once it exists,
+  The road a post takes: the Studio, GitHub, the blog repository. Each part is drawn solid only once it exists,
   so the picture is the setup progress and, later, the connection's health.
 */
-export function ConnectionMap({ app, repository, appLink, repositoryLink, reading = false }: Props) {
-  const broken = appLink === "broken" || repositoryLink === "broken";
+export function ConnectionMap({ github, repository, githubLink, repositoryLink, reading = false }: Props) {
+  const broken = githubLink === "broken" || repositoryLink === "broken";
   return (
     <ol
       aria-label={t.mapLabel}
@@ -113,8 +113,13 @@ export function ConnectionMap({ app, repository, appLink, repositoryLink, readin
       )}
     >
       <Stop state="done" icon={<Logomark size={30} />} title={t.mapStudio} detail={t.mapStudioDetail} />
-      <Stop state={app.state} icon={<GitHubMark size={28} />} title={t.appFact} detail={app.detail}>
-        <Link state={appLink} reading={reading} />
+      <Stop
+        state={github.state}
+        icon={<GitHubMark size={28} />}
+        title={t.githubHeading}
+        detail={github.detail}
+      >
+        <Link state={githubLink} reading={reading} />
       </Stop>
       <Stop
         state={repository.state}

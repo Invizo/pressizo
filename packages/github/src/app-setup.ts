@@ -36,9 +36,9 @@ export const APP_SETUP_MESSAGES = {
     "Enter the organization's name as it appears in its GitHub address. For github.com/example-org that is example-org.",
   environment: "The GitHub App values come from the server's settings. Change them there.",
   state:
-    "The return from GitHub did not match the request that started it, or it took too long. Nothing was saved. Start again with Create the Studio's App.",
+    "The return from GitHub did not match the request that started it, or it took too long. Nothing was saved. Start again with Connect with GitHub.",
   expired:
-    "GitHub no longer accepts this setup, usually because more than an hour passed. Nothing was saved. Start again with Create the Studio's App.",
+    "GitHub no longer accepts this setup, usually because more than an hour passed. Nothing was saved. Start again with Connect with GitHub.",
   busy: "GitHub is limiting requests right now. Nothing was saved. Wait a minute, then start again.",
   unavailable:
     "The Studio could not reach GitHub to finish the setup. Nothing was saved. Try again in a minute.",

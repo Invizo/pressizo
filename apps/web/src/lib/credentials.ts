@@ -14,7 +14,7 @@ import { authDeps } from "./auth";
 /**
  * Next bundles pages and route handlers separately, so a module level variable can exist once per bundle. The
  * store lives on `globalThis` so every bundle shares one instance and one read cache: a save made by a route
- * (Connect GitHub, Save setup) is then seen by the page that renders right after it.
+ * (Connect with GitHub, Save setup) is then seen by the page that renders right after it.
  */
 const holder = globalThis as typeof globalThis & { __studioCredentialStore?: CredentialStore };
 

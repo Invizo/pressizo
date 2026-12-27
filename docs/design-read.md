@@ -162,12 +162,12 @@ Each channel has one colour in every chart of Home, whatever the filter shows, s
 
 Reading this as: a setup screen for an Owner who joins the Studio to GitHub once, and later checks that it still works, in the Studio's sage and teal style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
-- Focal point and motif: the connection map (`connection-map.tsx`), the road a post takes from the Studio through its GitHub App to the blog repository. A part has a dashed edge until it exists, a ring while it is the step on screen, and a tick once it is done, so the picture is the setup progress. The three parts are the real ones, not a template of three steps; each also says its state in words for screen readers.
+- Focal point and motif: the connection map (`connection-map.tsx`), the road a post takes from the Studio through GitHub to the blog repository. A part has a dashed edge until it exists, a ring while it is the step on screen, and a tick once it is done, so the picture is the setup progress. The three parts are the real ones, not a template of three steps; each also says its state in words for screen readers.
 - It answers to the person: the repository and the branch appear in the map while they are chosen, before anything is sent, and it says when an account waits for approval.
 - Colour with a meaning: sage while things are being joined or work, the critical background and a broken line when GitHub took the access away.
 - Motion with a purpose: a line fills once when its part is connected. While the Studio reads from GitHub, a mark runs from the repository to the Studio, at most five times (4.5 seconds). Nothing moves on its own.
-- The first step asks one question, who will own the App on GitHub, with an organization chosen first because a company's App should not depend on one person's account. The name field appears only for an organization. One sentence under the choice says that it does not limit which accounts can be connected, because GitHub's page made the owner of this Studio think it did.
-- What the App can do stands beside the button that creates it, because the person is about to agree to exactly that on GitHub. The list matches `buildManifest()`.
+- The page shows one button, "Connect with GitHub". The question it needs answered, where the repository is, comes in a window after the press, with two answers and none chosen in advance. The name field appears only for an organization. The word App is not on the page before GitHub is connected, because a person who wants to connect a repository does not know it.
+- What the App can do stands in that window, because the person is about to agree to exactly that on GitHub. It matches `buildManifest()`.
 - Per-app controls are switches, not checkboxes, because they save at once. The whole row turns the switch.
 - The tiles have a shadow because they stand on the tinted map; the cards around them stay flat.
 

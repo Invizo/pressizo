@@ -2,7 +2,7 @@ import { ownerActionsPointer } from "@studio/core/owner-actions";
 
 /** Texts for the GitHub connection. Plain words: what happened, and what to do next. */
 export const GITHUB_MESSAGES = {
-  notConfigured: `The GitHub App is not set up yet. An Owner can create it on the Integrations page with Create the Studio's App, or the person who runs the Studio can set the GITHUB_APP_* variables on the server. ${ownerActionsPointer("github")}`,
+  notConfigured: `The GitHub App is not set up yet. An Owner can set it up on the Integrations page with Connect with GitHub, or the person who runs the Studio can set the GITHUB_APP_* variables on the server. ${ownerActionsPointer("github")}`,
   badInstallation: "That installation number is not valid. Start the install again from this page.",
   installationUnknown:
     "GitHub does not recognise that installation, or the App has been removed from it. Install the App again.",

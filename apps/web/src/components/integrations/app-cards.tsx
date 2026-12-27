@@ -111,12 +111,12 @@ export function AppCard({ app, canApps, csrfToken }: { app: AppView; canApps: bo
 }
 
 /** Before the first app arrives: why it is empty, and what each app will bring. */
-export function NoApps({ canGithub }: { canGithub: boolean }) {
+export function NoApps({ body }: { body: string }) {
   return (
     <div className="grid gap-4 rounded-md border border-dashed border-input-border p-4 desktop:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] desktop:gap-6 desktop:p-5">
       <div className="grid content-start gap-1">
         <h3 className="text-md font-strong">{t.appsEmptyTitle}</h3>
-        <p className="max-w-[46ch] text-text-2">{canGithub ? t.appsEmptyBody : t.appsEmptyNoPermission}</p>
+        <p className="max-w-[46ch] text-text-2">{body}</p>
       </div>
       <div className="grid content-start gap-2">
         <p className="text-text-2">{t.appsEmptySwitches}</p>
