@@ -26,6 +26,21 @@ and Coolify makes every key and password itself.
 `PRESSIZO_VERSION` picks a version, for example `0.1.0`; without it the newest release runs. To update, deploy again. Sections 4
 to 10 apply here too. Do not change the generated passwords later: the database keeps the first one.
 
+### Updating by itself
+
+Coolify's own "Auto Deploy" follows a push, which is too early here: the images of a release are ready some minutes after it.
+The workflow `.github/workflows/image.yml` therefore asks Coolify to deploy once they are published, for a version tag only.
+Set it up once, in the GitHub repository that builds the images:
+
+1. In Coolify, switch on API access under Settings, Advanced. Then make a token under Keys & Tokens, API Tokens, with the
+   **deploy** permission and no other.
+2. Open the Pressizo resource, Webhooks, and copy the **Deploy Webhook** address. GitHub must be able to reach it.
+3. In GitHub, under Settings, Secrets and variables, Actions, add the secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`.
+4. Leave `PRESSIZO_VERSION` empty in Coolify. With a version in it, that version stays.
+
+Without the two secrets the step does nothing. A release then changes the database without anybody watching, so switch on
+backups first (section 9). If Coolify refuses, the job "deploy" fails in GitHub and can be run again.
+
 ### A database of its own
 
 With `compose.coolify.yaml` the database runs inside the Pressizo resource. With `compose.coolify-own-database.yaml` it is a

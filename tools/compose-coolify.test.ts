@@ -24,6 +24,10 @@ describe("compose.coolify.yaml", () => {
     expect(coolify.match(/ghcr\.io\/invizo\/pressizo-(web|worker):/g)).toHaveLength(3);
   });
 
+  it("fetches the image again on every deployment, because `latest` moves", () => {
+    expect(coolify.match(/pressizo-(web|worker):\S+\n(\s+#.*\n)?\s+pull_policy: always/g)).toHaveLength(3);
+  });
+
   it("leaves every secret to Coolify and asks for the values only a person has", () => {
     for (const name of ["ENCRYPTION_KEY", "AUTH_SECRET", "POSTGRES_PASSWORD", "S3_SECRET_ACCESS_KEY"])
       expect(coolify, name).toMatch(new RegExp(`${name}: \\$\\{SERVICE_[A-Z0-9_]+\\}$`, "m"));

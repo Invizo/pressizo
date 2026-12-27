@@ -3,6 +3,12 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## Unreleased
+
+- **Coolify deploys a release by itself.** Once the images of a version are published, the workflow asks your Coolify server to
+  deploy. It needs two secrets in GitHub; see "Updating by itself" in `docs/deploy-coolify.md`. Both Coolify files now fetch
+  the images again on every deployment, so that `latest` is really the latest.
+
 ## 0.1.4
 
 - **Autopilot.** Switch it on per app, and it writes the ideas in your content plan as social posts some days before their

@@ -77,6 +77,8 @@ services:
   # Brings the database up to date and ends. The others start only after it succeeded.
   migrate:
     image: ghcr.io/invizo/pressizo-worker:${PRESSIZO_VERSION:-latest}
+    # `latest` moves with every release; without this the server keeps the copy it has.
+    pull_policy: always
     command: ["pnpm", "--filter", "@studio/core", "db:migrate"]
     restart: "no"
     security_opt: ["no-new-privileges:true"]
@@ -87,6 +89,7 @@ services:
   web:
     <<: *hardening
     image: ghcr.io/invizo/pressizo-web:${PRESSIZO_VERSION:-latest}
+    pull_policy: always
     environment:
       <<: *app-env
       SERVICE_URL_WEB_3000: ${SERVICE_URL_WEB_3000:-}
@@ -115,6 +118,7 @@ services:
   worker:
     <<: *hardening
     image: ghcr.io/invizo/pressizo-worker:${PRESSIZO_VERSION:-latest}
+    pull_policy: always
     environment: *app-env
     networks: *with-database
     volumes:

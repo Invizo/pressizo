@@ -76,3 +76,21 @@ jobs:
               docker push "$name:latest"
             fi
           done
+
+  # A job of its own, so that it can run again without building the images again.
+  deploy:
+    needs: images
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Ask Coolify to deploy the release
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: tools/ci/coolify-deploy.sh
