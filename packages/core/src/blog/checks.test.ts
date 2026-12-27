@@ -20,6 +20,8 @@ const ok: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   tags: [],
+  category: "",
+  sites: [],
 };
 
 const checkFields = (fields: PostFields, body: string) => check(fields, body, rulesFor(REGISTRY_SITE, null));

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import {
   activityLog,
   apps,
+  appTerms,
   autopilotRules,
   ideas,
   media,
@@ -41,7 +42,16 @@ beforeAll(async () => {
 });
 afterAll(() => fx.auth.close());
 beforeEach(async () => {
-  for (const table of [posts, media, ideas, autopilotRules, writingSkills, socialAccountApps, websiteKeys])
+  for (const table of [
+    appTerms,
+    posts,
+    media,
+    ideas,
+    autopilotRules,
+    writingSkills,
+    socialAccountApps,
+    websiteKeys,
+  ])
     await fx.auth.db.delete(table);
   await fx.auth.db
     .update(apps)
@@ -83,6 +93,14 @@ describe("removing an app that holds nothing", () => {
     );
     expect(await remove()).toMatchObject({ ok: true });
     expect((await fx.auth.db.select().from(autopilotRules)).map((r) => r.appSlug)).toEqual(["notes"]);
+  });
+
+  it("takes its categories and tags away and leaves those of other apps", async () => {
+    await fx.auth.db
+      .insert(appTerms)
+      .values(["shop", "notes"].map((appSlug) => ({ appSlug, kind: "tag" as const, name: "News" })));
+    expect(await remove()).toMatchObject({ ok: true });
+    expect((await fx.auth.db.select().from(appTerms)).map((r) => r.appSlug)).toEqual(["notes"]);
   });
 
   it("does not count what is deleted, ended, past its day or of another app", async () => {

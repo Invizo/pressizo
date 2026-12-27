@@ -1,7 +1,8 @@
 import { checkPost } from "@studio/core/blog/check-db";
 import { DELETE_WORD } from "@studio/core/blog/delete-word";
 import { BODY_MAX, editorState, FIELD_LIMITS, saveDraft } from "@studio/core/blog/draft";
-import { getPost, listPostsAfter, POST_STATUSES, type PostRow } from "@studio/core/blog/list";
+import { getPost, listBlogApps, listPostsAfter, POST_STATUSES, type PostRow } from "@studio/core/blog/list";
+import { sitesFor, type PostSite } from "@studio/core/blog/sites";
 import { getSiteProfile } from "@studio/core/site/store";
 import { createPost } from "@studio/github/blog/create";
 import {
@@ -122,6 +123,7 @@ async function problemsOf(ctx: OperationContext, post: PostRow) {
     body,
     site: await getSiteProfile(ctx.studio.db),
     saved: post,
+    scope: ctx.session.member.appScope,
   });
   return problems.map(({ field, message }) => ({ field, message }));
 }
@@ -215,6 +217,24 @@ const readPost = operation({
     seoTitle: z.string().describe("Sent to the site when its setup has a field for it."),
     canonicalUrl: z.string().describe("Sent to the site when its setup has a field for it."),
     tags: z.array(z.string()).describe("Sent to the site when its setup has a field for it."),
+    category: z.string().describe("The category on its app's website. Empty: none."),
+    websites: z
+      .array(
+        z.object({
+          app: z.string().describe("The app's short name."),
+          slug: z.string().describe("The last part of the address on that website."),
+          category: z.string().describe("The category there. Empty: none."),
+          tags: z.array(z.string()).describe("The tags there."),
+          date: z.string().describe("The date shown there, as 2027-01-31."),
+        }),
+      )
+      .describe(
+        "The other websites the post is on, with what differs there. Its own app is not in the list.",
+      ),
+    otherWebsites: z
+      .number()
+      .int()
+      .describe("How many more websites the post is on that this tool cannot reach."),
     body: z.string().describe("The text, in Markdown."),
     unsavedChanges: z
       .boolean()
@@ -234,12 +254,16 @@ const readPost = operation({
   async run(ctx, input) {
     const post = await postOf(ctx, input.id);
     const state = editorState(post);
+    const { sites, ...fields } = state.fields;
+    const reach = sitesFor(ctx.session, sites);
     return {
       id: post.id,
       app: post.appSlug,
       status: post.status,
       revision: revisionOf(post),
-      ...state.fields,
+      ...fields,
+      websites: reach.sites,
+      otherWebsites: reach.others,
       body: state.body,
       unsavedChanges: state.hasDraft || post.fileSha === null,
       problems: await problemsOf(ctx, post),
@@ -348,6 +372,40 @@ const newPost = operation({
 
 const fieldText = (max: number, what: string) => z.string().max(max).optional().describe(what);
 
+type WebsiteInput = { app: string } & Partial<Omit<PostSite, "app">>;
+
+/**
+ * The websites a call names, with what it leaves out filled in: from the draft for one that is there already, else from
+ * the post itself. saveDraft passes over a website it does not allow; here the caller hears which one and why.
+ */
+async function websitesOf(
+  ctx: OperationContext,
+  post: PostRow,
+  now: ReturnType<typeof editorState>["fields"],
+  main: Pick<PostSite, "slug" | "date">,
+  given: WebsiteInput[],
+): Promise<PostSite[]> {
+  const refuse = (message: string) =>
+    new OperationError(400, "invalid_input", "Nothing was changed.", {
+      problems: [{ field: "websites", message }],
+    });
+  const open = new Set((await listBlogApps(ctx.studio.db, ctx.session.member.appScope)).map((a) => a.slug));
+  const inStudio = (await getSiteProfile(ctx.studio.db))?.inStudio === true;
+  return given.map((site, i) => {
+    if (given.findIndex((g) => g.app === site.app) !== i) throw refuse(`"${site.app}" is named twice.`);
+    if (site.app === post.appSlug)
+      throw refuse(
+        `"${site.app}" is the post's own app. Its address, category, tags and date are the post's.`,
+      );
+    if (!open.has(site.app))
+      throw refuse(`There is no app "${site.app}" with a blog that this tool reaches.`);
+    const before = now.sites.find((s) => s.app === site.app);
+    if (!before && !inStudio)
+      throw refuse("Posts are kept in a GitHub repository, so a post is on one website only.");
+    return { slug: main.slug, date: main.date, category: "", tags: [], ...before, ...site };
+  });
+}
+
 const updateDraft = operation({
   name: "update_post_draft",
   title: "Change a blog post's draft",
@@ -390,27 +448,56 @@ const updateDraft = operation({
       .max(FIELD_LIMITS.tags)
       .optional()
       .describe("Replaces all tags. Sent to the site when its setup has a field for it."),
+    category: fieldText(
+      FIELD_LIMITS.tag,
+      "The category on its app's website. list_app_terms has those that were set up. Empty removes it.",
+    ),
+    websites: z
+      .array(
+        z.strictObject({
+          app: appField,
+          slug: fieldText(FIELD_LIMITS.slug, "The last part of the address there."),
+          category: fieldText(FIELD_LIMITS.tag, "The category there."),
+          tags: z
+            .array(z.string().max(FIELD_LIMITS.tag))
+            .max(FIELD_LIMITS.tags)
+            .optional()
+            .describe("The tags there."),
+          date: z
+            .string()
+            .regex(DAY, "Write the day as 2027-01-31.")
+            .optional()
+            .describe("The date shown there, as 2027-01-31."),
+        }),
+      )
+      .max(100)
+      .optional()
+      .describe(
+        "The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio.",
+      ),
     body: fieldText(
       BODY_MAX,
       "The whole text in Markdown; it replaces the old text. Images use a file's blogAddress.",
     ),
   }),
   output: z.object({ ...changed, problems: problemsField }),
-  async run(ctx, { id: postId, revision, body, ...given }) {
+  async run(ctx, { id: postId, revision, body, websites, ...given }) {
     const fields = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
-    if (body === undefined && Object.keys(fields).length === 0)
+    if (body === undefined && websites === undefined && Object.keys(fields).length === 0)
       throw new OperationError(400, "invalid_input", "Nothing to change was sent.", {
         problems: [{ field: "body", message: "Send at least one field to change, such as title or body." }],
       });
     const post = await postOf(ctx, postId);
     requireRevision(post, revision);
     const now = editorState(post);
+    const next = { ...now.fields, ...fields };
+    const sites = websites ? await websitesOf(ctx, post, now.fields, next, websites) : now.fields.sites;
     unwrap(
       await saveDraft(
         ctx.studio.db,
         ctx.session,
         postId,
-        { body: body ?? now.body, fields: { ...now.fields, ...fields } },
+        { body: body ?? now.body, fields: { ...next, sites } },
         ctx.studio.now(),
       ),
     );

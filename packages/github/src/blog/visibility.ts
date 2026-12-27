@@ -2,7 +2,8 @@ import { and, desc, eq, isNull, lte } from "drizzle-orm";
 import { record } from "@studio/core/activity/record";
 import { currentRequestId } from "@studio/core/logging/context";
 import { fromLocalInput, formatInZone } from "@studio/core/blog/time";
-import { getPost, type PostRow } from "@studio/core/blog/list";
+import { getPost, postById, type PostRow } from "@studio/core/blog/list";
+import { NEEDS_ALL_SITES, outOfReach } from "@studio/core/blog/sites";
 import { goesLive, leavesSite, visibilityLine } from "@studio/core/blog/site";
 import { activityLog, members, posts } from "@studio/core/db/schema";
 import { notify } from "@studio/core/notifications/notify";
@@ -184,6 +185,7 @@ export async function cancelSchedule(
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
   if (post.status !== "scheduled") return bad(409, "wrong_status", "This post is not scheduled.");
+  if (outOfReach(session, post.sites).length > 0) return NEEDS_ALL_SITES;
   await deps.db
     .update(posts)
     .set({ status: "hidden", scheduledAt: null, updatedAt: blogNow(deps) })
@@ -253,12 +255,10 @@ export async function publishDuePost(
   },
 ): Promise<PublishDueResult> {
   const now = blogNow(deps);
-  const [post] = await deps.db
-    .select()
-    .from(posts)
-    .where(and(eq(posts.id, postId), isNull(posts.deletedAt)));
+  const post = await postById(deps.db, postId);
   if (
     !post ||
+    post.deletedAt !== null ||
     post.status !== "scheduled" ||
     !post.scheduledAt ||
     post.scheduledAt.getTime() > now.getTime()

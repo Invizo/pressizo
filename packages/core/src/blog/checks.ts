@@ -13,6 +13,8 @@ export type Problem = {
   message: string;
   /** The image address the problem is about, when it is about one. */
   src?: string;
+  /** The other website the problem is about. Absent: the post itself or its main website. Empty: one the reader may not know. */
+  app?: string;
   /** A fix the editor can offer, such as a free slug. */
   suggestion?: string;
 };
@@ -61,7 +63,7 @@ export function rulesFor(
 
 export const imageName = (src: string): string => src.split("/").pop() || src;
 
-function validDay(day: string): boolean {
+export function validDay(day: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
@@ -211,7 +213,7 @@ export function checkImagesAgainstLibrary(
 
 /** Problems on screen: the local ones now, plus the ones only the server can know, each shown once. */
 export function mergeProblems(local: Problem[], server: Problem[]): Problem[] {
-  const key = (p: Problem) => `${p.code}|${p.src ?? ""}`;
+  const key = (p: Problem) => `${p.code}|${p.app ?? ""}|${p.src ?? ""}`;
   const seen = new Set(local.map(key));
   return [...local, ...server.filter((p) => !seen.has(key(p)))];
 }

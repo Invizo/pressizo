@@ -4,6 +4,7 @@ import { knownApps, lockApp } from "@studio/core/apps/lock";
 import { DELETE_WORD } from "@studio/core/blog/delete-word";
 import { LOCKED_FOR_REVIEW, lockedForReview } from "@studio/core/blog/draft";
 import { getPost, type PostRow } from "@studio/core/blog/list";
+import { NEEDS_ALL_SITES, outOfReach, sitesOf, takenSlugs, writeSites } from "@studio/core/blog/sites";
 import { formatInZone } from "@studio/core/blog/time";
 import { apps, postRevisions, posts } from "@studio/core/db/schema";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
@@ -15,7 +16,7 @@ import type { Failure } from "../deps";
 import { columnsOf, parsePost } from "../frontmatter";
 import { postPlace, readerOf } from "../site";
 import { blogNow, logFields, type BlogActor } from "./create";
-import type { PostDeps } from "./save";
+import { heldSites, type PostDeps } from "./save";
 
 const bad = (status: number, code: string, message: string): Failure => ({
   ok: false,
@@ -197,6 +198,8 @@ export async function restoreVersion(
       "That version changes whether the post is visible on the site. Restoring it needs the permission to make posts visible.",
     );
   }
+  if ((wasLive || post.status === "scheduled" || live) && outOfReach(session, post.sites).length > 0)
+    return NEEDS_ALL_SITES;
   const when = formatInZone(
     new Date((await versionDate(deps, post, version.sha)) ?? blogNow(deps)),
     deps.timeZone,
@@ -295,6 +298,7 @@ export async function deletePost(
   if (confirm.trim() !== DELETE_WORD) {
     return bad(400, "not_confirmed", `Type ${DELETE_WORD} in capital letters to delete this post.`);
   }
+  if (outOfReach(session, post.sites).length > 0) return NEEDS_ALL_SITES;
   let commit: string | null = null;
   const inStudio = await keptInStudio(deps.db);
   if (post.fileSha !== null) {
@@ -411,13 +415,17 @@ export async function restoreDeleted(
   if (!post || (scope !== null && !scope.includes(post.appSlug)))
     return bad(404, "not_found", "That was not found.");
   if ((await knownApps(deps.db, [post.appSlug])).length === 0) return APP_REMOVED;
-  const [taken] = await deps.db
-    .select({ id: posts.id })
-    .from(posts)
-    .where(and(eq(posts.appSlug, post.appSlug), eq(posts.slug, post.slug), sql`${posts.deletedAt} is null`));
-  if (taken) {
-    return bad(409, "slug_taken", "Another post now uses this address. Rename or delete that post first.");
-  }
+  const sites = await sitesOf(deps.db, post.id);
+  if (outOfReach(session, sites).length > 0) return NEEDS_ALL_SITES;
+  // A website that was removed while the post was deleted no longer gets it.
+  const still = await knownApps(
+    deps.db,
+    sites.map((s) => s.app),
+  );
+  const places = [{ app: post.appSlug, slug: post.slug }, ...sites.filter((s) => still.includes(s.app))];
+  for (const { app, slug } of places)
+    if ((await takenSlugs(deps.db, app, slug, post.id)).has(slug))
+      return bad(409, "slug_taken", "Another post now uses this address. Rename or delete that post first.");
   let fileSha: string | null = post.fileSha;
   let commit: string | null = null;
   let status: PostRow["status"] = post.status;
@@ -464,6 +472,7 @@ export async function restoreDeleted(
   }
   const back = await deps.db.transaction(async (tx) => {
     if (!(await lockApp(tx, post.appSlug))) return false;
+    if (sites.length > 0) await writeSites(tx, post.id, await heldSites(tx, post.id, sites), blogNow(deps));
     await tx
       .update(posts)
       .set({

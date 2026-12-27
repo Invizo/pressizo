@@ -18,6 +18,8 @@ const fields: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   tags: [],
+  category: "",
+  sites: [],
 };
 const note = (sent: { tags: string | null; seoTitle: string | null; canonicalUrl: string | null }) => {
   const site = viewOf({ ...SINGLE_SITE, fields: { ...SINGLE_SITE.fields, ...sent } });

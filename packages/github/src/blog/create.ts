@@ -1,7 +1,8 @@
-import { and, eq, isNull, like, lt } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 import { record } from "@studio/core/activity/record";
 import { lockApp } from "@studio/core/apps/lock";
 import type { Db } from "@studio/core/db/client";
+import { takenSlugs } from "@studio/core/blog/sites";
 import { apps, posts } from "@studio/core/db/schema";
 import { addressFromTitle } from "@studio/core/blog/address";
 import { parseDay } from "@studio/core/calendar/days";
@@ -43,11 +44,7 @@ const bad = (status: number, code: string, message: string): Failure => ({
 /** `wanted`, or `wanted-2`, `wanted-3`... the first one no live post of the app uses. */
 export async function freeSlug(db: Db, app: string, wanted: string, exceptPostId?: string): Promise<string> {
   const base = wanted || "post";
-  const rows = await db
-    .select({ id: posts.id, slug: posts.slug })
-    .from(posts)
-    .where(and(eq(posts.appSlug, app), isNull(posts.deletedAt), like(posts.slug, `${base}%`)));
-  const taken = new Set(rows.filter((r) => r.id !== exceptPostId).map((r) => r.slug));
+  const taken = await takenSlugs(db, app, base, exceptPostId ?? null);
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) {
     const candidate = `${base.slice(0, 60)}-${n}`;

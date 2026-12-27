@@ -176,6 +176,20 @@
       "when": 1798366911286,
       "tag": "0024_first_comment_short_links",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798376320960,
+      "tag": "0025_app_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798377681937,
+      "tag": "0026_post_sites",
+      "breakpoints": true
     }
   ]
 }

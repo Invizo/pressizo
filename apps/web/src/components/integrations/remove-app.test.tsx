@@ -26,7 +26,7 @@ const show = (holds: Holding[] | null) =>
   render(
     <ToastProvider>
       <AppCard
-        app={{ slug: "shop", name: "Shop", blog: false, social: false, inSite: true, holds }}
+        app={{ slug: "shop", name: "Shop", blog: false, social: false, inSite: true, holds, terms: [] }}
         canApps={holds !== null}
         csrfToken="csrf"
       />

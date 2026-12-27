@@ -1,12 +1,12 @@
 "use client";
 
 import type { PostFields } from "@studio/core/blog/draft";
-import { parseTags, searchPreview, SEARCH_TITLE_MAX } from "@studio/core/blog/seo";
+import { searchPreview, SEARCH_TITLE_MAX } from "@studio/core/blog/seo";
 import { Field, Input } from "@studio/ui";
 import type { SiteView } from "@studio/core/site/profile";
-import { useState } from "react";
 import { editorText as t } from "../../lib/editor-text";
 import { Fold } from "./fold";
+import { TagsField } from "./tags-field";
 
 type Props = {
   site: SiteView | null;
@@ -35,7 +35,8 @@ function Result({ preview, testId }: { preview: ReturnType<typeof searchPreview>
 
 /** The search result preview and the search fields. A note names those that are not sent to the site. */
 export function SeoPanel({ site, app, fields, canWrite, canonicalError, onChange }: Props) {
-  const [tagsText, setTagsText] = useState(fields.tags.join(", "));
+  // Kept in the Studio, a post has tags per website; they are with the websites.
+  const inStudio = site?.inStudio === true;
   const preview = searchPreview({
     site,
     app,
@@ -49,7 +50,7 @@ export function SeoPanel({ site, app, fields, canWrite, canonicalError, onChange
   const kept = [
     ...(site?.sent.seoTitle ? [] : [t.seoTitleLabel]),
     ...(site?.sent.canonicalUrl ? [] : [t.canonicalLabel]),
-    ...(site?.sent.tags ? [] : [t.tagsLabel]),
+    ...(inStudio || site?.sent.tags ? [] : [t.tagsLabel]),
   ];
 
   return (
@@ -97,16 +98,14 @@ export function SeoPanel({ site, app, fields, canWrite, canonicalError, onChange
           />
         </Field>
       </div>
-      <Field id="post-tags" label={t.tagsLabel} help={t.tagsHelp}>
-        <Input
-          value={tagsText}
+      {inStudio ? null : (
+        <TagsField
+          id="post-tags"
+          tags={fields.tags}
           readOnly={!canWrite}
-          onChange={(e) => {
-            setTagsText(e.target.value);
-            onChange("tags", parseTags(e.target.value));
-          }}
+          onChange={(tags) => onChange("tags", tags)}
         />
-      </Field>
+      )}
     </Fold>
   );
 }

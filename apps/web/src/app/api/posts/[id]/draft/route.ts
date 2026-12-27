@@ -41,6 +41,7 @@ export async function PUT(request: Request, { params }: Context): Promise<Respon
           ...pickState(editorState(post)),
           site: await getSiteProfile(db()),
           saved: post,
+          scope: guard.session.member.appScope,
         })
       ).problems
     : [];

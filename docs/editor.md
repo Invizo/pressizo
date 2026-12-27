@@ -7,6 +7,7 @@ The title and the text come first. The settings of the post (save button, date, 
 - "Write" and "Preview" switch the text column at every width. The text area stays on the page, hidden, while the preview shows, so nothing typed is lost by switching.
 - Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Make visible" or "Schedule". The character count of the description always shows.
 - That press shows every error at its field, the list "Fix before saving to GitHub" and how many things are missing, moves focus to the first field with a problem and sends nothing. The messages then follow the text until a save works. The server checks the same rules again.
+- When posts are kept in the Studio, the card "Websites" lists the websites the member may write for, the main one first. A ticked one shows its own category, tags, web address and date. The text is shared.
 - The SEO title, tags and canonical address are not sent to the site yet. One note above the three fields says so.
 
 ## Blog posts: visual editor and Markdown mode

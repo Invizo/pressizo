@@ -1,5 +1,6 @@
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { appHoldings } from "@studio/core/apps/remove";
+import { appTermsOf } from "@studio/core/apps/terms";
 import { db } from "@studio/core/db/client";
 import { countWorkingKeys, websiteAccessPaused } from "@studio/core/website/keys";
 import { apps as appsTable } from "@studio/core/db/schema";
@@ -111,8 +112,12 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const now = new Date();
   // With posts on GitHub the repository says which apps there are, so only one that left it can go.
   const removable = rows.filter((a) => canApps && (chosen === "studio" || !a.inSite)).map((a) => a.slug);
-  const [holdings, keys, paused] = await Promise.all([
+  const [holdings, terms, keys, paused] = await Promise.all([
     appHoldings(database, removable, now),
+    appTermsOf(
+      database,
+      rows.map((a) => a.slug),
+    ),
     chosen === "studio" ? countWorkingKeys(database, now) : 0,
     chosen === "studio" ? websiteAccessPaused(database) : false,
   ]);
@@ -148,6 +153,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           social: a.socialEnabled,
           inSite: a.inSite,
           holds: removable.includes(a.slug) ? (holdings.get(a.slug) ?? []) : null,
+          terms: terms.get(a.slug) ?? [],
         }))}
         skipped={importStatus?.skipped ?? []}
         storage={{ chosen, repository: connection?.repository ?? null, postsOnGithub }}

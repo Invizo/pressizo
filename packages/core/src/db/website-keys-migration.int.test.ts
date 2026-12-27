@@ -23,7 +23,7 @@ it("changes no app and no post of a Studio in use, and gives no website access",
   await db.sql`insert into posts (app_slug, slug, title, date, status) values ('gridora', 'first', 'First', '2026-11-02', 'visible')`;
   const read = async () => ({
     apps: await db.sql`select to_jsonb(a) - 'removed_at' as row from apps a order by slug`,
-    posts: await db.sql`select to_jsonb(p) as row from posts p`,
+    posts: await db.sql`select to_jsonb(p) - 'category' as row from posts p`,
   });
   const before = await read();
   await migrate(drizzle(db.sql), { migrationsFolder });

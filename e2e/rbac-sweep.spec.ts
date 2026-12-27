@@ -67,6 +67,9 @@ const ROUTES: Record<string, Need> = {
   "POST /api/apps": "workspace.apps",
   "POST /api/apps/[slug]": "workspace.apps",
   "DELETE /api/apps/[slug]": "workspace.apps",
+  "POST /api/apps/[slug]/terms": "workspace.apps",
+  "POST /api/apps/[slug]/terms/[id]": "workspace.apps",
+  "DELETE /api/apps/[slug]/terms/[id]": "workspace.apps",
   "GET /api/website-keys": "workspace.setup",
   "POST /api/website-keys": "workspace.setup",
   "DELETE /api/website-keys/[id]": "workspace.setup",
@@ -217,6 +220,10 @@ const SAME_AS: Record<string, string> = {
   get_numbers: "workspace.analytics", // the numbers on Home, which only show with it
   list_activity: "/activity",
   switch_app: "POST /api/apps/[slug]",
+  list_app_terms: "workspace.apps", // shown on the app's card, on a page that opens with it
+  add_app_term: "POST /api/apps/[slug]/terms",
+  rename_app_term: "POST /api/apps/[slug]/terms/[id]",
+  remove_app_term: "DELETE /api/apps/[slug]/terms/[id]",
   list_posts: "/posts",
   get_post: "/posts",
   get_post_history: "GET /api/posts/[id]/history",

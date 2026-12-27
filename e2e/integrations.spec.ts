@@ -537,3 +537,52 @@ test.describe("a site that is not set up", () => {
     await expect(page.getByRole("button", { name: "Change the setup" })).toBeVisible();
   });
 });
+
+test("categories and tags: add, refuse a second one, rename, remove, and they stay", async ({
+  page,
+}, info) => {
+  await connect(page);
+  const card = page.getByTestId("app-list").getByRole("listitem").filter({ hasText: "Gridora" });
+  const dialog = page.getByRole("dialog");
+  const open = () => card.getByRole("button", { name: "Edit the categories and tags of Gridora" }).click();
+  await expect(card.getByText("None yet")).toBeVisible();
+  await open();
+  await expect(dialog.getByText("No categories yet.")).toBeVisible();
+
+  const category = dialog.getByLabel("New category");
+  for (const name of ["Guides", "Announcements"]) {
+    await category.fill(name);
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: `Rename ${name}` })).toBeVisible();
+    await expect(category).toBeFocused();
+    await expect(category).toHaveValue("");
+  }
+  await category.fill("guides");
+  await dialog.getByRole("button", { name: "Add category" }).click();
+  await expect(dialog.getByText('There is already a category "Guides".')).toBeVisible();
+  await dialog.getByLabel("New tag").fill("Discounts");
+  await dialog.getByRole("button", { name: "Add tag" }).click();
+  await expect(dialog.getByRole("button", { name: "Rename Discounts" })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Rename Guides" }).click();
+  await dialog.getByLabel("New name for Guides").fill("How to");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Rename How to" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Remove Announcements" }).click();
+  await expect(dialog.getByText("Announcements", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(card.getByText("1 category, 1 tag")).toBeVisible();
+
+  for (const theme of THEMES) {
+    await openInTheme(page, "/integrations", theme);
+    await expect(card.getByText("1 category, 1 tag")).toBeVisible();
+    await open();
+    await expect(dialog.getByText("How to", { exact: true })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: `test-results/app-terms-${theme}-${info.project.name}.png` });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  await card.screenshot({ path: `test-results/app-terms-card-${info.project.name}.png` });
+});

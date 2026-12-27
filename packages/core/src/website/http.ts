@@ -103,7 +103,7 @@ export function answerPosts(deps: WebsiteDeps, request: Request, app: string): P
 
     const rows = await readVisiblePosts(deps.db, app, limit, after);
     const page = rows.slice(0, limit);
-    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), app, page);
+    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), page);
     const content = JSON.stringify({
       posts: page.map((row) => listed(deps, app, row, pictures)),
       nextCursor: rows.length > limit ? cursorFor(deps.secret, app, page.at(-1)!) : null,
@@ -125,7 +125,7 @@ export function answerPost(
   return withKey(deps, request, app, async () => {
     const row = await readVisiblePost(deps.db, app, slug);
     if (!row) return notFound();
-    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), app, [row]);
+    const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), [row]);
     const addresses = new Map(
       [...pictures].map(([src, p]) => [
         src,

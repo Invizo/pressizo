@@ -215,3 +215,45 @@ describe("switch_app", () => {
     expect((await fx.ok(onlyStackly, "switch_app", { slug: "stackly", ...off })).blog).toBe(false);
   });
 });
+
+describe("the categories and tags of an app", () => {
+  const list = (token: string, slug: string) => fx.ok(token, "list_app_terms", { slug });
+
+  it("are added, listed, renamed and removed", async () => {
+    const tag = await fx.ok(owner, "add_app_term", { slug: "gridora", kind: "tag", name: "Discounts" });
+    await fx.ok(owner, "add_app_term", { slug: "gridora", kind: "category", name: "Guides" });
+    expect((await list(owner, "gridora")).terms).toMatchObject([
+      { kind: "category", name: "Guides" },
+      { kind: "tag", name: "Discounts" },
+    ]);
+    expect((await list(owner, "stackly")).terms).toEqual([]);
+    const one = { slug: "gridora", id: tag.id };
+    expect(await fx.call(owner, "rename_app_term", { ...one, name: "a, b" })).toMatchObject(
+      refused(422, "invalid_input"),
+    );
+    expect(
+      await fx.call(owner, "add_app_term", { slug: "gridora", kind: "tag", name: "discounts" }),
+    ).toMatchObject(refused(409, "already_exists"));
+    expect(await fx.ok(owner, "rename_app_term", { ...one, name: "Sales" })).toMatchObject({ name: "Sales" });
+    expect(await fx.ok(owner, "remove_app_term", one)).toMatchObject({ name: "Sales" });
+    expect(await fx.call(owner, "remove_app_term", one)).toMatchObject(refused(404, "not_found"));
+  });
+
+  it("need the right, the write scope and an app in reach", async () => {
+    const tag = { slug: "gridora", kind: "tag", name: "Reach" };
+    expect(await fx.call(writer, "list_app_terms", { slug: "gridora" })).toMatchObject(
+      refused(403, "forbidden"),
+    );
+    expect(await fx.call(writer, "add_app_term", tag)).toMatchObject(refused(403, "forbidden"));
+    const reader = (await fx.token({ scopes: ["read"] })).token;
+    expect(await fx.call(reader, "add_app_term", tag)).toMatchObject(refused(403, "insufficient_scope"));
+    expect(await fx.call(onlyStackly, "add_app_term", tag)).toEqual(
+      await fx.call(onlyStackly, "add_app_term", { ...tag, slug: "no-such-app" }),
+    );
+    const { id } = await fx.ok(owner, "add_app_term", tag);
+    // Through an app in reach, the ID of another app's tag finds nothing.
+    expect(await fx.call(onlyStackly, "remove_app_term", { slug: "stackly", id })).toMatchObject(
+      refused(404, "not_found"),
+    );
+  });
+});

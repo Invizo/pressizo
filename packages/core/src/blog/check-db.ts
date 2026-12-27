@@ -1,6 +1,6 @@
-import { and, eq, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { media, posts } from "../db/schema";
+import { media } from "../db/schema";
 import { blogFileName } from "../media/names";
 import type { MediaRow } from "../media/service";
 import { imageFolderUrl, matchImageUrl, type SiteProfile } from "../site/profile";
@@ -10,10 +10,13 @@ import {
   extractImages,
   rulesFor,
   SLUG_PATTERN,
+  validDay,
   type Problem,
   type SavedPost,
 } from "./checks";
 import type { PostFields } from "./draft";
+import { getAppName } from "./list";
+import { suggestSlug, takenSlugs } from "./sites";
 
 /**
  * Library images an app's post refers to, by the address the site gives them (such as `/blog/<app>/<file>`): the app's
@@ -47,22 +50,7 @@ export async function resolveBlogImages(
   return found;
 }
 
-/** The first address of the app that is free, starting from `wanted` (then wanted-2, wanted-3). */
-export async function suggestSlug(
-  db: Db,
-  app: string,
-  wanted: string,
-  exceptPostId: string | null,
-): Promise<string> {
-  const base = (wanted || "post").slice(0, 60);
-  const rows = await db
-    .select({ id: posts.id, slug: posts.slug })
-    .from(posts)
-    .where(and(eq(posts.appSlug, app), isNull(posts.deletedAt), like(posts.slug, `${base}%`)));
-  const taken = new Set(rows.filter((r) => r.id !== exceptPostId).map((r) => r.slug));
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
-}
+export { suggestSlug };
 
 /** Every check the site would make, plus what only the database knows: a free slug and the library's files. */
 export async function checkPost(
@@ -76,6 +64,8 @@ export async function checkPost(
     site: SiteProfile | null;
     /** What GitHub has of this post. */
     saved: SavedPost | null;
+    /** The apps the reader may know about; null or absent: all. Problems on other websites come without their name. */
+    scope?: readonly string[] | null;
   },
 ): Promise<{
   problems: Problem[];
@@ -85,27 +75,50 @@ export async function checkPost(
   const { fields, body, app, site } = input;
   const rules = rulesFor(site, input.saved);
   const problems = checkFields(fields, body, rules);
+  const free = async (on: string, slug: string) =>
+    (await takenSlugs(db, on, slug, input.postId)).has(slug) ? suggestSlug(db, on, slug, input.postId) : null;
   if (SLUG_PATTERN.test(fields.slug)) {
-    const [other] = await db
-      .select({ id: posts.id })
-      .from(posts)
-      .where(
-        and(
-          eq(posts.appSlug, app),
-          eq(posts.slug, fields.slug),
-          isNull(posts.deletedAt),
-          input.postId ? ne(posts.id, input.postId) : undefined,
-        ),
-      );
-    if (other) {
-      const free = await suggestSlug(db, app, fields.slug, input.postId);
+    const suggestion = await free(app, fields.slug);
+    if (suggestion)
       problems.push({
         code: "slug_taken",
         field: "slug",
-        message: `Another post of this app already uses the address "${fields.slug}". "${free}" is free.`,
-        suggestion: free,
+        message: `Another post of this app already uses the address "${fields.slug}". "${suggestion}" is free.`,
+        suggestion,
       });
+  }
+  for (const s of fields.sites) {
+    const hidden = input.scope && !input.scope.includes(s.app);
+    const on = hidden ? "a website you cannot change" : await getAppName(db, s.app);
+    const add = (code: string, field: "slug" | "date", message: string, suggestion?: string) =>
+      problems.push({
+        code,
+        field,
+        message,
+        ...(hidden ? { app: "" } : { app: s.app, ...(suggestion ? { suggestion } : {}) }),
+      });
+    if (!SLUG_PATTERN.test(s.slug))
+      add(
+        s.slug ? "slug_invalid" : "slug_empty",
+        "slug",
+        s.slug
+          ? `The address on ${on} can only use lowercase letters, numbers and hyphens, and must start with a letter or number.`
+          : `The address on ${on} is empty. Write one, for example my-first-post.`,
+      );
+    else {
+      const suggestion = await free(s.app, s.slug);
+      if (suggestion)
+        add(
+          "slug_taken",
+          "slug",
+          hidden
+            ? `Another post on ${on} already uses this post's address there.`
+            : `Another post on ${on} already uses the address "${s.slug}". "${suggestion}" is free.`,
+          suggestion,
+        );
     }
+    if (!validDay(s.date))
+      add("date_invalid", "date", `The date on ${on} is not a real day. Use the form 2027-01-31.`);
   }
   if (!site) return { problems, images: new Map() };
   const saved = new Set(rules.saved.map((i) => i.src));

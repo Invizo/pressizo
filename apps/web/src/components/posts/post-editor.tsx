@@ -1,6 +1,6 @@
 "use client";
 
-import { addressFollowsTitle, addressFromTitle } from "@studio/core/blog/address";
+import { addressFromTitle } from "@studio/core/blog/address";
 import { checkFields, mergeProblems, type PostRules, type Problem } from "@studio/core/blog/checks";
 import type { PostFields } from "@studio/core/blog/draft";
 import { renderMarkdown } from "@studio/core/blog/markdown";
@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useEditorWords } from "./editor-words";
 import { imageAddress, previewMap } from "../../lib/post-images";
+import { withFreeAddresses, withMain, withSite, withTitle } from "../../lib/post-websites";
 import { ConflictPanel, type ConflictData } from "./conflict-panel";
 import { ImageDialog } from "./image-dialog";
 import { MakeCover } from "./make-cover";
@@ -42,21 +43,17 @@ import { ProblemsPanel } from "./problems-panel";
 import { ReviewPanel } from "./review-panel";
 import { VisibilityPanel } from "./visibility-panel";
 import { SeoPanel } from "./seo-panel";
+import { WebsitesPanel, websiteFieldId, type Websites } from "./websites-panel";
 
 export const AUTOSAVE_MS = 3000;
 const RETRY_MS = 10_000;
 
-/** The fields a problem can belong to, in the order the page shows them, with the control to move to. */
-const FIELD_ORDER: [Problem["field"], string][] = [
-  ["title", "post-title"],
-  ["body", "post-body"],
-  ["date", "post-date"],
-  ["cover", "post-cover"],
-  ["coverAlt", "post-cover-alt"],
-  ["description", "post-description"],
-  ["slug", "post-slug"],
-  ["canonicalUrl", "post-canonical"],
-];
+/** The control a problem is about. The address and the date are of one website; the rest is of the post. */
+function controlOf({ field, app }: Problem): string {
+  if (field === "slug" || field === "date") return websiteFieldId(field, app);
+  if (field === "coverAlt") return "post-cover-alt";
+  return field === "canonicalUrl" ? "post-canonical" : `post-${field}`;
+}
 
 type Props = {
   postId: string;
@@ -88,6 +85,8 @@ type Props = {
   timeZone: string;
   initial: { fields: PostFields; body: string; autosavedAt: string | null; hasDraft: boolean };
   images: MediaView[];
+  /** The websites this post is on or can be put on. */
+  websites?: Websites | null;
   /** Present when the member may use AI writing help; its `provider` is null without a key. */
   ai?: AiUse | null;
   /** Present when the member may make covers with AI; `from` is null while none of their keys can make a picture. */
@@ -129,6 +128,7 @@ export function PostEditor({
   timeZone,
   initial,
   images: initialImages,
+  websites = null,
   ai: aiAtStart = null,
   coverAi = null,
 }: Props) {
@@ -137,6 +137,9 @@ export function PostEditor({
   const ai = useAiChoice(csrfToken, aiAtStart);
   const [fields, setFields] = useState<PostFields>(initial.fields);
   const [body, setBody] = useState(initial.body);
+  /** Kept in the Studio, a post has its address and date with each website, so they are not shown apart from them. */
+  const perWebsite = websites !== null && site?.inStudio === true;
+  const [showWebsites] = useState(websites !== null && (perWebsite || initial.fields.sites.length > 0));
   const [appSlug, setAppSlug] = useState(app.slug);
   const [appImages, setImages] = useState(initialImages);
   // After the post moved to another app, the page comes back with that app's files.
@@ -204,12 +207,12 @@ export function PostEditor({
         problems?: Problem[];
       };
       if (res.ok && data.autosavedAt) {
-        const free = data.problems?.find((p) => p.code === "slug_taken")?.suggestion;
         const now = latest.current.fields;
-        if (free && !onGithub && now.slug === sent.fields.slug && addressFollowsTitle(now.slug, now.title)) {
+        const free = onGithub ? now : withFreeAddresses(now, sent.fields, data.problems ?? []);
+        if (free !== now) {
           // The address came from the title, not from the member, so a taken one is replaced without asking.
-          latest.current = { ...latest.current, fields: { ...now, slug: free } };
-          setFields((f) => ({ ...f, slug: free }));
+          latest.current = { ...latest.current, fields: free };
+          setFields((f) => withFreeAddresses(f, sent.fields, data.problems ?? []));
           dirty.current = true;
           return await store(keepalive);
         }
@@ -327,11 +330,12 @@ export function PostEditor({
   };
 
   const setTitle = (title: string) => {
-    setFields((f) => ({
-      ...f,
-      title,
-      slug: !onGithub && addressFollowsTitle(f.slug, f.title) ? addressFromTitle(title) : f.slug,
-    }));
+    setFields((f) => (onGithub ? { ...f, title } : withTitle(f, title, addressFromTitle(title))));
+    touch();
+  };
+
+  const changeWebsites = (change: (fields: PostFields) => PostFields) => {
+    setFields(change);
     touch();
   };
 
@@ -342,8 +346,10 @@ export function PostEditor({
       setMoveTo(appChoices.find((a) => a.slug === next) ?? null);
       return;
     }
+    const moved = withMain(latest.current.fields, appSlug, next);
     setAppSlug(next);
-    latest.current = { ...latest.current, app: next };
+    setFields(moved);
+    latest.current = { ...latest.current, fields: moved, app: next };
     dirty.current = true;
     void flush();
   }
@@ -376,8 +382,8 @@ export function PostEditor({
     [fields, body, rules, serverProblems],
   );
   const saveBlocked = tried && problems.length > 0;
-  const errorFor = (field: Problem["field"]) =>
-    tried ? problems.find((p) => p.field === field)?.message : undefined;
+  const errorFor = (field: Problem["field"], app?: string) =>
+    tried ? problems.find((p) => p.field === field && p.app === app)?.message : undefined;
 
   /** Asked by every button that saves to GitHub: whether it may go on. If not, the page now says what is missing. */
   function checkBeforeSave() {
@@ -387,15 +393,16 @@ export function PostEditor({
     return false;
   }
 
+  /** The title and the text come first on the page; the other controls are asked for in the order they stand there. */
   function focusFirstProblem() {
-    const first = FIELD_ORDER.find(([field]) => problems.some((p) => p.field === field));
-    if (!first) return;
-    if (first[0] === "body") {
+    const about = (field: Problem["field"]) => problems.some((p) => p.field === field);
+    if (about("body") && !about("title")) {
       flushSync(() => setView("write"));
       bodyHandle.current?.focus();
       return;
     }
-    const target = root.current?.querySelector<HTMLElement>(`#${first[1]}`);
+    const controls = problems.map((p) => `[id="${controlOf(p)}"]`).join(",");
+    const target = root.current?.querySelector<HTMLElement>(controls);
     target?.closest("details")?.setAttribute("open", "");
     target?.focus();
   }
@@ -602,7 +609,7 @@ export function PostEditor({
             <Dialog open={moveTo !== null} onOpenChange={(open) => !open && setMoveTo(null)}>
               <DialogContent
                 title={t.moveTitle(moveTo?.name ?? "")}
-                description={t.moveBody}
+                description={fields.sites.some((s) => s.app === moveTo?.slug) ? t.moveSwapBody : t.moveBody}
                 footer={
                   <>
                     <DialogClose asChild>
@@ -629,15 +636,29 @@ export function PostEditor({
                 {reachesSite(site, branch) ? t.branch(branch) : goesLive(site, branch)}
               </p>
             ) : null}
-            <Field id="post-date" label={t.dateLabel} error={errorFor("date")}>
-              <Input
-                type="date"
-                value={fields.date}
-                readOnly={!canWrite}
-                onChange={(e) => setField("date", e.target.value)}
-              />
-            </Field>
+            {perWebsite ? null : (
+              <Field id="post-date" label={t.dateLabel} error={errorFor("date")}>
+                <Input
+                  type="date"
+                  value={fields.date}
+                  readOnly={!canWrite}
+                  onChange={(e) => setField("date", e.target.value)}
+                />
+              </Field>
+            )}
           </div>
+
+          {websites && showWebsites ? (
+            <WebsitesPanel
+              main={appSlug}
+              websites={websites}
+              fields={fields}
+              canWrite={canWrite && !liveLocked}
+              inStudio={perWebsite}
+              errorFor={errorFor}
+              onChange={changeWebsites}
+            />
+          ) : null}
 
           <div className="grid gap-2 rounded-lg bg-surface p-4 shadow-card">
             <p className="text-sm font-medium">{t.coverTitle}</p>
@@ -752,7 +773,13 @@ export function PostEditor({
               <ProblemsPanel
                 problems={problems}
                 disabled={!canWrite}
-                onUseSlug={(slug) => setField("slug", slug)}
+                onUseSlug={(slug, app) =>
+                  changeWebsites((f) => {
+                    if (app === undefined) return { ...f, slug };
+                    const on = f.sites.find((s) => s.app === app);
+                    return on ? withSite(f, { ...on, slug }) : f;
+                  })
+                }
               />
             </div>
           ) : null}
@@ -798,14 +825,16 @@ export function PostEditor({
                 />
               ) : null}
             </div>
-            <Field id="post-slug" label={t.slugLabel} help={t.slugHelp} error={errorFor("slug")}>
-              <Input
-                value={fields.slug}
-                readOnly={!canWrite}
-                maxLength={63}
-                onChange={(e) => setField("slug", e.target.value.toLowerCase())}
-              />
-            </Field>
+            {perWebsite ? null : (
+              <Field id="post-slug" label={t.slugLabel} help={t.slugHelp} error={errorFor("slug")}>
+                <Input
+                  value={fields.slug}
+                  readOnly={!canWrite}
+                  maxLength={63}
+                  onChange={(e) => setField("slug", e.target.value.toLowerCase())}
+                />
+              </Field>
+            )}
           </div>
 
           <SeoPanel

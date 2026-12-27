@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { record } from "@studio/core/activity/record";
 import { editorState, fieldsOfPost } from "@studio/core/blog/draft";
+import { sitesOf } from "@studio/core/blog/sites";
 import type { PostRow } from "@studio/core/blog/list";
 import type { Db } from "@studio/core/db/client";
 import { postRevisions, posts, postVersions, repoConnection } from "@studio/core/db/schema";
@@ -85,7 +86,7 @@ async function takeOver(tx: Tx, site: SiteProfile, now: Date): Promise<number> {
     // Deleted posts first: an address may have been used again by a post that is still there.
     .orderBy(sql`${posts.deletedAt} asc nulls last`, posts.createdAt);
   for (const post of rows) {
-    const file = postFileOf(fieldsOfPost(post), post.body, post.status);
+    const file = postFileOf(fieldsOfPost({ ...post, sites: [] }), post.body, post.status);
     let written = writePost(file, site, post.frontMatter);
     // Frontmatter that cannot be changed in place is written new: the Studio is the only reader now.
     if (!written.ok) written = writePost(file, { ...site, keepUnknown: false }, null);
@@ -173,7 +174,7 @@ async function letGo(tx: Tx, now: Date): Promise<number> {
   for (const post of rows) {
     const keep = post.deletedAt === null && (!site || !(await isAsTakenOver(tx, site, post)));
     if (keep) changed++;
-    const state = editorState(post);
+    const state = editorState({ ...post, sites: await sitesOf(tx, post.id) });
     await tx
       .update(posts)
       .set({
@@ -200,7 +201,7 @@ async function letGo(tx: Tx, now: Date): Promise<number> {
 }
 
 /** Whether nobody saved the post since it came from GitHub. */
-async function isAsTakenOver(tx: Tx, site: SiteProfile, post: PostRow): Promise<boolean> {
+async function isAsTakenOver(tx: Tx, site: SiteProfile, post: Omit<PostRow, "sites">): Promise<boolean> {
   const [last] = await tx
     .select({ sha: postVersions.sha })
     .from(postVersions)

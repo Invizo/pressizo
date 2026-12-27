@@ -3,8 +3,15 @@ import { record } from "@studio/core/activity/record";
 import { lockApp } from "@studio/core/apps/lock";
 import { resolveBlogImages, suggestSlug } from "@studio/core/blog/check-db";
 import { extractImages } from "@studio/core/blog/checks";
-import { fieldsOfPost, LOCKED_FOR_REVIEW, lockedForReview, type PostFields } from "@studio/core/blog/draft";
+import {
+  editorState,
+  fieldsOfPost,
+  LOCKED_FOR_REVIEW,
+  lockedForReview,
+  type PostFields,
+} from "@studio/core/blog/draft";
 import { getPost, listBlogApps } from "@studio/core/blog/list";
+import { writeSites, type PostSite } from "@studio/core/blog/sites";
 import { ideas, media, postRevisions, posts } from "@studio/core/db/schema";
 import { blogFileName } from "@studio/core/media/names";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
@@ -24,11 +31,33 @@ const bad = (status: number, code: string, message: string): Failure => ({
   message,
 });
 
+type Main = Omit<PostSite, "app">;
+
+/** What the main website and the others hold after `target` became the main one. null: the post is not on it. */
+function swapSites(
+  post: { appSlug: string; slug: string; category: string | null; tags: string[]; date: string },
+  sites: readonly PostSite[],
+  target: string,
+): { main: Main; sites: PostSite[] } | null {
+  const chosen = sites.find((s) => s.app === target);
+  if (!chosen) return null;
+  const { app, ...main } = chosen;
+  const old = {
+    app: post.appSlug,
+    slug: post.slug,
+    category: post.category ?? "",
+    tags: post.tags,
+    date: post.date,
+  };
+  return { main, sites: [...sites.filter((s) => s.app !== app), old] };
+}
+
 export type MoveOutcome = { ok: true; commitSha: string | null; slug: string } | Failure;
 
 /**
  * Moves a post that is on GitHub to another app, as one commit: the old file goes, the new one and the pictures it
- * names are added under the new app. The saved text moves; an unsaved draft stays a draft.
+ * names are added under the new app. The saved text moves; an unsaved draft stays a draft. When the post is on the other
+ * website already, the two swap: each keeps its own address, category, tags and date.
  */
 export async function movePost(
   deps: PostDeps,
@@ -54,9 +83,14 @@ export async function movePost(
   if (!connected.ok) return connected;
   const { site } = connected;
   const from = post.appSlug;
-  const slug = await suggestSlug(deps.db, target, post.slug, post.id);
-  const fields = fieldsOfPost(post);
+  const current = editorState(post).fields;
+  const ticked = [...post.sites, ...current.sites].find((s) => s.app === target);
+  const swapped = swapSites(post, ticked ? [...post.sites.filter((s) => s !== ticked), ticked] : [], target);
+  const slug = await suggestSlug(deps.db, target, swapped?.main.slug ?? post.slug, post.id);
+  const fields = { ...fieldsOfPost(post), ...swapped?.main };
   const draft = post.draftFields as Partial<PostFields> | null;
+  // The draft may have ticked the website, or taken it off, since the last save.
+  const draftSwapped = draft && swapSites({ ...current, appSlug: from }, current.sites, target);
 
   // Pictures of the old app that the post names become shared files, so the new app's post can use them.
   const named = [
@@ -129,6 +163,7 @@ export async function movePost(
       .set({
         appSlug: target,
         slug,
+        ...(swapped ? { category: fields.category || null, tags: fields.tags, date: fields.date } : {}),
         body: moved(post.body),
         cover: post.cover ? moved(post.cover) : null,
         draftBody: post.draftBody === null ? null : moved(post.draftBody),
@@ -136,6 +171,7 @@ export async function movePost(
           ? {
               ...draft,
               ...(draft.slug === post.slug ? { slug } : {}),
+              ...(draftSwapped ? { ...draftSwapped.main, sites: draftSwapped.sites } : {}),
               ...(draft.cover ? { cover: moved(draft.cover) } : {}),
             }
           : null,
@@ -146,6 +182,7 @@ export async function movePost(
         updatedAt: now,
       })
       .where(eq(posts.id, post.id));
+    if (swapped) await writeSites(tx, post.id, swapped.sites, now);
     await tx.update(ideas).set({ appSlug: target, updatedAt: now }).where(eq(ideas.postId, post.id));
     if (result.commitSha) {
       await tx

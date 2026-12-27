@@ -144,6 +144,32 @@ export const editorText = {
     "The address search engines should treat as the original, if the text was first published elsewhere.",
   tagsLabel: "Tags",
   tagsHelp: "Separate tags with commas.",
+  tagsOffered: (website: string) => `Tags set up for ${website}`,
+  tagsAll: (n: number) => `Show all ${n} tags`,
+  tagsFewer: "Show fewer tags",
+  websitesTitle: "Websites",
+  websitesHelp:
+    "Tick each website this post goes to. The text is shared. Everything below a website is its own.",
+  websitesHelpOne: "How this post is filed on its website.",
+  websitesOnGithub:
+    "Posts kept on GitHub are on one website. This post is still on these as well. Untick one, then save, to take it off.",
+  websiteMain: "Main website",
+  websiteBlogOff: "The blog is switched off for this website, so nothing can be changed here.",
+  websiteSettings: (name: string) => `Settings on ${name}`,
+  websitesOthers: (n: number) =>
+    n === 1
+      ? "This post is also on 1 website you cannot change."
+      : `This post is also on ${n} websites you cannot change.`,
+  websitesCanonical:
+    'Search engines want one original when a text is on several websites. Name it under "Search and sharing", as the canonical address.',
+  categoryLabel: "Category",
+  categoryEmpty: "No category",
+  categoryOwn: (name: string) => `${name} (not in the list)`,
+  categoryNone: (name: string) =>
+    `${name} has no categories yet. Add them in Integrations, under "Categories and tags".`,
+  siteSlugHelp: "Lowercase letters, numbers and hyphens.",
+  moveSwapBody:
+    "The post is on that website already, so the two change places. Each keeps its own address, category, tags and date.",
   reviewTitle: "Review",
   reviewSend: "Send for review",
   reviewSending: "Sending for review...",
@@ -238,8 +264,10 @@ export type EditorWords = Omit<typeof editorText, keyof typeof studioWords> & {
 /** What is said differently when posts are kept in the Studio: there is no GitHub, no commit and no file. */
 const studioWords = {
   onGithub: "Saved",
-  appMoveHelp: "Choosing another app moves the post, after you confirm.",
-  moveBody: "The post gets an address under the new app. Unsaved changes stay unsaved.",
+  appLabel: "Main website",
+  appHelp: "Choose the website this post belongs to first.",
+  appMoveHelp: "Choosing another website moves the post, after you confirm.",
+  moveBody: "The post gets an address on the new website. Unsaved changes stay unsaved.",
   save: "Save post",
   saving2: "Saving...",
   savedToGithub: (when: string) => `Saved ${when}`,

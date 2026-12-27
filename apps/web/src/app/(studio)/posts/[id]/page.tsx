@@ -1,7 +1,9 @@
+import { appTermsOf } from "@studio/core/apps/terms";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { rulesFor } from "@studio/core/blog/checks";
 import { editorState, lockedForReview } from "@studio/core/blog/draft";
 import { getAppName, getPost, listBlogApps } from "@studio/core/blog/list";
+import { sitesFor } from "@studio/core/blog/sites";
 import { formatInZone } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
 import { mediaView } from "@studio/core/media/http";
@@ -22,10 +24,37 @@ import { aiDeps } from "../../../../lib/ai";
 import { blogText as t } from "../../../../lib/blog-text";
 import { editorText as e } from "../../../../lib/editor-text";
 import { guardPage } from "../../../../lib/guard";
+import type { Website } from "../../../../lib/post-websites";
 import { timeZone } from "../../../../lib/time-zone";
 
 export const metadata: Metadata = { title: "Edit post" };
 export const dynamic = "force-dynamic";
+
+type Named = { slug: string; name: string };
+
+/** The websites the editor lists, by name, each with the categories and tags set up for it. */
+async function websitesOf(
+  main: Named,
+  ticked: string[],
+  choices: Named[],
+  /** Those with a blog the member may write on. Null when the page is only read. */
+  withBlog: Named[] | null,
+): Promise<Website[]> {
+  const named = new Map([main, ...choices].map((a) => [a.slug, a.name]));
+  for (const slug of ticked) if (!named.has(slug)) named.set(slug, await getAppName(db(), slug));
+  const terms = await appTermsOf(db(), [...named.keys()]);
+  const words = (slug: string, kind: "category" | "tag") =>
+    (terms.get(slug) ?? []).filter((term) => term.kind === kind).map((term) => term.name);
+  return [...named]
+    .map(([slug, name]) => ({
+      slug,
+      name,
+      categories: words(slug, "category"),
+      tags: words(slug, "tag"),
+      blogOff: withBlog !== null && ticked.includes(slug) && !withBlog.some((a) => a.slug === slug),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -48,8 +77,17 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       : null;
   const liveLocked =
     (post.status === "visible" || post.status === "scheduled") && !perms.includes("blog.publish");
-  const blogApps = canWrite && !liveLocked ? await listBlogApps(db(), session.member.appScope) : [];
+  const reachable = canWrite ? await listBlogApps(db(), session.member.appScope) : [];
+  const blogApps = liveLocked ? [] : reachable;
   const state = editorState(post);
+  // Websites outside the member's reach are counted, never named: not in the page, nor in the data sent with it.
+  const { sites, others } = sitesFor(session, state.fields.sites);
+  const websites = await websitesOf(
+    { slug: post.appSlug, name: appName },
+    sites.map((s) => s.app),
+    blogApps,
+    canWrite ? reachable : null,
+  );
   const site = await getSiteProfile(db());
   const { items } = await listMedia(db(), session, {
     app: post.appSlug,
@@ -88,12 +126,13 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           canDelete={perms.includes("blog.delete")}
           timeZone={await timeZone()}
           initial={{
-            fields: state.fields,
+            fields: { ...state.fields, sites },
             body: state.body,
             autosavedAt: state.autosavedAt ? state.autosavedAt.toISOString() : null,
             hasDraft: state.hasDraft,
           }}
           images={items.map((r) => mediaView(r))}
+          websites={{ list: websites, others, canChoose: blogApps.length > 0 }}
           ai={ai}
           coverAi={coverAi}
         />

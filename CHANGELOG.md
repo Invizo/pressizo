@@ -3,11 +3,18 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
-## Unreleased
+## 0.1.5
 
 - **Coolify deploys a release by itself.** Once the images of a version are published, the workflow asks your Coolify server to
   deploy. It needs two secrets in GitHub; see "Updating by itself" in `docs/deploy-coolify.md`. Both Coolify files now fetch
   the images again on every deployment, so that `latest` is really the latest.
+- **Categories and tags for each site.** Every site on Integrations has its own list of categories and tags, which people
+  with the right to manage sites add, rename and remove. The API and MCP server do the same.
+- **One post on several websites.** The editor lists your websites with a checkbox each. A ticked one shows its own category,
+  tags, web address and date; the text is shared. Each website reads the post with its own key, as before. The API and MCP
+  server set the same with `websites`. This is for posts kept in the Studio; a post kept on GitHub stays on one website.
+
+To update, back up first, then deploy again. The database gets two tables by itself.
 
 ## 0.1.4
 

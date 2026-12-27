@@ -9,13 +9,15 @@ import {
   postRevisions,
   posts,
   repoConnection,
+  settings,
 } from "@studio/core/db/schema";
 import { blogFileName } from "@studio/core/media/names";
+import { POST_STORAGE_KEY, storeStorage } from "@studio/core/site/storage";
 import { connectRepository } from "@studio/github/connection";
 import { loadHistory } from "@studio/github/blog/history";
 import { MOCK_REPO, TEST_ACTOR } from "@studio/github/testing";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { currentHead, externalCommit, listFiles } from "../../../../tools/mock-servers/src/github/github";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import type { CallResult } from "../run";
@@ -255,6 +257,83 @@ describe("writing", () => {
       error: { problems: [{ field: "title" }] },
     });
     expect(await bad({})).toMatchObject(refused(400, "invalid_input"));
+  });
+
+  describe("on several websites", () => {
+    beforeEach(() => storeStorage(fx.auth.db, "studio", null));
+    afterEach(() => fx.auth.db.delete(settings).where(eq(settings.key, POST_STORAGE_KEY)));
+    const problem = (message: string) => ({
+      ...refused(400, "invalid_input"),
+      error: { problems: [{ field: "websites", message: expect.stringContaining(message) }] },
+    });
+
+    it("changes the category and the websites, and fills in what was left out", async () => {
+      const { id } = await row({ category: "News" });
+      const change = async (input: object) => {
+        later();
+        await fx.ok(owner, "update_post_draft", { id, revision: await revision(id), ...input });
+        return fx.ok(owner, "get_post", { id });
+      };
+      expect(await fx.ok(owner, "get_post", { id })).toMatchObject({
+        category: "News",
+        websites: [],
+        otherWebsites: 0,
+      });
+      const added = await change({
+        category: "Guides",
+        websites: [{ app: "stackly", category: "Bundles", tags: ["stock"] }],
+      });
+      const stackly = {
+        app: "stackly",
+        slug: "sync-stock",
+        category: "Bundles",
+        tags: ["stock"],
+        date: "2027-01-10",
+      };
+      expect(added).toMatchObject({ category: "Guides", websites: [stackly] });
+      expect((await change({ websites: [{ app: "stackly", date: "2027-02-01" }] })).websites).toEqual([
+        { ...stackly, date: "2027-02-01" },
+      ]);
+      expect((await change({ title: "Another title" })).websites).toHaveLength(1);
+      expect((await change({ websites: [] })).websites).toEqual([]);
+    });
+
+    it("counts a website it cannot reach without naming it, and leaves it on the post", async () => {
+      const { id } = await row({ appSlug: "stackly" });
+      await fx.ok(owner, "update_post_draft", {
+        id,
+        revision: await revision(id),
+        websites: [{ app: "gridora", slug: "secret-address" }],
+      });
+      later();
+      const read = await fx.ok(onlyStackly, "get_post", { id });
+      expect(read).toMatchObject({ websites: [], otherWebsites: 1 });
+      expect(JSON.stringify(read)).not.toMatch(/gridora|secret-address/);
+      await fx.ok(onlyStackly, "update_post_draft", { id, revision: read.revision, websites: [] });
+      expect((await fx.ok(owner, "get_post", { id })).websites).toMatchObject([{ app: "gridora" }]);
+    });
+
+    it("says which website it refuses, and changes nothing", async () => {
+      const { id } = await row();
+      const send = async (websites: object[], token = owner) =>
+        fx.call(token, "update_post_draft", { id, revision: await revision(id), title: "New", websites });
+      expect(await send([{ app: "nowhere" }])).toMatchObject(problem('no app "nowhere"'));
+      expect(await send([{ app: "gridora" }])).toMatchObject(problem("own app"));
+      expect(await send([{ app: "stackly" }, { app: "stackly" }])).toMatchObject(problem("twice"));
+      expect(await fx.ok(owner, "get_post", { id })).toMatchObject({ title: "Sync stock", websites: [] });
+    });
+
+    it("keeps a post on one website while posts live on GitHub", async () => {
+      await storeStorage(fx.auth.db, "github", null);
+      const { id } = await row();
+      expect(
+        await fx.call(owner, "update_post_draft", {
+          id,
+          revision: await revision(id),
+          websites: [{ app: "stackly" }],
+        }),
+      ).toMatchObject(problem("one website only"));
+    });
   });
 
   it("does not overwrite a newer draft", async () => {

@@ -88,7 +88,15 @@ const account: Props["accounts"][number] = {
   suspended: false,
   inUse: false,
 };
-const gridora = { slug: "gridora", name: "Gridora", blog: false, social: true, inSite: true, holds: null };
+const gridora = {
+  slug: "gridora",
+  name: "Gridora",
+  blog: false,
+  social: true,
+  inSite: true,
+  holds: null,
+  terms: [],
+};
 
 describe("the connection map", () => {
   it("says what comes next: GitHub, then an Owner's approval, then the repository", () => {

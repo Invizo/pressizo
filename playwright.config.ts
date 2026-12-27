@@ -3,10 +3,10 @@ import { defineConfig, devices } from "@playwright/test";
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const AUTH_FILE = "e2e/.auth/owner.json";
 // A second web app with no GitHub App, social client values or time zone in its environment, for the specs that set
-// those up from the pages (github-create, network-setup, post-storage, time-zone, website-api). Absent: those specs skip, as before.
+// those up from the pages (github-create, network-setup, post-storage, time-zone, website-api, post-websites). Absent: those specs skip, as before.
 const setupURL = process.env.E2E_SETUP_BASE_URL;
 const SETUP_SPECS =
-  /github-create\.spec\.ts|network-setup\.spec\.ts|post-storage\.spec\.ts|time-zone\.spec\.ts|website-api\.spec\.ts/;
+  /github-create\.spec\.ts|network-setup\.spec\.ts|post-storage\.spec\.ts|time-zone\.spec\.ts|website-api\.spec\.ts|post-websites\.spec\.ts/;
 const ignoreSetup = setupURL ? SETUP_SPECS : undefined;
 
 export default defineConfig({

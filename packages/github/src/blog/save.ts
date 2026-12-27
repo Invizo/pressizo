@@ -10,6 +10,16 @@ import {
   type PostFields,
 } from "@studio/core/blog/draft";
 import { getPost, type PostRow } from "@studio/core/blog/list";
+import {
+  cleanSites,
+  NEEDS_ALL_SITES,
+  outOfReach,
+  sameSites,
+  suggestSlug,
+  writeSites,
+  type PostSite,
+} from "@studio/core/blog/sites";
+import { lockApp } from "@studio/core/apps/lock";
 import { postRevisions, posts } from "@studio/core/db/schema";
 import { blogFileName } from "@studio/core/media/names";
 import type { ObjectStore } from "@studio/core/media/storage";
@@ -89,6 +99,15 @@ export type SaveOptions = {
   coAuthor?: { name: string; email: string };
 };
 
+/** Holds the websites until the end of the transaction. One that was removed meanwhile is left out. */
+export async function heldSites(tx: Pick<PostDeps["db"], "select">, postId: string, sites: PostSite[]) {
+  const held: PostSite[] = [];
+  // Always in the same order, so two saves do not wait for each other.
+  for (const s of cleanSites(sites, []))
+    if (await lockApp(tx, s.app)) held.push({ ...s, slug: await suggestSlug(tx, s.app, s.slug, postId) });
+  return held;
+}
+
 /**
  * Checks the post against the site's rules and commits it, with its images, as one commit. The text comes from
  * the editor's autosave (or the saved post). Nothing is written if a check fails or GitHub holds a newer
@@ -120,6 +139,13 @@ export async function savePost(
   const { site } = connected;
   const state = options.ignoreDraft ? { fields: fieldsOfPost(post), body: post.body } : editorState(post);
   const { fields, body } = state;
+  // A website sees a change when the post is there already, or when it goes there with this save.
+  const live = (s?: string | null) => s === "visible" || s === "scheduled";
+  if (
+    (live(post.status) || live(status) || live(options.also?.status)) &&
+    outOfReach(session, [...post.sites, ...fields.sites]).length > 0
+  )
+    return NEEDS_ALL_SITES;
 
   const { problems, images } = await checkPost(deps.db, {
     postId,
@@ -128,6 +154,7 @@ export async function savePost(
     body,
     site,
     saved: post,
+    scope: session.member.appScope,
   });
   if (problems.length > 0)
     return { ...bad(422, "checks_failed", "The post does not meet the site's rules yet."), problems };
@@ -187,28 +214,35 @@ export async function savePost(
   }
   const fileSha = result.files.find((f) => f.path === newPath)?.sha ?? null;
   const now = blogNow(deps);
-  await deps.db
-    .update(posts)
-    .set({
-      slug: fields.slug,
-      title: fields.title.trim(),
-      description: fields.description.trim(),
-      date: fields.date,
-      cover: fields.cover.trim() || null,
-      coverAlt: fields.cover.trim() ? fields.coverAlt.trim() || null : null,
-      body,
-      seoTitle: fields.seoTitle.trim() || null,
-      canonicalUrl: fields.canonicalUrl.trim() || null,
-      tags: fields.tags,
-      frontMatter: written.frontMatter,
-      fileSha,
-      lastCommitSha: result.commitSha ?? post.lastCommitSha,
-      lastError: null,
-      ...(options.ignoreDraft ? {} : { draftBody: null, draftFields: null, autosavedAt: null }),
-      updatedAt: now,
-      ...options.also,
-    })
-    .where(eq(posts.id, post.id));
+  const category = fields.category || null;
+  const sitesChanged = !sameSites(fields.sites, post.sites);
+  const unchanged = result.unchanged && !sitesChanged && category === post.category;
+  await deps.db.transaction(async (tx) => {
+    if (sitesChanged) await writeSites(tx, post.id, await heldSites(tx, post.id, fields.sites), now);
+    await tx
+      .update(posts)
+      .set({
+        slug: fields.slug,
+        title: fields.title.trim(),
+        description: fields.description.trim(),
+        date: fields.date,
+        cover: fields.cover.trim() || null,
+        coverAlt: fields.cover.trim() ? fields.coverAlt.trim() || null : null,
+        body,
+        seoTitle: fields.seoTitle.trim() || null,
+        canonicalUrl: fields.canonicalUrl.trim() || null,
+        tags: fields.tags,
+        category,
+        frontMatter: written.frontMatter,
+        fileSha,
+        lastCommitSha: result.commitSha ?? post.lastCommitSha,
+        lastError: null,
+        ...(options.ignoreDraft ? {} : { draftBody: null, draftFields: null, autosavedAt: null }),
+        updatedAt: now,
+        ...options.also,
+      })
+      .where(eq(posts.id, post.id));
+  });
   if (result.commitSha) {
     await deps.db
       .insert(postRevisions)
@@ -229,9 +263,13 @@ export async function savePost(
     targetId: post.id,
     targetLabel: fields.title.trim(),
     appSlug: post.appSlug,
-    details: { commit: result.commitSha, unchanged: result.unchanged },
+    details: {
+      commit: result.commitSha,
+      unchanged,
+      ...(sitesChanged ? { websites: [post.appSlug, ...fields.sites.map((s) => s.app)] } : {}),
+    },
   });
-  return { ok: true, commitSha: result.commitSha, unchanged: result.unchanged, fileSha };
+  return { ok: true, commitSha: result.commitSha, unchanged, fileSha };
 }
 
 /**
@@ -247,6 +285,7 @@ export async function takeGithubVersion(
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
   if (lockedForReview(session, post.status)) return LOCKED_FOR_REVIEW;
+  if (post.status !== "hidden" && outOfReach(session, post.sites).length > 0) return NEEDS_ALL_SITES;
   const connected = await postPlace(deps.db);
   if (!connected.ok) return connected;
   const { connection, site } = connected;

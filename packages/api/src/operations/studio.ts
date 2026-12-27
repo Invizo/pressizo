@@ -4,6 +4,8 @@ import { describeAction, describeVia } from "@studio/core/activity/labels";
 import { activityBefore, parseActivityParams } from "@studio/core/activity/query";
 import { knownApps } from "@studio/core/apps/lock";
 import { setAppSwitch } from "@studio/core/apps/switches";
+import { TERM_KINDS } from "@studio/core/apps/term-kinds";
+import { addTerm, appTermsOf, removeTerm, renameTerm, type TermResult } from "@studio/core/apps/terms";
 import type { Db } from "@studio/core/db/client";
 import { apps, roles } from "@studio/core/db/schema";
 import type { GuardSession } from "@studio/core/rbac/authorize";
@@ -17,6 +19,7 @@ import { publishingNumbers } from "@studio/networks/analytics/numbers";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  idField,
   iso,
   isoOrNull,
   notFound,
@@ -427,10 +430,114 @@ const switchApp = operation({
   },
 });
 
+const TERM_CODES = {
+  not_found: "not_found",
+  taken: "already_exists",
+  name: "invalid_input",
+  kind: "invalid_input",
+} as const;
+
+const term = z.object({
+  id: z.string().describe("The ID to rename or remove it with."),
+  kind: z.enum(TERM_KINDS).describe("category or tag."),
+  name: z.string().describe("The name, as a post would show it."),
+});
+const termName = z
+  .string()
+  .min(1)
+  .max(200)
+  .describe(
+    "The name. At most 40 characters and no comma. The same name in other capitals counts as the same.",
+  );
+
+function termOf(result: TermResult) {
+  if (!result.ok) throw new OperationError(result.status, TERM_CODES[result.code], result.message);
+  return result.term;
+}
+
+const listAppTerms = operation({
+  name: "list_app_terms",
+  title: "List the categories and tags of an app",
+  description:
+    "Lists the categories and the tags that were set up for one app in the Studio, by name. Posts do not have to use them.",
+  area: "studio",
+  scope: "read",
+  permissions: ["workspace.apps"],
+  http: { method: "GET", path: "/apps/{slug}/terms" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ slug: appField }),
+  output: z.object({ terms: z.array(term).describe("Categories first, then tags.") }),
+  async run(ctx, { slug }) {
+    await requireApp(ctx, slug);
+    return { terms: (await appTermsOf(ctx.studio.db, [slug])).get(slug) ?? [] };
+  },
+});
+
+const addAppTerm = operation({
+  name: "add_app_term",
+  title: "Add a category or a tag to an app",
+  description: "Adds one category or one tag to the list of an app. Posts are not changed.",
+  area: "studio",
+  scope: "write",
+  permissions: ["workspace.apps"],
+  http: { method: "POST", path: "/apps/{slug}/terms" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({
+    slug: appField,
+    kind: z.enum(TERM_KINDS).describe("Whether it is a category or a tag."),
+    name: termName,
+  }),
+  output: term,
+  async run(ctx, { slug, kind, name }) {
+    await requireApp(ctx, slug);
+    return termOf(await addTerm(ctx.studio.db, ctx.actor, slug, { kind, name }));
+  },
+});
+
+const renameAppTerm = operation({
+  name: "rename_app_term",
+  title: "Rename a category or a tag of an app",
+  description:
+    "Gives one category or one tag in the list of an app another name. Posts that are already written keep the old word.",
+  area: "studio",
+  scope: "write",
+  permissions: ["workspace.apps"],
+  http: { method: "PATCH", path: "/apps/{slug}/terms/{id}" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ slug: appField, id: idField("the category or tag"), name: termName }),
+  output: term,
+  async run(ctx, { slug, id, name }) {
+    await requireApp(ctx, slug);
+    return termOf(await renameTerm(ctx.studio.db, ctx.actor, slug, id, name));
+  },
+});
+
+const removeAppTerm = operation({
+  name: "remove_app_term",
+  title: "Remove a category or a tag of an app",
+  description:
+    "Takes one category or one tag out of the list of an app. Posts that are already written keep the word.",
+  area: "studio",
+  scope: "write",
+  permissions: ["workspace.apps"],
+  http: { method: "DELETE", path: "/apps/{slug}/terms/{id}" },
+  marks: { destructive: true, public: false },
+  input: z.strictObject({ slug: appField, id: idField("the category or tag") }),
+  output: term,
+  async run(ctx, { slug, id }) {
+    await requireApp(ctx, slug);
+    return termOf(await removeTerm(ctx.studio.db, ctx.actor, slug, id));
+  },
+});
+
 export const studioOperations: readonly Operation[] = [
   studioInfo,
   needsAttention,
   getNumbers,
   listActivity,
   switchApp,
+  listAppTerms,
+  addAppTerm,
+  renameAppTerm,
+  removeAppTerm,
 ];

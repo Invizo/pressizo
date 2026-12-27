@@ -1,11 +1,13 @@
 "use client";
 
 import type { Holding } from "@studio/core/apps/holdings";
+import type { AppTerm } from "@studio/core/apps/term-kinds";
 import { Badge, Switch, cn, useToast } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { markerColour } from "../../lib/apps";
 import { integrationsText as t } from "../../lib/integrations-text";
+import { AppTerms } from "./app-terms";
 import { RemoveApp } from "./remove-app";
 import { send } from "./send";
 
@@ -17,6 +19,8 @@ export type AppView = {
   inSite: boolean;
   /** What keeps it from being removed. Null when it cannot be removed here: no permission, or its repository lists it. */
   holds: Holding[] | null;
+  /** Its own categories and tags. */
+  terms: AppTerm[];
 };
 
 type SwitchKey = "blog" | "social";
@@ -106,6 +110,7 @@ export function AppCard({ app, canApps, csrfToken }: { app: AppView; canApps: bo
           </div>
         );
       })}
+      <AppTerms app={app} canEdit={canApps} csrfToken={csrfToken} />
     </li>
   );
 }

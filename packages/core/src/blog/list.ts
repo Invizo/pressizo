@@ -3,6 +3,7 @@ import type { Db } from "../db/client";
 import { apps, posts } from "../db/schema";
 import type { GuardSession } from "../rbac/authorize";
 import { scopeCondition } from "../rbac/scope";
+import { sitesOf, type PostSite } from "./sites";
 
 export const POST_STATUSES = ["hidden", "in_review", "scheduled", "visible", "failed"] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
@@ -144,7 +145,8 @@ export async function listPostAuthors(db: Db, session: GuardSession): Promise<st
   return rows.map((r) => r.name).filter((n) => n.trim() !== "");
 }
 
-export type PostRow = typeof posts.$inferSelect;
+/** A post with the other websites it is on. */
+export type PostRow = typeof posts.$inferSelect & { sites: PostSite[] };
 
 /** One post by id. null when it does not exist, was deleted or belongs to an app outside the member's scope (404 either way). */
 export async function getPost(db: Db, session: GuardSession, id: string): Promise<PostRow | null> {
@@ -155,7 +157,8 @@ export async function getPost(db: Db, session: GuardSession, id: string): Promis
     .where(and(eq(posts.id, id), isNull(posts.deletedAt)));
   if (!row) return null;
   const scope = session.member.appScope;
-  return scope === null || scope.includes(row.appSlug) ? row : null;
+  if (scope !== null && !scope.includes(row.appSlug)) return null;
+  return { ...row, sites: await sitesOf(db, row.id) };
 }
 
 /** Apps still on the site with the blog switched on, limited to the member's apps. */
@@ -179,5 +182,5 @@ export async function getAppName(db: Db, slug: string): Promise<string> {
 /** One post by id with no scope check: for the worker and tests, never for a request from a member. */
 export async function postById(db: Db, id: string): Promise<PostRow | null> {
   const [row] = await db.select().from(posts).where(eq(posts.id, id));
-  return row ?? null;
+  return row ? { ...row, sites: await sitesOf(db, row.id) } : null;
 }

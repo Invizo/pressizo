@@ -5,10 +5,12 @@ import { hasBegun } from "../blog/list";
 import type { Db } from "../db/client";
 import {
   apps,
+  appTerms,
   autopilotRules,
   ideas,
   media,
   posts,
+  postSites,
   socialAccountApps,
   websiteKeys,
   writingSkills,
@@ -57,6 +59,22 @@ export async function appHoldings(
     for (const row of rows)
       held.set(row.app as string, [...(held.get(row.app as string) ?? []), { kind, count: row.n }]);
   }
+  // A post counts for every website it is on.
+  const also = await db
+    .select({ app: postSites.appSlug, n: count() })
+    .from(postSites)
+    .innerJoin(posts, eq(posts.id, postSites.postId))
+    .where(and(inArray(postSites.appSlug, [...slugs]), isNull(posts.deletedAt)))
+    .groupBy(postSites.appSlug);
+  for (const { app, n } of also) {
+    const [first, ...rest] = held.get(app) ?? [];
+    held.set(
+      app,
+      first?.kind === "posts"
+        ? [{ kind: "posts", count: first.count + n }, ...rest]
+        : [{ kind: "posts", count: n }, ...(first ? [first, ...rest] : [])],
+    );
+  }
   return held;
 }
 
@@ -100,6 +118,7 @@ export async function removeApp(
         message: `${app.name} still holds something. Move or delete it first, so nothing gets lost.`,
         holds,
       } as const;
+    await tx.delete(appTerms).where(eq(appTerms.appSlug, slug));
     await tx.delete(autopilotRules).where(eq(autopilotRules.appSlug, slug));
     await tx
       .update(posts)

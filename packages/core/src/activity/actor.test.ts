@@ -58,6 +58,7 @@ const STUDIO = words(`
   github.installation_uninstalled github.installation_suspended github.installation_unsuspended
   media.uploaded media.described media.deleted media.blog_copy
   app.blog_toggled app.social_toggled app.added posts.storage_changed
+  app.category_added app.category_renamed app.category_removed app.tag_added app.tag_renamed app.tag_removed
   backup.settings_changed backup.started backup.deleted backup.downloaded
   backup.storage_added backup.storage_changed backup.storage_removed backup.import_requested backup.imported
 `);

@@ -43,11 +43,12 @@ const widths = args.includes("--both")
 
 /** The Playwright projects that hold a spec at the chosen widths (playwright.config.ts). */
 function projectsFor(spec) {
-  const [desktop, mobile] = /github-create|network-setup|post-storage|time-zone|website-api/.test(spec)
-    ? ["setup-stack-desktop-light", "setup-stack-mobile-dark"]
-    : /story/.test(spec)
-      ? ["story-1280-light", "story-390-dark"]
-      : ["desktop-light", "mobile-dark"];
+  const [desktop, mobile] =
+    /github-create|network-setup|post-storage|time-zone|website-api|post-websites/.test(spec)
+      ? ["setup-stack-desktop-light", "setup-stack-mobile-dark"]
+      : /story/.test(spec)
+        ? ["story-1280-light", "story-390-dark"]
+        : ["desktop-light", "mobile-dark"];
   return widths.map((w) => (w === "desktop" ? desktop : mobile));
 }
 

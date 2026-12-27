@@ -41,6 +41,8 @@ const props = {
       seoTitle: "",
       canonicalUrl: "",
       tags: [],
+      category: "",
+      sites: [],
     },
     body: "| a |\n|---|\n| 1 |",
     autosavedAt: null,

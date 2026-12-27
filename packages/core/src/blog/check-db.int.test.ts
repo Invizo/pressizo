@@ -26,6 +26,8 @@ const fields: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   tags: [],
+  category: "",
+  sites: [],
 };
 
 beforeAll(async () => {

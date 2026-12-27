@@ -9,7 +9,8 @@ export function ProblemsPanel({
   disabled,
 }: {
   problems: Problem[];
-  onUseSlug: (slug: string) => void;
+  /** `app` names the website the address is for; absent for the main one. */
+  onUseSlug: (slug: string, app?: string) => void;
   disabled: boolean;
 }) {
   const t = useEditorWords();
@@ -28,12 +29,12 @@ export function ProblemsPanel({
       <ul className="grid gap-2">
         {problems.map((p) => (
           <li
-            key={`${p.code}|${p.src ?? ""}`}
+            key={`${p.code}|${p.app ?? ""}|${p.src ?? ""}`}
             className="flex flex-wrap items-center gap-2 text-sm text-crit"
           >
             <span className="[overflow-wrap:anywhere]">{p.message}</span>
             {p.suggestion ? (
-              <Button type="button" disabled={disabled} onClick={() => onUseSlug(p.suggestion!)}>
+              <Button type="button" disabled={disabled} onClick={() => onUseSlug(p.suggestion!, p.app)}>
                 {t.useSlug(p.suggestion)}
               </Button>
             ) : null}

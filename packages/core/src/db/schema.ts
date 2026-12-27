@@ -248,6 +248,24 @@ export const apps = pgTable("apps", {
   updatedAt: updatedAt(),
 });
 
+export const termKind = pgEnum("term_kind", ["category", "tag"]);
+
+/** The categories and tags of one app's website. Posts hold their own words, so a change here leaves them alone. */
+export const appTerms = pgTable(
+  "app_terms",
+  {
+    id: id(),
+    appSlug: text("app_slug")
+      .notNull()
+      .references(() => apps.slug, { onDelete: "cascade" }),
+    kind: termKind("kind").notNull(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("app_terms_name_key").on(t.appSlug, t.kind, sql`lower(${t.name})`)],
+);
+
 export const repoStatus = pgEnum("repo_status", ["connected", "disconnected", "error"]);
 
 /** At most one row: the connected store repository. */
@@ -316,6 +334,8 @@ export const posts = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** A word from the main website's list. Kept in the Studio only. */
+    category: text("category"),
     authorId: uuid("author_id").references(() => members.id, { onDelete: "set null" }),
     /** Copied at creation so the name survives member removal. */
     authorName: text("author_name").notNull().default(""),
@@ -342,6 +362,33 @@ export const posts = pgTable(
       .on(t.appSlug, t.slug)
       .where(sql`${t.deletedAt} is null`),
     index("posts_status_idx").on(t.appSlug, t.status),
+  ],
+);
+
+/** The other websites a post is on, and what differs there. `posts.appSlug` is the main website and has no row here. */
+export const postSites = pgTable(
+  "post_sites",
+  {
+    id: id(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    appSlug: text("app_slug")
+      .notNull()
+      .references(() => apps.slug),
+    slug: text("slug").notNull(),
+    category: text("category"),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    date: date("date").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("post_sites_post_app_key").on(t.postId, t.appSlug),
+    index("post_sites_app_slug_idx").on(t.appSlug, t.slug),
   ],
 );
 
