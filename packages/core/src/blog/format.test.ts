@@ -32,4 +32,9 @@ describe("toolbar edits", () => {
       "Intro\n\n![A](/blog/x/a.jpg)",
     );
   });
+  it("puts a table on its own lines, with the first heading selected", () => {
+    const r = applyFormat("Intro\nMore", 2, 2, "table");
+    expect(r.text).toBe("Intro\n\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n|  |  |\n\nMore");
+    expect(r.text.slice(r.start, r.end)).toBe("Column 1");
+  });
 });

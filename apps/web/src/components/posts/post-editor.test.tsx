@@ -44,7 +44,7 @@ const props = {
       category: "",
       sites: [],
     },
-    body: "| a |\n|---|\n| 1 |",
+    body: "Some ~~old~~ text",
     autosavedAt: null,
     hasDraft: false,
   },
@@ -58,7 +58,7 @@ beforeEach(() => {
     path.endsWith("/draft")
       ? new Response(JSON.stringify({ autosavedAt: "2027-01-05T08:00:00.000Z" }))
       : path.endsWith("/visibility")
-        ? new Response(JSON.stringify({ message: "Made visible." }))
+        ? new Response(JSON.stringify({ message: "Published." }))
         : new Response(JSON.stringify(saveAnswer.body), { status: saveAnswer.status }),
   );
 });
@@ -78,28 +78,26 @@ describe("the editor says one thing about what is saved", () => {
     expect(footer()).toBe(t.onGithub);
   });
 
-  it("after a save both places name GitHub and the same time", async () => {
+  it("after a save it names GitHub and the time, once", async () => {
     show();
     await save();
-    await waitFor(() => expect(note()).toMatch(/^Saved to GitHub \d/));
-    expect(footer()).toBe(note());
+    await waitFor(() => expect(footer()).toMatch(/^Saved to GitHub \d/));
+    expect(note()).toBeUndefined();
   });
 
-  it("after a save that changed nothing both places say so", async () => {
+  it("after a save that changed nothing it says so", async () => {
     saveAnswer = { status: 200, body: { commitSha: null, unchanged: true } };
     show({ onGithub: true });
     await save();
-    await waitFor(() => expect(note()).toBe(t.savedUnchanged));
-    expect(footer()).toBe(t.savedUnchanged);
+    await waitFor(() => expect(footer()).toBe(t.savedUnchanged));
   });
 
-  it("typing after a save takes the old message away in both places", async () => {
+  it("typing after a save takes the old message away", async () => {
     show();
     await save();
-    await waitFor(() => expect(note()).toBeTruthy());
+    await waitFor(() => expect(footer()).toMatch(/^Saved to GitHub/));
     fireEvent.change(screen.getByLabelText(t.titleLabel), { target: { value: "Stock levels" } });
     expect(footer()).toBe(t.unsaved);
-    expect(note()).toBeUndefined();
   });
 
   it("a refused save shows the reason and does not claim that anything was saved", async () => {
@@ -114,6 +112,43 @@ describe("the editor says one thing about what is saved", () => {
     show();
     await userEvent.click(screen.getByRole("button", { name: t.visMake }));
     await waitFor(() => expect(footer()).toMatch(/^Saved to GitHub \d/));
+  });
+});
+
+describe("publishing from the settings", () => {
+  const button = (name: string) => screen.queryByRole("button", { name });
+
+  it("a draft can be published and has no link to the site", () => {
+    show({ canPublish: true });
+    expect(button(t.visMake)).not.toBeNull();
+    expect(button(t.visHide)).toBeNull();
+    expect(screen.queryByTestId("view-post")).toBeNull();
+  });
+
+  it("a draft names its file on GitHub only once there is one", () => {
+    show();
+    expect(screen.getByTestId("visibility-state").textContent).toBe(t.visUnsaved);
+    cleanup();
+    show({ onGithub: true });
+    expect(screen.getByTestId("visibility-state").textContent).toBe(t.visHidden);
+  });
+
+  it("a published post can go back to a draft and links to the site in a new tab", () => {
+    show({ canPublish: true, postStatus: "visible", viewUrl: "https://blog.example.com/app/blog/stock/" });
+    expect(button(t.visMake)).toBeNull();
+    expect(button(t.visHide)).not.toBeNull();
+    const link = screen.getByRole("link", { name: "View post (opens in a new tab)" });
+    expect(link.getAttribute("href")).toBe("https://blog.example.com/app/blog/stock/");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+});
+
+describe("the title", () => {
+  it("never takes a line break", () => {
+    show();
+    const title = screen.getByLabelText<HTMLTextAreaElement>(t.titleLabel);
+    fireEvent.change(title, { target: { value: "Stock\nlevels" } });
+    expect(title.value).toBe("Stock levels");
   });
 });
 
@@ -180,5 +215,43 @@ describe("the editor names what is missing only after a try to save", () => {
     fireEvent.change(screen.getByLabelText(t.titleLabel), { target: { value: "Stock levels" } });
     expect(screen.queryByText(titleEmpty)).toBeNull();
     expect(document.getElementById("post-description-error")).not.toBeNull();
+  });
+
+  it("from Preview, Save with no title goes back to the title", async () => {
+    show({ initial: { ...props.initial, fields: { ...props.initial.fields, title: "" } } });
+    await userEvent.click(screen.getByRole("button", { name: t.preview }));
+    await save();
+    expect(screen.getByRole("button", { name: t.write }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.id).toBe("post-title");
+  });
+});
+
+describe("a post kept in the Studio", () => {
+  const kept = { ...props.site!, inStudio: true as const };
+  const websites = {
+    list: [
+      { slug: "shop", name: "Shop", categories: ["News"], tags: [] },
+      { slug: "blog", name: "Blog", categories: ["Guides"], tags: [] },
+    ],
+    others: 0,
+    canChoose: true,
+  };
+
+  it("has its address and date with the website, and only there", () => {
+    show({ site: kept, websites });
+    expect(document.querySelectorAll("#post-slug, #post-date")).toHaveLength(2);
+    const card = screen.getByTestId("websites");
+    expect(card.querySelectorAll("#post-slug, #post-date")).toHaveLength(2);
+  });
+
+  it("Save goes to the first website whose address is missing", async () => {
+    const sites = [{ app: "blog", slug: "", category: "", tags: [], date: "2027-01-05" }];
+    show({
+      site: kept,
+      websites,
+      initial: { ...props.initial, fields: { ...props.initial.fields, sites } },
+    });
+    await save();
+    expect(document.activeElement?.id).toBe("post-slug-blog");
   });
 });

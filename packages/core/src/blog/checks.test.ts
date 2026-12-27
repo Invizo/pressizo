@@ -3,6 +3,7 @@ import { REGISTRY_SITE, SINGLE_SITE } from "../testing/site";
 import {
   checkFields as check,
   checkImagesAgainstLibrary,
+  checkSites,
   extractImages,
   mergeProblems,
   rulesFor,
@@ -138,5 +139,24 @@ describe("library checks", () => {
   it("shows a problem once", () => {
     const a = [{ code: "x", field: "body" as const, message: "m" }];
     expect(mergeProblems(a, [...a, { code: "y", field: "slug" as const, message: "n" }])).toHaveLength(2);
+  });
+});
+
+describe("the other websites of a post", () => {
+  const on = { app: "tin-kite", slug: "a-post", category: "", tags: [], date: "2027-01-05" };
+  const named = () => "Tin Kite";
+
+  it("asks for an address and a real day on each, and names the website", () => {
+    expect(checkSites([on], named)).toEqual([]);
+    const [address, day] = checkSites([{ ...on, slug: "", date: "2027-02-30" }], named);
+    expect(address).toMatchObject({ code: "slug_empty", field: "slug", app: "tin-kite" });
+    expect(address!.message).toContain("on Tin Kite is empty");
+    expect(day).toMatchObject({ code: "date_invalid", field: "date", app: "tin-kite" });
+    expect(checkSites([{ ...on, slug: "Has Spaces" }], named)[0]!.code).toBe("slug_invalid");
+  });
+  it("does not say which website it is when the reader may not know it", () => {
+    const [problem] = checkSites([{ ...on, slug: "" }], () => null);
+    expect(problem!.app).toBe("");
+    expect(JSON.stringify(problem)).not.toContain("tin-kite");
   });
 });

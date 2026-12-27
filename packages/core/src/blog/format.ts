@@ -1,4 +1,7 @@
-export type FormatKind = "h2" | "h3" | "bold" | "italic" | "link" | "ul" | "ol" | "quote" | "code" | "image";
+export type FormatKind =
+  "h2" | "h3" | "bold" | "italic" | "link" | "ul" | "ol" | "quote" | "code" | "image" | "table";
+
+const NEW_TABLE = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n|  |  |";
 
 export type Edit = { text: string; start: number; end: number };
 
@@ -66,6 +69,20 @@ export function applyFormat(
       const next = text.slice(0, start) + lead + insert + trail + text.slice(end);
       const pos = start + lead.length + insert.length;
       return { text: next, start: pos, end: pos };
+    }
+    case "table": {
+      // After the line the caret is in, with an empty line on both sides: a table that touches text is not one.
+      const nl = text.indexOf("\n", end);
+      const at = nl === -1 ? text.length : nl;
+      const before = text.slice(0, at).replace(/\n+$/, "");
+      const after = text.slice(at).replace(/^\n+/, "");
+      const lead = before ? `${before}\n\n` : "";
+      const first = lead.length + 2;
+      return {
+        text: lead + NEW_TABLE + (after ? `\n\n${after}` : ""),
+        start: first,
+        end: first + "Column 1".length,
+      };
     }
   }
 }

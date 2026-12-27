@@ -1,4 +1,5 @@
 import { activityLog, apps, posts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { sitesFor, sitesOfPosts } from "@studio/core/blog/sites";
 import type { GuardSession } from "@studio/core/rbac/authorize";
 import { scopeCondition } from "@studio/core/rbac/scope";
 import { dayIn } from "@studio/core/schedule/slots";
@@ -12,6 +13,7 @@ import { daysOf, type DaySeries } from "./daily";
 export const PERIODS = [7, 30, 90] as const;
 export type Period = (typeof PERIODS)[number];
 const DAY_MS = 86_400_000;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** The four numbers Home shows. `scheduled` counts what is planned to go out in the period (see `windowOf`). */
 export type Figures = { blogVisible: number; socialPublished: number; failed: number; scheduled: number };
@@ -90,7 +92,13 @@ export async function publishingNumbers(
 
   // Blog: the activity log says when a post was made visible or failed to be.
   const blogRows = await db
-    .select({ id: activityLog.id, action: activityLog.action, at: activityLog.at, app: activityLog.appSlug })
+    .select({
+      id: activityLog.id,
+      action: activityLog.action,
+      at: activityLog.at,
+      app: activityLog.appSlug,
+      post: activityLog.targetId,
+    })
     .from(activityLog)
     .where(
       and(
@@ -100,15 +108,6 @@ export async function publishingNumbers(
         scopeCondition(session, activityLog.appSlug),
       ),
     );
-  for (const r of blogRows)
-    if (r.app)
-      events.push({
-        channel: "blog",
-        apps: [r.app],
-        kind: r.action === "post.made_visible" ? "published" : "failed",
-        at: r.at,
-        key: `log-${r.id}`,
-      });
   const plannedBlog = await db
     .select({ id: posts.id, app: posts.appSlug, at: posts.scheduledAt })
     .from(posts)
@@ -120,9 +119,34 @@ export async function publishingNumbers(
         scopeCondition(session, posts.appSlug),
       ),
     );
+  const more = await sitesOfPosts(
+    db,
+    [...blogRows.map((r) => r.post), ...plannedBlog.map((r) => r.id)].filter(
+      (id) => id && UUID.test(id),
+    ) as string[],
+  );
+  /** The websites of a post, without those the member cannot reach. */
+  const sitesOfPost = (main: string, id: string | null) => [
+    ...new Set([main, ...sitesFor(session, more.get(id ?? "") ?? []).sites.map((s) => s.app)]),
+  ];
+  for (const r of blogRows)
+    if (r.app)
+      events.push({
+        channel: "blog",
+        apps: sitesOfPost(r.app, r.post),
+        kind: r.action === "post.made_visible" ? "published" : "failed",
+        at: r.at,
+        key: `log-${r.id}`,
+      });
   for (const r of plannedBlog)
     if (r.at)
-      events.push({ channel: "blog", apps: [r.app], kind: "scheduled", at: r.at, key: `blog-${r.id}` });
+      events.push({
+        channel: "blog",
+        apps: sitesOfPost(r.app, r.id),
+        kind: "scheduled",
+        at: r.at,
+        key: `blog-${r.id}`,
+      });
 
   // Social: one event per delivery (one post on one account).
   const visible = new Map((await listAccounts(deps.accounts, session.member.appScope)).map((a) => [a.id, a]));

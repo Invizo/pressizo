@@ -7,10 +7,11 @@ import { imageFolderUrl, matchImageUrl, type SiteProfile } from "../site/profile
 import {
   checkFields,
   checkImagesAgainstLibrary,
+  checkSites,
   extractImages,
+  OUT_OF_REACH,
   rulesFor,
   SLUG_PATTERN,
-  validDay,
   type Problem,
   type SavedPost,
 } from "./checks";
@@ -87,38 +88,25 @@ export async function checkPost(
         suggestion,
       });
   }
+  const names = new Map<string, string | null>();
+  for (const s of fields.sites)
+    names.set(s.app, input.scope && !input.scope.includes(s.app) ? null : await getAppName(db, s.app));
+  problems.push(...checkSites(fields.sites, (on) => names.get(on) ?? null));
   for (const s of fields.sites) {
-    const hidden = input.scope && !input.scope.includes(s.app);
-    const on = hidden ? "a website you cannot change" : await getAppName(db, s.app);
-    const add = (code: string, field: "slug" | "date", message: string, suggestion?: string) =>
-      problems.push({
-        code,
-        field,
-        message,
-        ...(hidden ? { app: "" } : { app: s.app, ...(suggestion ? { suggestion } : {}) }),
-      });
-    if (!SLUG_PATTERN.test(s.slug))
-      add(
-        s.slug ? "slug_invalid" : "slug_empty",
-        "slug",
-        s.slug
-          ? `The address on ${on} can only use lowercase letters, numbers and hyphens, and must start with a letter or number.`
-          : `The address on ${on} is empty. Write one, for example my-first-post.`,
-      );
-    else {
-      const suggestion = await free(s.app, s.slug);
-      if (suggestion)
-        add(
-          "slug_taken",
-          "slug",
-          hidden
-            ? `Another post on ${on} already uses this post's address there.`
-            : `Another post on ${on} already uses the address "${s.slug}". "${suggestion}" is free.`,
-          suggestion,
-        );
-    }
-    if (!validDay(s.date))
-      add("date_invalid", "date", `The date on ${on} is not a real day. Use the form 2027-01-31.`);
+    const suggestion = SLUG_PATTERN.test(s.slug) ? await free(s.app, s.slug) : null;
+    if (!suggestion) continue;
+    const name = names.get(s.app);
+    problems.push({
+      code: "slug_taken",
+      field: "slug",
+      ...(name
+        ? {
+            app: s.app,
+            message: `Another post on ${name} already uses the address "${s.slug}". "${suggestion}" is free.`,
+            suggestion,
+          }
+        : { app: "", message: `Another post on ${OUT_OF_REACH} already uses this post's address there.` }),
+    });
   }
   if (!site) return { problems, images: new Map() };
   const saved = new Set(rules.saved.map((i) => i.src));

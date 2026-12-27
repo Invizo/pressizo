@@ -7,7 +7,6 @@ import { THEMES, openInTheme, seriousViolations } from "./axe";
 const WRITER_NAV = [
   "Home",
   "Posts",
-  "Drafts",
   "Files",
   "Compose",
   "Calendar",

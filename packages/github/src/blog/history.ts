@@ -3,11 +3,22 @@ import { record } from "@studio/core/activity/record";
 import { knownApps, lockApp } from "@studio/core/apps/lock";
 import { DELETE_WORD } from "@studio/core/blog/delete-word";
 import { LOCKED_FOR_REVIEW, lockedForReview } from "@studio/core/blog/draft";
-import { getPost, type PostRow } from "@studio/core/blog/list";
-import { NEEDS_ALL_SITES, outOfReach, sitesOf, takenSlugs, writeSites } from "@studio/core/blog/sites";
+import { getPost, searchCondition, type PostRow } from "@studio/core/blog/list";
+import {
+  isOnSite,
+  NEEDS_ALL_SITES,
+  onSiteFor,
+  outOfReach,
+  sitesOf,
+  takenSlugs,
+  withSites,
+  writeSites,
+  type ListedSites,
+} from "@studio/core/blog/sites";
 import { formatInZone } from "@studio/core/blog/time";
-import { apps, postRevisions, posts } from "@studio/core/db/schema";
+import { apps, postRevisions, posts, postSites } from "@studio/core/db/schema";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
+import { scopeCondition } from "@studio/core/rbac/scope";
 import { postPath } from "@studio/core/site/profile";
 import { keptInStudio } from "@studio/core/site/storage";
 import { GithubError } from "../api";
@@ -195,7 +206,7 @@ export async function restoreVersion(
     return bad(
       403,
       "forbidden",
-      "That version changes whether the post is visible on the site. Restoring it needs the permission to make posts visible.",
+      "That version changes whether the post is published. Restoring it needs the permission to publish posts.",
     );
   }
   if ((wasLive || post.status === "scheduled" || live) && outOfReach(session, post.sites).length > 0)
@@ -283,7 +294,7 @@ export type DeleteOutcome = { ok: true; message: string } | Failure;
 /**
  * Deletes a post after DELETE was typed. A post that exists on GitHub is removed with a commit (its history
  * stays in Git); one that was never saved to GitHub is simply dropped. The row is kept, marked deleted, so the
- * post can be restored from the Deleted posts list.
+ * post can be restored from the trash.
  */
 export async function deletePost(
   deps: PostDeps,
@@ -345,14 +356,14 @@ export async function deletePost(
   return {
     ok: true,
     message: inStudio
-      ? "Deleted. It can be restored from Deleted posts."
+      ? "Moved to the trash. It can be restored from there."
       : commit
-        ? "Deleted. The file was removed with a commit and can be restored from Deleted posts."
-        : "Deleted. It had never been saved to GitHub.",
+        ? "Moved to the trash. The file was removed with a commit and can be restored from there."
+        : "Moved to the trash. It had never been saved to GitHub.",
   };
 }
 
-export type DeletedPost = {
+export type DeletedPost = ListedSites & {
   id: string;
   title: string;
   appSlug: string;
@@ -361,8 +372,20 @@ export type DeletedPost = {
   onGithub: boolean;
 };
 
-/** Deleted posts in the member's apps, newest first. */
-export async function listDeleted(deps: Pick<PostDeps, "db">, session: GuardSession): Promise<DeletedPost[]> {
+/** The trash: deleted posts in the member's apps, newest first. Empty for a member who may not delete posts. */
+export async function listDeleted(
+  deps: Pick<PostDeps, "db">,
+  session: GuardSession,
+  filters: { app?: string; search?: string; limit?: number; offset?: number } = {},
+): Promise<{ items: DeletedPost[]; total: number }> {
+  if (!can(session, "blog.delete")) return { items: [], total: 0 };
+  const where = and(
+    isNotNull(posts.deletedAt),
+    scopeCondition(session, posts.appSlug),
+    filters.app ? isOnSite(filters.app) : undefined,
+    searchCondition(filters.search),
+  );
+  const there = onSiteFor(session, filters.app);
   const rows = await deps.db
     .select({
       id: posts.id,
@@ -375,20 +398,30 @@ export async function listDeleted(deps: Pick<PostDeps, "db">, session: GuardSess
     })
     .from(posts)
     .innerJoin(apps, eq(apps.slug, posts.appSlug))
-    .where(isNotNull(posts.deletedAt))
-    .orderBy(sql`${posts.deletedAt} desc`)
-    .limit(50);
-  const scope = session.member.appScope;
-  return rows
-    .filter((r) => scope === null || scope.includes(r.appSlug))
-    .map((r) => ({
+    .leftJoin(postSites, there)
+    .where(where)
+    .orderBy(sql`${posts.deletedAt} desc`, posts.id)
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
+  const [count] = await deps.db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(posts)
+    .innerJoin(apps, eq(apps.slug, posts.appSlug))
+    .leftJoin(postSites, there)
+    .where(where);
+  return {
+    items: (await withSites(deps.db, session, rows, filters.app)).map((r) => ({
       id: r.id,
       title: r.title || r.slug,
       appSlug: r.appSlug,
       appName: r.appName,
       deletedAt: r.deletedAt!,
       onGithub: r.fileSha !== null,
-    }));
+      sites: r.sites,
+      otherSites: r.otherSites,
+    })),
+    total: count?.n ?? 0,
+  };
 }
 
 /**

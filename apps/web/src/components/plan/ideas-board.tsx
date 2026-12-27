@@ -30,6 +30,7 @@ import {
   type IdeaItem,
 } from "./idea-panel";
 import { Loading } from "./loading";
+import { AppLink } from "../shell/app-choice";
 import { planHref, shownWith, type Shown } from "./plan-link";
 import { PlanToolbar } from "./plan-toolbar";
 import { StageLanes } from "./stage-lanes";
@@ -385,15 +386,15 @@ export function IdeasBoard({
       {notice && leftOut ? (
         <>
           {" "}
-          <Link
+          <AppLink
             ref={showLink}
+            app={leftOut.at.app}
             href={planHref(leftOut.at)}
-            scroll={false}
             onClick={() => (seek.current = leftOut.id)}
             className="inline-flex items-center text-link underline touch:min-h-tap"
           >
             {otherMonth ? t.showMonth(monthTitle(leftOut.month)) : t.showUnfiltered}
-          </Link>
+          </AppLink>
         </>
       ) : null}
     </p>

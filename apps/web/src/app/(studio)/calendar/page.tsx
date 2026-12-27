@@ -13,7 +13,9 @@ import Link from "next/link";
 import { CalendarBoard } from "../../../components/calendar/calendar-board";
 import { CalendarToolbar } from "../../../components/calendar/calendar-toolbar";
 import { PageHeader } from "../../../components/page-header";
+import { blogText } from "../../../lib/blog-text";
 import { calendarText as t } from "../../../lib/calendar-text";
+import { chosenApp } from "../../../lib/chosen-app";
 import { guardPage } from "../../../lib/guard";
 import { publishDeps } from "../../../lib/publishing";
 import { timeZone } from "../../../lib/time-zone";
@@ -30,7 +32,6 @@ const COUNT_CLASS: Record<CalendarStatus, string> = {
   failed: "text-crit",
   published: "text-text-2",
 };
-const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 const monthTitle = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
@@ -67,24 +68,22 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   const view = query.view === "week" ? "week" : "month";
   const anchor = parseDay(query.date) ?? today;
   const days = view === "week" ? weekDays(anchor) : monthGrid(anchor);
+  const appOptions = await listAppOptions(db(), session.member.appScope);
   const filters = {
-    app: query.app && SLUG.test(query.app) ? query.app : "",
+    app: await chosenApp(query.app, appOptions),
     network: OFFERED_NETWORK_IDS.find((id) => id === query.network) ?? "",
     status: (CALENDAR_STATUSES.find((s) => s === query.status) ?? "") as CalendarStatus | "",
   };
   const filtered = Boolean(filters.app || filters.network || filters.status);
   const { from, to } = rangeOf(days, zone);
-  const [items, appOptions] = await Promise.all([
-    listCalendar(await publishDeps(), session, {
-      from,
-      to,
-      zone,
-      app: filters.app || null,
-      network: filters.network || null,
-      status: filters.status || null,
-    }),
-    listAppOptions(db(), session.member.appScope),
-  ]);
+  const items = await listCalendar(await publishDeps(), session, {
+    from,
+    to,
+    zone,
+    app: filters.app || null,
+    network: filters.network || null,
+    status: filters.status || null,
+  });
 
   const prev = view === "week" ? shiftAnchor("week", anchor, -1) : shiftAnchor("month", anchor, -1);
   const next = view === "week" ? shiftAnchor("week", anchor, 1) : shiftAnchor("month", anchor, 1);
@@ -170,7 +169,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           time: i.time,
           status: i.status,
           statusLabel: i.statusLabel,
-          appNames: i.appNames,
+          apps: i.appNames.length > 0 ? blogText.websites(i.appNames, i.otherSites) : "",
           networks: i.networks.map((id) => ({ id, name: NETWORK_NAMES[id] })),
           canMove: i.canMove,
           href: i.href,

@@ -130,7 +130,7 @@ describe("saving a post of a site that keeps its own fields", () => {
     const hidden = await makeHidden(deps, OWNER, actor(), row.id);
     expect(hidden).toMatchObject({ ok: true });
     expect(hidden.ok && hidden.message).toBe(
-      "Hidden. The file now says draft: true. It leaves blog.example.com after the next site deploy.",
+      "Switched to draft. The file now says draft: true. It leaves blog.example.com after the next site deploy.",
     );
     expect(difference(before, file()!)).toEqual({ gone: [], added: ["draft: true"] });
     expect(await makeVisible(deps, OWNER, actor(), row.id)).toMatchObject({ ok: true });

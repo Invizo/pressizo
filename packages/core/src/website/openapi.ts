@@ -1,3 +1,4 @@
+import { FIELD_LIMITS } from "../blog/limits";
 import { PICTURES_A_MINUTE, PLACES, WRONG_KEYS } from "./guard";
 import { MOST_ON_A_PAGE, PAGE_SIZE } from "./http";
 
@@ -29,6 +30,7 @@ const listed = {
     }),
     "Null when the post has none, or its picture is not in the Studio's library.",
   ),
+  category: orNull({ type: "string" }, "The post's category on your website, null when it has none there."),
   tags: { type: "array", items: { type: "string" }, description: "The post's tags. May be empty." },
   seoTitle: orNull({ type: "string" }, "A title for search engines, null when it is the same."),
   canonicalUrl: orNull({ type: "string" }, "Where the text was published first, null when it was here."),
@@ -45,6 +47,13 @@ const SCHEMAS = {
       html: text("The text as HTML. Raw HTML from the text is shown as text, and unsafe links are left out."),
     },
     "A visible post with its text.",
+  ),
+  Category: object(
+    {
+      name: text('Written as in "category" of a post.'),
+      posts: { type: "integer", description: "How many posts of your website have it." },
+    },
+    "A category that at least one visible post has.",
   ),
   Error: object({ error: object({ code: text("For programs."), message: text("For people.") }) }),
 };
@@ -121,6 +130,14 @@ export const websiteOpenApi = (appUrl: string) => ({
             description: "nextCursor of the answer before, for the next page.",
             schema: { type: "string" },
           },
+          {
+            name: "category",
+            in: "query",
+            required: false,
+            description:
+              'Only the posts of this category, written exactly as in "category" of a post. Send it with every page.',
+            schema: { type: "string", minLength: 1, maxLength: FIELD_LIMITS.tag },
+          },
           mark,
         ],
         responses: {
@@ -134,7 +151,7 @@ export const websiteOpenApi = (appUrl: string) => ({
               }),
             ),
           },
-          "400": failed("limit or cursor is wrong. The message says which."),
+          "400": failed("limit, cursor or category is wrong. The message says which."),
           ...keyedAnswers,
         },
       },
@@ -156,6 +173,21 @@ export const websiteOpenApi = (appUrl: string) => ({
         ],
         responses: {
           "200": { description: "The post.", headers: etag, content: json(object({ post: ref("Post") })) },
+          ...keyedAnswers,
+        },
+      },
+    },
+    "/{app}/categories": {
+      get: {
+        operationId: "listCategories",
+        summary: "The categories visible posts have, by name",
+        parameters: [app, mark],
+        responses: {
+          "200": {
+            description: "Every category with at least one visible post.",
+            headers: etag,
+            content: json(object({ categories: { type: "array", items: ref("Category") } })),
+          },
           ...keyedAnswers,
         },
       },

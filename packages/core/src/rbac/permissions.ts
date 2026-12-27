@@ -15,7 +15,7 @@ export const PERMISSION_GROUPS = [
       },
       {
         key: "blog.publish",
-        label: "Make visible, schedule and edit live posts",
+        label: "Publish, schedule and edit live posts",
         description:
           "Put posts on the site, set a time for them to appear and change posts that are already live.",
       },

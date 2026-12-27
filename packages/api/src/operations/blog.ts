@@ -142,7 +142,7 @@ const listPosts = operation({
   marks: { destructive: false, public: false },
   input: z.strictObject({
     ...pageInput,
-    app: appField.optional().describe("Only posts of this app."),
+    app: appField.optional().describe("Only posts on this app's website, as their main one or another."),
     status: status.optional(),
     author: z.string().max(200).optional().describe("Only posts of this author, by the full name."),
     search: z.string().max(200).optional().describe("Part of the title or address."),
@@ -151,7 +151,12 @@ const listPosts = operation({
     posts: z.array(
       z.object({
         id,
-        app: z.string().describe("The app's short name."),
+        app: z.string().describe("The app of the post's main website, by its short name."),
+        websites: z.array(z.string()).describe("The apps of the other websites the post is on."),
+        otherWebsites: z
+          .number()
+          .int()
+          .describe("How many more websites the post is on that this tool cannot reach."),
         title: z.string().describe("The saved title."),
         slug: z.string().describe("The last part of the post's address on the site."),
         status,
@@ -178,6 +183,8 @@ const listPosts = operation({
       posts: page.items.map((p) => ({
         id: p.id,
         app: p.appSlug,
+        websites: p.sites.map((s) => s.slug),
+        otherWebsites: p.otherSites,
         title: p.title,
         slug: p.slug,
         status: p.status,

@@ -1,9 +1,10 @@
 import { dayIn } from "@studio/core/schedule/slots";
 import { fromLocalInput, formatInZone } from "@studio/core/blog/time";
-import { apps, posts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { apps, posts, postSites, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { dateThere, isOnSite, onSiteFor, withSites } from "@studio/core/blog/sites";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
 import { scopeCondition } from "@studio/core/rbac/scope";
-import { and, asc, between, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { moveTarget } from "@studio/core/calendar/days";
 import { listAccounts } from "../accounts/accounts";
 import type { NetworkId } from "../media-limits";
@@ -29,6 +30,8 @@ export type CalendarItem = {
   statusLabel: string;
   apps: string[];
   appNames: string[];
+  /** On how many more websites a blog post is that the member cannot reach. */
+  otherSites: number;
   networks: NetworkId[];
   /** The member may move this item (it is scheduled or waiting and they may schedule it). The server checks again on every move. */
   canMove: boolean;
@@ -56,7 +59,7 @@ const SOCIAL_STATUS: Record<string, { status: CalendarStatus; label: string }> =
 };
 const BLOG_STATUS: Record<string, { status: CalendarStatus; label: string }> = {
   scheduled: { status: "scheduled", label: "Scheduled" },
-  visible: { status: "published", label: "Visible" },
+  visible: { status: "published", label: "Published" },
   in_review: { status: "waiting", label: "In review" },
   failed: { status: "failed", label: "Failed to publish" },
 };
@@ -88,25 +91,35 @@ export async function listCalendar(
   if (mayBlog && !filters.network) {
     const firstDay = dayIn(from, zone);
     const lastDay = dayIn(new Date(to.getTime() - 1), zone);
+    // Without a time a post stands on its date, which can differ on the website the calendar is filtered to.
     const rows = await db
-      .select()
+      .select({
+        id: posts.id,
+        appSlug: posts.appSlug,
+        title: posts.title,
+        slug: posts.slug,
+        status: posts.status,
+        scheduledAt: posts.scheduledAt,
+        date: sql<string>`${dateThere}::text`,
+      })
       .from(posts)
       .innerJoin(apps, eq(apps.slug, posts.appSlug))
+      .leftJoin(postSites, onSiteFor(session, filters.app))
       .where(
         and(
           isNull(posts.deletedAt),
           eq(apps.blogEnabled, true),
           scopeCondition(session, posts.appSlug),
           inArray(posts.status, ["scheduled", "visible", "in_review", "failed"]),
-          filters.app ? eq(posts.appSlug, filters.app) : undefined,
+          filters.app ? isOnSite(filters.app) : undefined,
           or(
             and(isNotNull(posts.scheduledAt), between(posts.scheduledAt, from, new Date(to.getTime() - 1))),
-            and(isNull(posts.scheduledAt), between(posts.date, firstDay, lastDay)),
+            and(isNull(posts.scheduledAt), sql`${dateThere} between ${firstDay}::date and ${lastDay}::date`),
           ),
         ),
       )
       .orderBy(asc(posts.scheduledAt), asc(posts.title));
-    for (const { posts: p } of rows) {
+    for (const p of await withSites(db, session, rows, filters.app)) {
       const s = BLOG_STATUS[p.status]!;
       // A post with a time is placed at it; one without sits on its date (the date its page shows).
       const at = p.scheduledAt ?? fromLocalInput(`${p.date}T00:00`, zone);
@@ -121,8 +134,9 @@ export async function listCalendar(
         time: p.scheduledAt ? formatInZone(at, zone, "HH:mm") : null,
         status: s.status,
         statusLabel: s.label,
-        apps: [p.appSlug],
-        appNames: nameOf([p.appSlug]),
+        apps: [p.appSlug, ...p.sites.map((site) => site.slug)],
+        appNames: [...nameOf([p.appSlug]), ...p.sites.map((site) => site.name)],
+        otherSites: p.otherSites,
         networks: [],
         canMove: p.status === "scheduled" && p.scheduledAt! > now && perms.includes("blog.publish"),
         href: `/posts/${p.id}`,
@@ -197,6 +211,7 @@ export async function listCalendar(
         statusLabel: s.label,
         apps: postApps,
         appNames: nameOf(postApps),
+        otherSites: 0,
         networks,
         canMove: mayMove && !!p.scheduledAt && p.scheduledAt > now,
         href: "/queue",

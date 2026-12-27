@@ -216,12 +216,18 @@ describe("delete", () => {
     expect(await loadHistory(deps, EDITOR, id)).toMatchObject({ ok: false, status: 404 });
 
     const deleted = await listDeleted(deps, EDITOR);
-    expect(deleted.map((d) => d.id)).toEqual([id]);
+    expect(deleted).toMatchObject({ total: 1, items: [{ id }] });
+    const { title, appSlug } = deleted.items[0]!;
+    expect((await listDeleted(deps, EDITOR, { search: title.slice(1, 5), app: appSlug })).total).toBe(1);
+    expect(await listDeleted(deps, EDITOR, { search: "no such post" })).toEqual({ items: [], total: 0 });
+    expect(await listDeleted(deps, EDITOR, { app: "other" })).toEqual({ items: [], total: 0 });
+    expect(await listDeleted(deps, EDITOR, { offset: 1 })).toEqual({ items: [], total: 1 });
+    expect(await listDeleted(deps, WRITER)).toEqual({ items: [], total: 0 });
 
     expect(await restoreDeleted(deps, EDITOR, actorOf(EDITOR), id)).toMatchObject({ ok: true });
     expect(listFiles()[PATH]).toContain("three");
     expect((await get(id)).deletedAt).toBeNull();
-    expect(await listDeleted(deps, EDITOR)).toEqual([]);
+    expect((await listDeleted(deps, EDITOR)).total).toBe(0);
   });
 
   it("a post that was never saved to GitHub is dropped without a commit and can come back", async () => {
@@ -248,7 +254,7 @@ describe("delete", () => {
       ok: false,
       status: 404,
     });
-    expect(await listDeleted(deps, scoped)).toEqual([]);
+    expect(await listDeleted(deps, scoped)).toEqual({ items: [], total: 0 });
   });
 
   it("refuses to delete when GitHub changed the file meanwhile", async () => {

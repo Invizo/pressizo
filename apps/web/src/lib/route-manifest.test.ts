@@ -40,6 +40,8 @@ const NO_PERMISSION_NEEDED: Record<string, string> = {
   // visible posts of one app and never the sign-in cookie.
   "app/api/content/v1/[app]/posts/route.ts": "website key: the visible posts of its app",
   "app/api/content/v1/[app]/posts/[slug]/route.ts": "website key: one visible post of its app",
+  "app/api/content/v1/[app]/categories/route.ts":
+    "website key: the categories that visible posts of its app have",
   "app/api/content/v1/[app]/images/[file]/route.ts":
     "public: only pictures that a visible post shows, for the browsers of a website's visitors",
   "app/api/content/v1/openapi.json/route.ts":

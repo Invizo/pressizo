@@ -7,7 +7,6 @@ import type { Permission } from "@studio/core/rbac/permissions";
 export type NavIcon =
   | "home"
   | "posts"
-  | "drafts"
   | "files"
   | "compose"
   | "calendar"
@@ -58,14 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
         anyOf: ["blog.view"],
         label: "Posts",
         icon: "posts",
-        summary: "Write, review and publish blog posts for each app.",
-      },
-      {
-        href: "/posts/drafts",
-        anyOf: ["blog.view"],
-        label: "Drafts",
-        icon: "drafts",
-        summary: "Blog posts that are hidden from the site, to finish or make visible.",
+        summary: "Write, review and publish blog posts for each app, with the drafts and the trash.",
       },
       {
         href: "/files",

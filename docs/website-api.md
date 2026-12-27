@@ -30,11 +30,12 @@ A key can be made only when `APP_URL` starts with https. A Studio on your own co
 curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" "$PRESSIZO_URL/api/content/v1/my-app/posts"
 ```
 
-| Address                               | Answer                                                                                                                                |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/content/v1/{app}/posts`         | Visible posts, newest first. `?limit=` from 1 to 100, 20 without it. `?cursor=` with `nextCursor` gives the next page.                |
-| `/api/content/v1/{app}/posts/{slug}`  | One post under `post`, with its text as `markdown` and as `html`. In `html`, raw HTML is shown as text and unsafe links are left out. |
-| `/api/content/v1/{app}/images/{file}` | A picture that a visible post uses. It needs no key, because visitors' browsers load it.                                              |
+| Address                               | Answer                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/content/v1/{app}/posts`         | Visible posts, newest first. `?limit=` from 1 to 100, 20 without it. `?cursor=` with `nextCursor` gives the next page. `?category=` gives only the posts of one category. |
+| `/api/content/v1/{app}/posts/{slug}`  | One post under `post`, with its text as `markdown` and as `html`. In `html`, raw HTML is shown as text and unsafe links are left out.                                     |
+| `/api/content/v1/{app}/categories`    | The categories that visible posts have, by name, each with the number of its posts.                                                                                       |
+| `/api/content/v1/{app}/images/{file}` | A picture that a visible post uses. It needs no key, because visitors' browsers load it.                                                                                  |
 
 Next.js, on the server:
 
@@ -50,9 +51,30 @@ const { posts } = await res.json();
 Let the website keep each answer for a minute or longer. Every answer has an `ETag`: send it back as `If-None-Match`, and
 an unchanged answer comes as an empty 304.
 
+### Categories
+
+A post on several websites has a category of its own on each. In every answer, `category` is the one of the website whose key
+asks, or `null`. For a menu, ask for the list, then for the posts of one name:
+
+```bash
+curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" "$PRESSIZO_URL/api/content/v1/my-app/categories"
+# {"categories":[{"name":"Guides","posts":4},{"name":"News","posts":2}]}
+
+curl -G -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" --data-urlencode "category=Guides" \
+  "$PRESSIZO_URL/api/content/v1/my-app/posts"
+```
+
+- The list is counted from visible posts. A category that was set up on Integrations and has only drafts is not in it.
+- The name counts exactly as written, with capitals. An unknown one gives an empty list.
+- Check the name your visitor asks for against the list first. A made-up one then costs no extra request.
+- With `cursor`, send `category` again.
+- After a category is renamed, posts keep the old name until they are saved with the new one.
+
+### Errors
+
 | Status | Meaning                                                                                                  |
 | ------ | -------------------------------------------------------------------------------------------------------- |
-| 400    | A wrong page size or cursor.                                                                             |
+| 400    | A wrong page size, cursor or category.                                                                   |
 | 401    | No key in the header, a wrong one, one that was ended or is past its last day, or the token of a member. |
 | 404    | No visible post there. It does not say whether a hidden one exists.                                      |
 | 405    | Only `GET` and `HEAD` are answered.                                                                      |

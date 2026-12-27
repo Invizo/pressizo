@@ -62,19 +62,19 @@ const localIn = (minutes: number) => {
   return parts.replace(" ", "T");
 };
 
-test("Make visible commits draft: false and says it goes live after the next site deploy; Hide again reverses it", async ({
+test("Publish commits draft: false and says it goes live after the next site deploy; Switch to draft reverses it", async ({
   page,
 }) => {
   await page.goto(`/posts/${postId}`);
-  await expect(panel(page)).toContainText("Hidden.");
-  await page.getByRole("button", { name: "Make visible" }).click();
+  await expect(panel(page)).toContainText("Draft.");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(result(page)).toContainText("after the next site deploy");
   expect((await files())[PATH]).toContain("draft: false");
   expect(await statusOf()).toBe("visible");
-  await expect(panel(page)).toContainText("Visible.");
+  await expect(panel(page)).toContainText("Published.");
 
-  await page.getByRole("button", { name: "Hide again" }).click();
-  await expect(result(page)).toContainText("Hidden.");
+  await page.getByRole("button", { name: "Switch to draft" }).click();
+  await expect(result(page)).toContainText("Switched to draft.");
   expect((await files())[PATH]).toContain("draft: true");
   expect(await statusOf()).toBe("hidden");
 });
@@ -98,7 +98,7 @@ test("scheduling states the time in the workspace time zone and can be cancelled
   expect((await files())[PATH]).toContain("draft: true");
 
   await page.getByRole("button", { name: "Cancel schedule" }).click();
-  await expect(panel(page)).toContainText("Hidden.");
+  await expect(panel(page)).toContainText("Draft.");
   expect(await statusOf()).toBe("hidden");
 });
 
@@ -118,7 +118,7 @@ test("the worker publishes a scheduled post when its time comes", async ({ page 
   await expect.poll(statusOf, { timeout: 120_000, intervals: [2000] }).toBe("visible");
   expect((await files())[PATH]).toContain("draft: false");
   await page.reload();
-  await expect(panel(page)).toContainText("Visible.");
+  await expect(panel(page)).toContainText("Published.");
 });
 
 test("a failed publish shows Failed to publish with the reason, and Retry publishes it", async ({ page }) => {
@@ -134,7 +134,7 @@ test("a failed publish shows Failed to publish with the reason, and Retry publis
     "GitHub did not answer. Nothing was changed.",
   );
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(result(page)).toContainText("Made visible.");
+  await expect(result(page)).toContainText("Published.");
   expect(await statusOf()).toBe("visible");
   expect((await files())[PATH]).toContain("draft: false");
 });

@@ -6,9 +6,9 @@ export const websiteText = {
   heading: "Your website",
 
   // On Integrations
-  nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the visible ones.",
+  nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the published ones.",
   siteFirst: "Add your site or product above, with its Blog on. Then you can give your website a key here.",
-  readers: (n: number) => `${websites(n)} a key for the visible posts.`,
+  readers: (n: number) => `${websites(n)} a key for the published posts.`,
   readersPaused: "Website access is paused, so no website gets posts right now.",
   ownerConnects: "An Owner connects a website to these posts.",
   connect: "Connect your website",
@@ -17,11 +17,11 @@ export const websiteText = {
   // The page
   partsLabel: "Parts of API and MCP",
   toolsPart: "AI tools and scripts",
-  intro: "Let your website show the visible posts of this Studio. It asks for them with a key of its own.",
+  intro: "Let your website show the published posts of this Studio. It asks for them with a key of its own.",
 
   emptyTitle: "Give your website a key",
   emptyBody:
-    "With it, your website reads the visible posts of one app. It cannot see drafts, hidden or scheduled posts, and it cannot change anything.",
+    "With it, your website reads the published posts of one app. It cannot see drafts or scheduled posts, and it cannot change anything.",
   siteFirstTitle: "Add your site first",
   siteFirstBody:
     "Every key belongs to one site or product. Add yours on Integrations, with its Blog on. Then you create the key here.",
@@ -32,7 +32,7 @@ export const websiteText = {
   httpsTitle: "Set up https first",
 
   statusTitle: (n: number) => (n === 0 ? "No key works any more" : `${websites(n)} a key`),
-  statusBody: "They can read visible posts and nothing else.",
+  statusBody: "They can read published posts and nothing else.",
   statusEnded: "Every key is past its last day. Create a new one to connect the website again.",
   busyTitle: "More requests than allowed",
   busyKey: (name: string, refused: number) =>
@@ -79,7 +79,7 @@ export const websiteText = {
   nameLabel: "Name",
   nameHelp: "So you know it later, for example the address of the website.",
   appLabel: "App",
-  appHelp: "The key reads this app's visible posts only.",
+  appHelp: "The key reads this app's published posts only.",
   limitLabel: "Requests a minute",
   limitHelp: "120 is enough for a website that keeps a copy.",
   daysLabel: "Works until",
@@ -108,7 +108,7 @@ export const websiteText = {
   envLabel: "Environment settings",
 
   listTitle: "All posts",
-  listBody: "The visible posts of the app, newest first. No visible post gives an empty list.",
+  listBody: "The published posts of the app, newest first. No published post gives an empty list.",
   listAddress: "Address of all posts",
   query: "In the address",
   listFields: "Each post in posts",
@@ -120,9 +120,19 @@ export const websiteText = {
   postAddress: "Address of one post",
   postFields: "In post, besides everything above",
 
+  categoriesTitle: "Categories",
+  categoriesBody:
+    "The categories of your published posts, for a menu on your website. A category that so far has only drafts is not in the list. You set them up for each site on Integrations.",
+  categoriesFilter:
+    "Add ?category= with a name to the address of all posts, and only its posts come. Check the name your visitor asks for against this list first, as the Next.js and Astro examples do. A made-up one then costs no extra request.",
+  categoriesRenamed:
+    "After you rename a category, posts keep the old name until you choose the new one and save them.",
+  categoriesAddress: "Address of the categories",
+  categoriesFields: "Each category in categories",
+
   picturesTitle: "Pictures",
   picturesBody:
-    "Every picture address in an answer is complete, so use it as it is. It needs no key, because visitors' browsers load it, and it works as long as a visible post uses the picture.",
+    "Every picture address in an answer is complete, so use it as it is. It needs no key, because visitors' browsers load it, and it works as long as a published post uses the picture.",
 
   errorsTitle: "Errors",
   errorsBody:
@@ -138,15 +148,15 @@ export const websiteText = {
   leavesTitle: "What leaves the Studio",
   sent: "Sent",
   sentList: [
-    "Visible posts of the key's app, as last saved",
-    "Title, description, date, tags and search fields",
+    "Published posts of the key's app, as last saved",
+    "Title, description, date, category, tags and search fields",
     "The text, without scripts",
-    "Pictures that a visible post uses",
+    "Pictures that a published post uses",
   ],
   neverSent: "Never sent",
   neverSentList: [
     "Drafts and unsaved changes",
-    "Hidden, scheduled and deleted posts, or that they exist",
+    "Drafts, scheduled and deleted posts, or that they exist",
     "Names and addresses of members",
     "Review notes, history and social posts",
   ],
@@ -253,6 +263,55 @@ const { post } = await res.json();
   "$PRESSIZO_URL/api/content/v1/${app}/posts/sync-stock"`,
 };
 
+export const categoriesRequest: Record<Language, (app: string) => string> = {
+  next: (app) => `// app/blog/page.tsx, runs on the server only
+async function read(path) {
+  const res = await fetch(
+    \`\${process.env.PRESSIZO_URL}/api/content/v1/${app}/\${path}\`,
+    {
+      headers: { Authorization: \`Bearer \${process.env.PRESSIZO_CONTENT_KEY}\` },
+      next: { revalidate: 60 },
+    },
+  );
+  if (!res.ok) throw new Error(\`\${path}: \${res.status}\`);
+  return res.json();
+}
+const { categories } = await read("categories");
+
+// Opened as /blog?category=Guides
+const { category } = await searchParams;
+const known = categories.find((c) => c.name === category);
+const { posts } = await read(
+  known ? \`posts?category=\${encodeURIComponent(known.name)}\` : "posts",
+);`,
+  astro: (app) => `---
+// src/pages/blog/index.astro, runs on the server
+async function read(path) {
+  const res = await fetch(
+    \`\${import.meta.env.PRESSIZO_URL}/api/content/v1/${app}/\${path}\`,
+    { headers: { Authorization: \`Bearer \${import.meta.env.PRESSIZO_CONTENT_KEY}\` } },
+  );
+  if (!res.ok) throw new Error(\`\${path}: \${res.status}\`);
+  return res.json();
+}
+const { categories } = await read("categories");
+
+// Opened as /blog?category=Guides
+const category = Astro.url.searchParams.get("category");
+const known = categories.find((c) => c.name === category);
+const { posts } = await read(
+  known ? \`posts?category=\${encodeURIComponent(known.name)}\` : "posts",
+);
+---`,
+  curl: (app) => `curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/categories"
+
+# The posts of one of them
+curl -G -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  --data-urlencode "category=Guides" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/posts"`,
+};
+
 export const unchangedRequest = (app: string): string =>
   `curl -i -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
   -H "If-None-Match: $ETAG" \\
@@ -271,6 +330,7 @@ const examplePost = (host: string, app: string) => ({
     width: 1600,
     height: 900,
   },
+  category: "Guides",
   tags: ["stock"],
   seoTitle: null,
   canonicalUrl: null,
@@ -287,6 +347,14 @@ export const postAnswer = (host: string, app: string): string =>
       markdown: "Count stock **once**, in one place.",
       html: "<p>Count stock <strong>once</strong>, in one place.</p>",
     },
+  });
+
+export const categoriesAnswer = (): string =>
+  json({
+    categories: [
+      { name: "Guides", posts: 4 },
+      { name: "News", posts: 2 },
+    ],
   });
 
 export const errorAnswer = (code: string, message: string): string => json({ error: { code, message } });

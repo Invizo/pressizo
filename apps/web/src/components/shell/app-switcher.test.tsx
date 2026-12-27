@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { ToastProvider, messages } from "@studio/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { storageText } from "../../lib/storage-text";
-import { ALL_APPS, AppSwitcher } from "./app-switcher";
+import { AppSwitcher } from "./app-switcher";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const choose = vi.fn();
+vi.mock("./app-choice", () => ({ useAppChoice: () => ({ app: "", choose }) }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -14,14 +16,11 @@ afterEach(() => {
 });
 
 type Props = Parameters<typeof AppSwitcher>[0];
-const onSelect = vi.fn();
 const openMenu = (over: Partial<Props> = {}) => {
   render(
     <ToastProvider>
       <AppSwitcher
         apps={[{ slug: "paper-boat", name: "Paper Boat" }]}
-        selected={ALL_APPS}
-        onSelect={onSelect}
         addApp="by-name"
         csrfToken="t"
         {...over}
@@ -43,13 +42,21 @@ const answer = (status: number, body: unknown) => {
   return fetchMock;
 };
 
+describe("choosing an app", () => {
+  it("chooses the one that is pressed", () => {
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Paper Boat" }));
+    expect(choose).toHaveBeenCalledWith("paper-boat");
+  });
+});
+
 describe("add new app in the app switcher", () => {
   it("adds the app, chooses it, closes and gives the focus back", async () => {
     const fetchMock = answer(200, { slug: "empty-shelf", name: "Empty Shelf" });
     openMenu();
     fireEvent.click(item()!);
     submit("Empty Shelf");
-    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("empty-shelf"));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith("empty-shelf"));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/apps");
     expect(JSON.parse(String(init.body))).toEqual({ name: "Empty Shelf" });
@@ -66,7 +73,7 @@ describe("add new app in the app switcher", () => {
     fireEvent.click(item()!);
     submit("Paper Boat");
     expect(await screen.findByText("There is already an app.")).toBeTruthy();
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(choose).not.toHaveBeenCalled();
   });
 
   it("says where to add one while apps cannot be added by name", () => {

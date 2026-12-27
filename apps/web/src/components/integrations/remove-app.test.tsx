@@ -99,7 +99,7 @@ describe("your website, on Integrations", () => {
     );
     cleanup();
     render(<YourWebsite keys={2} canManage ready={false} />);
-    expect(screen.getByText("2 websites have a key for the visible posts.")).toBeTruthy();
+    expect(screen.getByText("2 websites have a key for the published posts.")).toBeTruthy();
     expect(screen.getByRole("link", { name: websiteText.manage })).toBeTruthy();
   });
   it("asks for a site first while none can have a key", () => {

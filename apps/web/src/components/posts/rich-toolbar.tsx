@@ -1,14 +1,36 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { BulletListIcon, CodeIcon, FilesIcon, LinkIcon, NumberListIcon, QuoteIcon } from "@studio/ui";
+import {
+  BulletListIcon,
+  CodeIcon,
+  FilesIcon,
+  LinkIcon,
+  NumberListIcon,
+  QuoteIcon,
+  TableIcon,
+} from "@studio/ui";
 import { useEffect, useReducer, type ReactNode } from "react";
 import { EditorToolbar } from "../editor/editor-toolbar";
 import { editorText as t } from "../../lib/editor-text";
+import { tableState, type TableAction } from "../../lib/editor/table";
 
-export type RichAction = "h2" | "h3" | "bold" | "italic" | "link" | "ul" | "ol" | "quote" | "code" | "image";
+export type RichAction =
+  "h2" | "h3" | "bold" | "italic" | "link" | "ul" | "ol" | "quote" | "code" | "image" | "table";
 
-const ORDER: RichAction[] = ["h2", "h3", "bold", "italic", "link", "ul", "ol", "quote", "code", "image"];
+export const ORDER: RichAction[] = [
+  "h2",
+  "h3",
+  "bold",
+  "italic",
+  "link",
+  "ul",
+  "ol",
+  "quote",
+  "code",
+  "image",
+  "table",
+];
 
 export function isActive(editor: Editor, a: RichAction): boolean {
   switch (a) {
@@ -31,11 +53,19 @@ export function isActive(editor: Editor, a: RichAction): boolean {
     case "code":
       return editor.isActive("code") || editor.isActive("codeBlock");
     case "image":
+    case "table":
       return false;
   }
 }
 
-const FACE: Record<RichAction, ReactNode> = {
+/** A table cell holds one line of text, so only these buttons do something there. */
+const IN_CELL: RichAction[] = ["bold", "italic", "link", "code", "table"];
+
+const TABLE_ACTIONS = Object.keys(t.rich.tableActions) as TableAction[];
+export const isTableAction = (id: string): id is TableAction => id in t.rich.tableActions;
+
+/** What each button shows. The Markdown toolbar uses the same faces, so switching mode moves nothing. */
+export const FACE: Record<RichAction, ReactNode> = {
   h2: "H2",
   h3: "H3",
   bold: <strong>B</strong>,
@@ -46,6 +76,7 @@ const FACE: Record<RichAction, ReactNode> = {
   quote: <QuoteIcon size={18} />,
   code: <CodeIcon size={18} />,
   image: <FilesIcon size={18} />,
+  table: <TableIcon size={18} />,
 };
 
 /** Buttons above a visual editor. `actions` limits them to what that editor can hold. */
@@ -58,7 +89,7 @@ export function RichToolbar({
 }: {
   editor: Editor | null;
   disabled: boolean;
-  onAction: (a: RichAction) => void;
+  onAction: (a: RichAction | TableAction) => void;
   actions?: RichAction[];
   label?: string;
 }) {
@@ -71,16 +102,28 @@ export function RichToolbar({
     };
   }, [editor]);
 
+  const cell = editor ? tableState(editor) : null;
+
   return (
     <EditorToolbar
       label={label}
-      onAction={(id) => onAction(id as RichAction)}
+      onAction={(id) => onAction(id as RichAction | TableAction)}
       items={actions.map((a) => ({
         id: a,
-        label: t.toolbar[a].label,
+        label: a === "table" && cell ? t.rich.tableEdit : t.toolbar[a].label,
         face: FACE[a],
-        disabled: disabled || !editor,
-        pressed: a === "image" ? undefined : editor ? isActive(editor, a) : false,
+        disabled: disabled || !editor || (!!cell && !IN_CELL.includes(a)),
+        pressed: a === "image" || a === "table" ? undefined : editor ? isActive(editor, a) : false,
+        menu:
+          a === "table" && cell
+            ? TABLE_ACTIONS.map((id) => ({
+                id,
+                label: t.rich.tableActions[id],
+                disabled:
+                  (id === "deleteRow" && !cell.canDeleteRow) ||
+                  (id === "deleteColumn" && !cell.canDeleteColumn),
+              }))
+            : undefined,
       }))}
     />
   );

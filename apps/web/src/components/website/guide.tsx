@@ -4,6 +4,8 @@ import { Button, Dialog, DialogClose, DialogContent, DialogTrigger, Field, Selec
 import { useState, type ReactNode } from "react";
 import type { ErrorRow, FieldRow, WebsiteReference } from "../../lib/website-reference";
 import {
+  categoriesAnswer,
+  categoriesRequest,
   envExample,
   errorAnswer,
   LANGUAGES,
@@ -26,6 +28,7 @@ const SECTIONS = [
   ["website-key", t.keyTitle],
   ["website-list", t.listTitle],
   ["website-post", t.postTitle],
+  ["website-categories", t.categoriesTitle],
   ["website-pictures", t.picturesTitle],
   ["website-errors", t.errorsTitle],
   ["website-copy", t.copyTitle],
@@ -250,6 +253,33 @@ export function WebsiteGuide({
         <Address label={t.postAddress} value={`${address}/{slug}`} />
         <Fields title={t.query} rows={reference.slug} />
         <Fields title={t.postFields} rows={reference.text} />
+      </Part>
+
+      <Part
+        id="website-categories"
+        title={t.categoriesTitle}
+        aside={
+          <>
+            <CodePanel
+              title={t.request}
+              label={`${t.request}: ${t.categoriesTitle}`}
+              panels={request(categoriesRequest)}
+              value={language}
+              onValueChange={setLanguage}
+            />
+            <CodePanel
+              title={t.answer}
+              label={`${t.answer}: ${t.categoriesTitle}`}
+              panels={answers(categoriesAnswer(), reference.errors, [401, 429, 503])}
+            />
+          </>
+        }
+      >
+        <Words>{t.categoriesBody}</Words>
+        <Address label={t.categoriesAddress} value={`${host}/api/content/v1/${app}/categories`} />
+        <Fields title={t.categoriesFields} rows={reference.categories} />
+        <Words>{t.categoriesFilter}</Words>
+        <Words>{t.categoriesRenamed}</Words>
       </Part>
 
       <Part id="website-pictures" title={t.picturesTitle}>

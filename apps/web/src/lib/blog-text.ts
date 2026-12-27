@@ -8,6 +8,11 @@ export const blogText = {
   allApps: "All apps",
   statusLabel: "Status",
   allStatuses: "Any status",
+  /** Two names and a number: more would push the other columns off the table. */
+  websites: (names: string[], unnamed: number) => {
+    const more = Math.max(0, names.length - 2) + unnamed;
+    return `${names.slice(0, 2).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  },
   authorLabel: "Author",
   allAuthors: "Any author",
   apply: "Apply filters",
@@ -17,10 +22,10 @@ export const blogText = {
   writeFailed: "The editor could not be opened. Try again.",
   writeOffline: "The Studio could not be reached. Check your connection and try again.",
   statuses: {
-    hidden: "Hidden",
+    hidden: "Draft",
     in_review: "In review",
     scheduled: "Scheduled",
-    visible: "Visible",
+    visible: "Published",
     failed: "Failed to publish",
   },
   untitled: "Untitled post",
@@ -33,6 +38,9 @@ export const blogText = {
   next: "Next page",
   tabsLabel: "Posts by status",
   allTab: "All",
+  /** Tabs whose name is not the status of one post. */
+  draftsTab: "Drafts",
+  trashTab: "Trash",
   tableLabel: "Posts",
   columns: {
     title: "Post",
@@ -59,31 +67,31 @@ export const blogText = {
   bulkLabel: "Actions for the selected posts",
   bulk: {
     visible: {
-      button: "Make visible",
-      title: (n: number) => (n === 1 ? "Make this post visible?" : `Make ${n} posts visible?`),
+      button: "Publish",
+      title: (n: number) => (n === 1 ? "Publish this post?" : `Publish ${n} posts?`),
       /** `site` is null when posts are kept in the Studio. */
       body: (site: string | null) =>
         site === null
-          ? "Each post is saved with the text now in its editor, including changes nobody has saved yet. A scheduled post becomes visible now instead of at its time."
+          ? "Each post is saved with the text now in its editor, including changes nobody has saved yet. A scheduled post is published now instead of at its time."
           : `Each post is committed with the text now in its editor, including changes nobody has saved yet. A scheduled post goes out now instead of at its time. The posts go live on ${site} after the next site deploy.`,
-      doing: (at: number, n: number) => `Making visible, ${at} of ${n}...`,
-      done: (n: number) => (n === 1 ? "1 post is now visible" : `${n} posts are now visible`),
+      doing: (at: number, n: number) => `Publishing, ${at} of ${n}...`,
+      done: (n: number) => (n === 1 ? "1 post published" : `${n} posts published`),
     },
     hidden: {
-      button: "Hide",
-      title: (n: number) => (n === 1 ? "Hide this post?" : `Hide ${n} posts?`),
+      button: "Switch to draft",
+      title: (n: number) => (n === 1 ? "Switch this post to draft?" : `Switch ${n} posts to draft?`),
       body: (site: string | null) =>
         site === null
-          ? "Each post is saved as hidden again, with the text now in its editor."
+          ? "Each post is saved as a draft again, with the text now in its editor."
           : `Each post is committed as a draft again. The posts leave ${site} after the next site deploy.`,
-      doing: (at: number, n: number) => `Hiding, ${at} of ${n}...`,
-      done: (n: number) => (n === 1 ? "1 post is now hidden" : `${n} posts are now hidden`),
+      doing: (at: number, n: number) => `Switching to draft, ${at} of ${n}...`,
+      done: (n: number) => (n === 1 ? "1 post is a draft again" : `${n} posts are drafts again`),
     },
     cancel_schedule: {
       button: "Cancel schedule",
       title: (n: number) => (n === 1 ? "Cancel this post's schedule?" : `Cancel the schedule of ${n} posts?`),
       body: () =>
-        "The posts stay in the Studio as hidden and do not go out by themselves. Their times are not kept.",
+        "The posts stay in the Studio as drafts and do not go out by themselves. Their times are not kept.",
       doing: (at: number, n: number) => `Cancelling, ${at} of ${n}...`,
       done: (n: number) => (n === 1 ? "1 schedule cancelled" : `${n} schedules cancelled`),
     },
@@ -108,14 +116,25 @@ export const blogText = {
   emptyBodyCannot: "Nobody has written a post for the apps you can reach yet.",
   noMatchTitle: "No posts match",
   noMatchBody: "Nothing fits the search and filters you chose. Clear them to see every post you can reach.",
+  tabEmptyTitle: "Nothing here now",
+  tabEmptyBody: (status: string) => `None of the posts you can reach has the status "${status}".`,
   drafts: {
-    title: "Drafts",
     emptyTitle: "No drafts",
-    emptyBodyCan: "A post you start is listed here until it is sent for review, scheduled or made visible.",
-    emptyBodyCannot: "Posts that are hidden from the site are listed here. The apps you can reach have none.",
-    noMatchTitle: "No drafts match",
-    noMatchBody:
-      "Nothing fits the search and filters you chose. Clear them to see every draft you can reach.",
+    emptyBodyCan: "A post you start is listed here until it is sent for review, scheduled or published.",
+    emptyBodyCannot: "Posts that are not published yet are listed here. The apps you can reach have none.",
+  },
+  trash: {
+    label: "Posts in the trash",
+    emptyTitle: "The trash is empty",
+    emptyBody: "Posts you delete are listed here. Restoring one brings back its last saved version.",
+    deleted: "Deleted",
+    actions: "Actions",
+    line: (app: string, when: string) => `${app}, deleted ${when}`,
+    restore: "Restore",
+    restoring: "Restoring...",
+    restored: "Restored.",
+    failed: "The post could not be restored.",
+    offline: "The Studio could not be reached. Nothing was changed.",
   },
   loadError:
     "The posts could not be read from the database. Try again; if it keeps failing, check the Studio's health page.",

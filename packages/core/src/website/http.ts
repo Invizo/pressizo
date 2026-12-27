@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { hmac, safeEqual } from "../auth/hash";
+import { FIELD_LIMITS } from "../blog/limits";
 import { renderForWebsite } from "../blog/markdown";
 import { getSiteProfile } from "../site/store";
 import {
@@ -13,6 +14,7 @@ import {
 } from "./guard";
 import {
   picturesOf,
+  readVisibleCategories,
   readVisiblePicture,
   readVisiblePost,
   readVisiblePosts,
@@ -30,6 +32,7 @@ const SENDING_MS = 30_000;
 const DAY_SECONDS = 86_400;
 
 export const LIMIT_MESSAGE = `"limit" has to be a whole number from 1 to ${MOST_ON_A_PAGE}.`;
+const CATEGORY_MESSAGE = `"category" has to be the "category" of a post: 1 to ${FIELD_LIMITS.tag} characters on one line.`;
 const bad = (message: string) => refusal(400, "invalid_input", message);
 const tagOf = (content: string) =>
   `"${createHash("sha256").update(content).digest("base64url").slice(0, 27)}"`;
@@ -84,10 +87,23 @@ function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: Reado
           height: cover.height,
         }
       : null,
+    category: row.category,
     tags: row.tags,
     seoTitle: row.seoTitle,
     canonicalUrl: row.canonicalUrl,
   };
+}
+
+/** The database refuses a text with a zero character, so what no post can have is turned away before. */
+const isCategory = (name: string) =>
+  // eslint-disable-next-line no-control-regex
+  name !== "" && name.length <= FIELD_LIMITS.tag && !/[\u0000-\u001f\u007f]/.test(name);
+
+/** An answer with a mark made from its content, or 304 for who has that content. */
+function marked(request: Request, value: unknown): Response {
+  const content = JSON.stringify(value);
+  const etag = tagOf(content);
+  return hasIt(request, etag) ? sameAsBefore(keyed(etag)) : jsonAnswer(request, etag, content);
 }
 
 export function answerPosts(deps: WebsiteDeps, request: Request, app: string): Promise<Response> {
@@ -101,16 +117,24 @@ export function answerPosts(deps: WebsiteDeps, request: Request, app: string): P
     if (sent !== null && !after)
       return bad('"cursor" has to be the "nextCursor" of an answer of this Studio for the same app.');
 
-    const rows = await readVisiblePosts(deps.db, app, limit, after);
+    const category = query.get("category")?.trim() ?? null;
+    if (category !== null && !isCategory(category)) return bad(CATEGORY_MESSAGE);
+
+    const rows = await readVisiblePosts(deps.db, app, limit, after, category);
     const page = rows.slice(0, limit);
     const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), page);
-    const content = JSON.stringify({
+    return marked(request, {
       posts: page.map((row) => listed(deps, app, row, pictures)),
       nextCursor: rows.length > limit ? cursorFor(deps.secret, app, page.at(-1)!) : null,
     });
-    const etag = tagOf(content);
-    return hasIt(request, etag) ? sameAsBefore(keyed(etag)) : jsonAnswer(request, etag, content);
   });
+}
+
+/** For a menu on the website: the categories its visible posts have, with the number of posts. */
+export function answerCategories(deps: WebsiteDeps, request: Request, app: string): Promise<Response> {
+  return withKey(deps, request, app, async () =>
+    marked(request, { categories: await readVisibleCategories(deps.db, app) }),
+  );
 }
 
 /** Raised when the HTML of an unchanged post would come out differently, so websites do not keep the old one. */

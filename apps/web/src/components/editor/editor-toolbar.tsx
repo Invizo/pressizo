@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@studio/ui";
+import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@studio/ui";
 import { useRef, useState, type ReactNode } from "react";
 
 export type ToolbarItem = {
@@ -15,6 +15,8 @@ export type ToolbarItem = {
   expanded?: boolean;
   /** The keys that do the same: as the tooltip shows them, and as `aria-keyshortcuts` wants them. */
   shortcut?: [string, string] | undefined;
+  /** Makes the button open a menu; `onAction` then gets the id of the chosen entry, once the menu has closed. */
+  menu?: { id: string; label: string; disabled?: boolean }[] | undefined;
 };
 
 const button =
@@ -39,6 +41,7 @@ export function EditorToolbar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+  const chosen = useRef<string | null>(null);
   // A disabled button cannot take focus, so the tab stop moves to the nearest one that can.
   const usable = (i: number) => !!items[i] && !items[i].disabled;
   const stop = usable(current)
@@ -62,7 +65,14 @@ export function EditorToolbar({
     // Enter clicks a button on key down, and the key press that follows would land in the text the action just
     // focused (adding a line). Run the action here and cancel the key press instead.
     const target = e.target as HTMLElement;
-    if (e.key === "Enter" && target instanceof HTMLButtonElement && target.dataset.action) {
+    // Keys pressed in an open menu belong to the menu.
+    if (!bar.current?.contains(target)) return;
+    if (
+      e.key === "Enter" &&
+      target instanceof HTMLButtonElement &&
+      target.dataset.action &&
+      !target.ariaHasPopup
+    ) {
       e.preventDefault();
       if (!target.disabled) onAction(target.dataset.action);
       return;
@@ -84,25 +94,54 @@ export function EditorToolbar({
       className={cn("flex flex-wrap items-center gap-0.5", className)}
       onKeyDown={onKeyDown}
     >
-      {items.map((item, i) => (
-        <button
-          key={item.id}
-          type="button"
-          data-action={item.id}
-          disabled={item.disabled}
-          aria-label={item.label}
-          title={item.shortcut ? `${item.label} (${item.shortcut[0]})` : item.label}
-          aria-keyshortcuts={item.shortcut?.[1]}
-          aria-pressed={item.pressed}
-          aria-expanded={item.expanded}
-          tabIndex={i === stop ? 0 : -1}
-          onFocus={() => setCurrent(i)}
-          onClick={() => onAction(item.id)}
-          className={button}
-        >
-          {item.face}
-        </button>
-      ))}
+      {items.map((item, i) => {
+        const face = (
+          <button
+            key={item.id}
+            type="button"
+            data-action={item.id}
+            disabled={item.disabled}
+            aria-label={item.label}
+            title={item.shortcut ? `${item.label} (${item.shortcut[0]})` : item.label}
+            aria-keyshortcuts={item.shortcut?.[1]}
+            aria-pressed={item.pressed}
+            aria-expanded={item.expanded}
+            tabIndex={i === stop ? 0 : -1}
+            onFocus={() => setCurrent(i)}
+            onClick={item.menu ? undefined : () => onAction(item.id)}
+            className={button}
+          >
+            {item.face}
+          </button>
+        );
+        if (!item.menu) return face;
+        return (
+          <DropdownMenu key={item.id}>
+            <DropdownMenuTrigger asChild>{face}</DropdownMenuTrigger>
+            <DropdownMenuContent
+              onCloseAutoFocus={(e) => {
+                if (!chosen.current) return;
+                // The action puts the focus where it belongs, so the menu does not take it back to the button.
+                e.preventDefault();
+                onAction(chosen.current);
+                chosen.current = null;
+              }}
+            >
+              {item.menu.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.id}
+                  disabled={entry.disabled ?? false}
+                  onSelect={() => {
+                    chosen.current = entry.id;
+                  }}
+                >
+                  {entry.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      })}
     </div>
   );
 }

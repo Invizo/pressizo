@@ -54,7 +54,7 @@ async function saveVersion(page: Page, text: string, nth: number) {
   await markdownMode(page);
   await body(page).fill(text);
   await page.getByRole("button", { name: "Save to GitHub" }).click();
-  await expect(page.locator('[data-testid="save-note"]')).toContainText("Saved to GitHub");
+  await expect(page.locator('[data-testid="autosave-status"]')).toContainText("Saved to GitHub");
   await expect.poll(async () => (await files())[PATH]).toContain(text);
   expect(nth).toBeGreaterThan(0);
 }
@@ -102,7 +102,15 @@ test("history lists every save, compares an older version with now, and restores
   await expect(items(page).first()).toContainText("Restore the version of");
 });
 
-test("delete asks for the word DELETE, commits the delete, and the post can be restored from Deleted posts", async ({
+const openTrash = async (page: Page) => {
+  await page
+    .getByRole("navigation", { name: "Posts by status" })
+    .getByRole("link", { name: "Trash", exact: true })
+    .click();
+  await page.waitForURL(/status=trash$/);
+};
+
+test("delete asks for the word DELETE, commits the delete, and the post can be restored from the trash", async ({
   page,
 }) => {
   await threeVersions(page);
@@ -121,15 +129,17 @@ test("delete asks for the word DELETE, commits the delete, and the post can be r
   expect((await files())[PATH]).toBeUndefined();
   await expect(page.locator('[data-testid="post-list"]:visible')).toHaveCount(0);
 
-  const deleted = page.locator('[data-testid="deleted-posts"]:visible');
-  await expect(deleted).toContainText("Sync stock");
-  await deleted.getByRole("button", { name: "Restore post" }).click();
-  await expect(deleted).toHaveCount(0, { timeout: 10_000 });
+  await openTrash(page);
+  const trash = page.locator('[data-testid="trash"]:visible');
+  await expect(trash).toContainText("Sync stock");
+  await trash.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("heading", { name: "The trash is empty" })).toBeVisible({ timeout: 10_000 });
   expect((await files())[PATH]).toContain("Version three");
+  await page.goto("/posts");
   await expect(page.locator('[data-testid="post-list"]:visible')).toContainText("Sync stock");
 });
 
-test("with several deleted posts, Restore updates both lists without a reload", async ({ page }) => {
+test("with several posts in the trash, Restore updates the list without a reload", async ({ page }) => {
   await withDb(async (sql) => {
     await sql`insert into posts (app_slug, slug, title, description, date, body, status, author_name)
       values ('histapp', 'sync-orders', 'Sync orders', 'How orders arrive.', '2027-01-06', 'Orders', 'hidden', 'Ana')`;
@@ -138,7 +148,7 @@ test("with several deleted posts, Restore updates both lists without a reload", 
     await page.goto("/posts");
     await page.getByRole("link", { name: title }).first().click();
     await page.getByRole("button", { name: "Save to GitHub" }).click();
-    await expect(page.locator('[data-testid="save-note"]')).toContainText("Saved to GitHub");
+    await expect(page.locator('[data-testid="autosave-status"]')).toContainText("Saved to GitHub");
     await page.locator('[data-testid="delete"]:visible summary').click();
     await page.getByRole("button", { name: "Delete post" }).click();
     const dialog = page.getByRole("dialog");
@@ -147,11 +157,19 @@ test("with several deleted posts, Restore updates both lists without a reload", 
     await page.waitForURL(/\/posts$/);
   }
 
-  const deleted = page.locator('[data-testid="deleted-posts"]:visible');
-  await expect(deleted.getByRole("listitem")).toHaveCount(2);
-  await deleted.getByRole("listitem").filter({ hasText: "Sync stock" }).getByRole("button").click();
-  await expect(deleted.getByRole("listitem")).toHaveCount(1, { timeout: 10_000 });
-  await expect(deleted).toContainText("Sync orders");
+  await openTrash(page);
+  const rows = page.locator('[data-testid="trash"]:visible tbody tr');
+  await expect(rows).toHaveCount(2);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("searchbox", { name: "Search posts" }).fill("orders");
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("searchbox", { name: "Search posts" }).fill("");
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "Sync stock" }).getByRole("button").click();
+  await expect(rows).toHaveCount(1, { timeout: 10_000 });
+  await expect(rows).toContainText("Sync orders");
+  await page.goto("/posts");
   await expect(page.locator('[data-testid="post-list"]:visible')).toContainText("Sync stock");
 });
 

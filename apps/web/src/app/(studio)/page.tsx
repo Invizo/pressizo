@@ -19,6 +19,7 @@ import { HomeFilters } from "../../components/home/filters";
 import { OwnItems } from "../../components/home/own-items";
 import { PageHeader } from "../../components/page-header";
 import { dayRange } from "../../lib/chart";
+import { chosenApp } from "../../lib/chosen-app";
 import { guardPage } from "../../lib/guard";
 import { homeText as t } from "../../lib/home-text";
 import { visibleHrefs } from "../../lib/nav";
@@ -55,7 +56,8 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
   const daysRaw = Number(one(query.days));
   const days: Period = daysRaw === 7 || daysRaw === 90 ? daysRaw : 30;
   const appOptions = await listAppOptions(db(), session.member.appScope);
-  const app = appOptions.find((a) => a.slug === one(query.app))?.slug ?? null;
+  const wanted = await chosenApp(one(query.app), appOptions);
+  const app = appOptions.find((a) => a.slug === wanted)?.slug ?? null;
   const dayBack = (periods: number) => todayIn(zone, new Date(now.getTime() - periods * days * DAY_MS));
   return (
     <>

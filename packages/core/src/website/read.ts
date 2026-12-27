@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { media, posts, postSites } from "../db/schema";
 import { extractImages } from "../blog/checks";
+import { dateThere, isOnSite, onSite, slugThere } from "../blog/sites";
 import { blogFileName } from "../media/names";
 import { imageUrl, matchImageUrl, SLUG_PATTERN, type SiteProfile } from "../site/profile";
 
@@ -14,12 +15,10 @@ import { imageUrl, matchImageUrl, SLUG_PATTERN, type SiteProfile } from "../site
 type Read = Pick<Db, "select" | "selectDistinct">;
 type Site = Pick<SiteProfile, "imageUrl"> | null;
 
-/** The post's row for a website that is not its main one. Without it the post's own columns count. */
-const onSite = (app: string) =>
-  and(eq(postSites.postId, posts.id), eq(postSites.appSlug, app), ne(posts.appSlug, app));
-
-const slugThere = sql<string>`coalesce(${postSites.slug}, ${posts.slug})`;
-const dateThere = sql<string>`coalesce(${postSites.date}, ${posts.date})`;
+/** The website's own. A post without one there has none, whatever its main website says. */
+const categoryThere = sql<
+  string | null
+>`case when ${postSites.id} is null then ${posts.category} else ${postSites.category} end`;
 
 const inList = {
   id: posts.id,
@@ -32,23 +31,25 @@ const inList = {
   updatedAt: posts.updatedAt,
   cover: posts.cover,
   coverAlt: posts.coverAlt,
+  category: categoryThere,
   tags: sql<string[]>`case when ${postSites.id} is null then ${posts.tags} else ${postSites.tags} end`,
   seoTitle: posts.seoTitle,
   canonicalUrl: posts.canonicalUrl,
 } as const;
 
 /** Goes with a left join on `onSite(app)`. */
-const visible = (app: string) =>
-  and(
-    or(eq(posts.appSlug, app), isNotNull(postSites.id)),
-    eq(posts.status, "visible"),
-    isNull(posts.deletedAt),
-  );
+const visible = (app: string) => and(isOnSite(app), eq(posts.status, "visible"), isNull(posts.deletedAt));
 
 export type Place = { date: string; id: string };
 
 /** One more than asked for, so the caller knows whether another page follows. */
-export function readVisiblePosts(db: Read, app: string, limit: number, after: Place | null) {
+export function readVisiblePosts(
+  db: Read,
+  app: string,
+  limit: number,
+  after: Place | null,
+  category: string | null = null,
+) {
   return db
     .select(inList)
     .from(posts)
@@ -56,6 +57,7 @@ export function readVisiblePosts(db: Read, app: string, limit: number, after: Pl
     .where(
       and(
         visible(app),
+        category === null ? undefined : eq(categoryThere, category),
         after ? sql`(${dateThere}, ${posts.id}) < (${after.date}::date, ${after.id}::uuid)` : undefined,
       ),
     )
@@ -63,6 +65,20 @@ export function readVisiblePosts(db: Read, app: string, limit: number, after: Pl
     .limit(limit + 1);
 }
 export type ListedPost = Awaited<ReturnType<typeof readVisiblePosts>>[number];
+
+/**
+ * The categories visible posts have, by name. Counted from the posts and not read from the list on Integrations, which
+ * can name something that is not published yet.
+ */
+export function readVisibleCategories(db: Read, app: string): Promise<{ name: string; posts: number }[]> {
+  return db
+    .select({ name: sql<string>`${categoryThere}`, posts: sql<number>`count(*)::int` })
+    .from(posts)
+    .leftJoin(postSites, onSite(app))
+    .where(and(visible(app), isNotNull(categoryThere)))
+    .groupBy(categoryThere)
+    .orderBy(asc(sql`lower(${categoryThere})`), asc(categoryThere));
+}
 
 export async function readVisiblePost(db: Read, app: string, slug: string) {
   if (!SLUG_PATTERN.test(slug)) return null;

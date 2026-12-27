@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { media, posts } from "../db/schema";
 import type { Db } from "../db/client";
 import { newWebsiteState, PLACES, type WebsiteDeps } from "./guard";
-import { answerPicture, answerPost, answerPosts } from "./http";
+import { answerCategories, answerPicture, answerPost, answerPosts } from "./http";
 import { endWebsiteKey, pauseWebsiteAccess } from "./keys";
 import { websiteOpenApi } from "./openapi";
 import { ask, createWebsiteFixture, type WebsiteFixture } from "./testing";
@@ -140,6 +140,75 @@ describe("the list", () => {
       const res = await list(`?cursor=${wrong}`);
       expect([wrong, res.status]).toEqual([wrong, 400]);
       expect(await res.text()).toContain("cursor");
+    }
+  });
+});
+
+describe("categories", () => {
+  const categories = (k: string | null = key, app = "shop", init: Parameters<typeof ask>[2] = {}) =>
+    answerCategories(deps, ask(`${app}/categories`, k, init), app);
+
+  it("are on every post, null where there is none", async () => {
+    await fx.addPost({ slug: "guide", category: "Guides", date: "2027-01-02" });
+    await fx.addPost({ slug: "plain", date: "2027-01-01" });
+    const { posts: listed } = (await (await list()).json()) as { posts: { category: string | null }[] };
+    expect(listed.map((p) => p.category)).toEqual(["Guides", null]);
+    expect(await (await one("guide")).json()).toMatchObject({ post: { category: "Guides" } });
+  });
+
+  it("are listed by name with the number of visible posts, and nothing of drafts", async () => {
+    await fx.auth.temp
+      .sql`insert into app_terms (app_slug, kind, name) values ('shop', 'category', 'Set up only')`;
+    await fx.addPost({ slug: "a", category: "News" });
+    await fx.addPost({ slug: "b", category: "Guides" });
+    await fx.addPost({ slug: "c", category: "Guides" });
+    await fx.addPost({ slug: "d" });
+    await fx.addPost({ slug: "e", category: "Drafts only", status: "hidden" });
+    await fx.addPost({ slug: "f", category: "Planned", status: "scheduled" });
+    await fx.addPost({ slug: "g", category: "Deleted", deletedAt: new Date() });
+    await fx.addPost({ slug: "h", category: "Elsewhere", appSlug: "notes" });
+    const res = await categories();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      categories: [
+        { name: "Guides", posts: 2 },
+        { name: "News", posts: 1 },
+      ],
+    });
+    const etag = res.headers.get("etag")!;
+    expect((await categories(key, "shop", { headers: { "if-none-match": etag } })).status).toBe(304);
+  });
+
+  it("need a key of that very app", async () => {
+    expect((await categories(null)).status).toBe(401);
+    const other = await categories(key, "notes");
+    expect([other.status, await other.text()]).toEqual([404, await (await one("never-there")).text()]);
+    expect((await categories(key, "shop", { method: "POST" })).status).toBe(405);
+  });
+
+  it("narrow the list, page by page, to the posts of one", async () => {
+    for (let i = 1; i <= 5; i++)
+      await fx.addPost({ slug: `p${i}`, date: "2027-01-02", category: i % 2 ? "Tips & tricks" : "News" });
+    await fx.addPost({ slug: "hidden", category: "Tips & tricks", status: "hidden" });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await list(`?limit=2&category=Tips%20%26%20tricks${cursor ? `&cursor=${cursor}` : ""}`);
+      const page = (await res.json()) as { posts: { slug: string }[]; nextCursor: string | null };
+      seen.push(...page.posts.map((p) => p.slug));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen.sort()).toEqual(["p1", "p3", "p5"]);
+    // Written exactly as in the answer, so the number in the list of categories is right.
+    expect(await slugs(await list("?category=news"))).toEqual([]);
+    expect(await slugs(await list("?category=Nobody"))).toEqual([]);
+  });
+
+  it("are refused by name when it cannot be one", async () => {
+    for (const wrong of ["", "%20", "%00", "a%0Ab", "a".repeat(41)]) {
+      const res = await list(`?category=${wrong}`);
+      expect([wrong, res.status]).toEqual([wrong, 400]);
+      expect(await res.text()).toContain("category");
     }
   });
 });

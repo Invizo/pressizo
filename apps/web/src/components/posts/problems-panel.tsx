@@ -1,6 +1,7 @@
 import type { Problem } from "@studio/core/blog/checks";
 import { Button } from "@studio/ui";
 import { useEditorWords } from "./editor-words";
+import { PANEL, PANEL_TITLE } from "./panel";
 
 /** What stops the post from going to GitHub, in the words a writer can act on. Each problem is named once. */
 export function ProblemsPanel({
@@ -14,16 +15,9 @@ export function ProblemsPanel({
   disabled: boolean;
 }) {
   const t = useEditorWords();
-  if (problems.length === 0) {
-    return (
-      <p className="text-sm text-text-2" data-testid="problems-none">
-        {t.problemsNone}
-      </p>
-    );
-  }
   return (
-    <section aria-labelledby="problems-title" className="grid gap-2" data-testid="problems">
-      <h2 id="problems-title" className="text-md font-strong">
+    <section aria-labelledby="problems-title" className={PANEL} data-testid="problems">
+      <h2 id="problems-title" className={PANEL_TITLE}>
         {t.problemsTitle}
       </h2>
       <ul className="grid gap-2">

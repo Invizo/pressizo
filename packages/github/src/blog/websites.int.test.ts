@@ -10,10 +10,10 @@ import type { GuardSession } from "@studio/core/rbac/authorize";
 import { STUDIO_SITE, storeStorage } from "@studio/core/site/storage";
 import { getSiteProfile, storeSiteProfile } from "@studio/core/site/store";
 import { newWebsiteState } from "@studio/core/website/guard";
-import { answerPicture, answerPost, answerPosts } from "@studio/core/website/http";
+import { answerCategories, answerPicture, answerPost, answerPosts } from "@studio/core/website/http";
 import { ask, createWebsiteFixture, type WebsiteFixture } from "@studio/core/website/testing";
 import { actorOf } from "./create";
-import { deletePost, restoreDeleted } from "./history";
+import { deletePost, listDeleted, restoreDeleted } from "./history";
 import { movePost } from "./move";
 import { savePost, type PostDeps } from "./save";
 import { makeHidden, makeVisible, publishDuePost, schedulePost } from "./visibility";
@@ -101,9 +101,9 @@ async function onBoth(over: Partial<typeof posts.$inferInsert> = {}) {
   return id;
 }
 
-type Listed = { slug: string; date: string; tags: string[] };
-async function list(app: "shop" | "notes") {
-  const res = await answerPosts(fx.deps, ask(`${app}/posts`, keys[app]), app);
+type Listed = { slug: string; date: string; category: string | null; tags: string[] };
+async function list(app: "shop" | "notes", query = "") {
+  const res = await answerPosts(fx.deps, ask(`${app}/posts${query}`, keys[app]), app);
   return ((await res.json()) as { posts: Listed[] }).posts;
 }
 const read = (app: "shop" | "notes", slug: string) =>
@@ -253,6 +253,26 @@ describe("what each website reads", () => {
     expect((await read("shop", "stock-notes")).status).toBe(404);
   });
 
+  it("gets its own category, and finds the post by that one only", async () => {
+    const id = await onBoth();
+    await show(id);
+    const counted = async (app: "shop" | "notes") =>
+      (await answerCategories(fx.deps, ask(`${app}/categories`, keys[app]), app)).json();
+    expect((await list("shop")).map((p) => p.category)).toEqual(["News"]);
+    expect((await list("notes")).map((p) => p.category)).toEqual(["Guides"]);
+    expect(await list("notes", "?category=Guides")).toHaveLength(1);
+    expect(await list("notes", "?category=News")).toEqual([]);
+    expect(await counted("shop")).toEqual({ categories: [{ name: "News", posts: 1 }] });
+    expect(await counted("notes")).toEqual({ categories: [{ name: "Guides", posts: 1 }] });
+
+    // None on the second website is none, not the one of the main website.
+    await draft(id, { category: "Not saved", sites: [notes({ category: "" })] });
+    expect((await list("shop")).map((p) => p.category)).toEqual(["News"]);
+    await save(id);
+    expect((await list("notes")).map((p) => p.category)).toEqual([null]);
+    expect(await counted("notes")).toEqual({ categories: [] });
+  });
+
   it("orders and pages by the date of that website", async () => {
     const id = await onBoth();
     await show(id);
@@ -360,6 +380,19 @@ describe("deleting", () => {
     expect(await restoreDeleted(deps, SHOP_ONLY, actorOf(SHOP_ONLY), id)).toMatchObject({ status: 403 });
     expect(await restoreDeleted(deps, OWNER, actorOf(OWNER), id)).toMatchObject({ ok: true });
     expect(await sites(id)).toEqual([notes()]);
+  });
+
+  it("lists it in the trash of each website, and of no other", async () => {
+    const id = await onBoth();
+    expect(await deletePost(deps, OWNER, actorOf(OWNER), id, "DELETE")).toMatchObject({ ok: true });
+    const trash = async (app?: string, session = OWNER) =>
+      (await listDeleted(deps, session, { app })).items.map((p) => [p.appName, p.sites, p.otherSites]);
+    const listed = [["Shop", [{ slug: "notes", name: "Notes" }], 0]];
+    expect(await trash()).toEqual(listed);
+    expect(await trash("notes")).toEqual(listed);
+    expect(await trash("third")).toEqual([]);
+    expect(await trash("shop", SHOP_ONLY)).toEqual([["Shop", [], 1]]);
+    expect(await trash("notes", SHOP_ONLY)).toEqual([]);
   });
 
   it("does not bring it back over another post's address", async () => {

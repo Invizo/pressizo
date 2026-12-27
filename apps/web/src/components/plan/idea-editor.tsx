@@ -5,10 +5,11 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { blogExtensions, ideaExtensions } from "../../lib/editor/extensions";
 import { normalizeBody } from "../../lib/editor/roundtrip";
+import { insertTable, runTableAction, type TableAction } from "../../lib/editor/table";
 import { planText as t } from "../../lib/plan-text";
 import { editorBar, editorFrame } from "../editor/editor-toolbar";
 import { LinkPanel } from "../editor/link-panel";
-import { RichToolbar, type RichAction } from "../posts/rich-toolbar";
+import { isTableAction, RichToolbar, type RichAction } from "../posts/rich-toolbar";
 
 /** The text fills its half of the frame, so its own focus outline marks that half. */
 const EDITABLE = "rounded-md p-3 focus-visible:-outline-offset-2";
@@ -22,7 +23,18 @@ const HOLDS = {
   },
   post: {
     extensions: () => blogExtensions(),
-    actions: ["h2", "h3", "bold", "italic", "link", "ul", "ol", "quote", "code"] satisfies RichAction[],
+    actions: [
+      "h2",
+      "h3",
+      "bold",
+      "italic",
+      "link",
+      "ul",
+      "ol",
+      "quote",
+      "code",
+      "table",
+    ] satisfies RichAction[],
     className: `post-preview-body min-h-66 ${EDITABLE}`,
   },
 } as const;
@@ -135,8 +147,9 @@ export const IdeaEditor = forwardRef<IdeaEditorHandle, Props>(function IdeaEdito
     [editor],
   );
 
-  function action(a: RichAction) {
+  function action(a: RichAction | TableAction) {
     if (!editor) return;
+    if (isTableAction(a)) return runTableAction(editor, a);
     const chain = editor.chain().focus();
     if (a === "h2") chain.toggleHeading({ level: 2 }).run();
     else if (a === "h3") chain.toggleHeading({ level: 3 }).run();
@@ -147,6 +160,10 @@ export const IdeaEditor = forwardRef<IdeaEditorHandle, Props>(function IdeaEdito
     else if (a === "ol") chain.toggleOrderedList().run();
     else if (a === "quote") chain.toggleBlockquote().run();
     else if (a === "link") setLinkOpen(true);
+    else if (a === "table") {
+      insertTable(editor);
+      editor.commands.focus();
+    }
   }
 
   return (

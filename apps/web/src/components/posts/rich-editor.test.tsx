@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { Editor } from "@tiptap/core";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BodyEditor } from "./rich-editor";
+
+// jsdom has no layout; ProseMirror asks for rectangles when it scrolls the selection into view.
+const rects = { getClientRects: () => [], getBoundingClientRect: () => new DOMRect() };
+Object.assign(Range.prototype, rects);
+Object.assign(Text.prototype, rects);
 
 afterEach(cleanup);
 
@@ -52,13 +58,44 @@ describe("BodyEditor", () => {
   });
 
   it("opens unsupported syntax in Markdown mode with the text exactly as stored", () => {
-    const body = "| a | b |\n|---|---|\n| 1 | 2 |";
+    const body = "Some <kbd>raw</kbd> text\n\n---\n\nEnd";
     const onChange = vi.fn();
     render(<Harness initial={body} onChange={onChange} />);
     expect(screen.getByTestId("body-editor").dataset.mode).toBe("markdown");
     expect(screen.getByTestId("mode-note").textContent).toMatch(/Markdown mode/);
     expect((screen.getByRole("textbox", { name: "Post text" }) as HTMLTextAreaElement).value).toBe(body);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows a table, and its button turns into the menu for it while the caret is inside", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness initial={"Text\n\n|a|b|\n|-|-|\n|1|2|"} onChange={onChange} />);
+    await waitFor(() => expect(document.querySelector(".ProseMirror td")?.textContent).toBe("1"));
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => {
+      tiptap().commands.setTextSelection(tiptap().state.doc.content.size - 4);
+    });
+    const button = await screen.findByRole("button", { name: "Edit table" });
+    // What a cell cannot hold is not offered.
+    for (const name of ["H2 heading", "Bulleted list", "Quote", "Insert image"])
+      expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+    await user.click(button);
+    await user.click(await screen.findByRole("menuitem", { name: "Add row below" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith("Text\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n|  |  |"),
+    );
+  });
+
+  it("inserts a table in both modes", async () => {
+    const onChange = vi.fn();
+    render(<Harness initial={"Text"} onChange={onChange} />);
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Insert table" }));
+    expect(document.querySelectorAll(".ProseMirror th").length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert table" }));
+    expect(onChange.mock.lastCall![0]).toContain("| Column 1 | Column 2 |");
   });
 
   it("refuses to switch to visual mode when that would change the text", () => {

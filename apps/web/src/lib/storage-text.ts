@@ -23,7 +23,7 @@ export const storageText = {
       .filter(Boolean)
       .join(" "),
   toGithub:
-    "You connect a repository next. Until then posts cannot be saved. Posts you changed in this Studio keep their text as unsaved changes, and visible posts are hidden until they are on GitHub.",
+    "You connect a repository next. Until then posts cannot be saved. Posts you changed in this Studio keep their text as unsaved changes, and published posts are drafts until they are on GitHub.",
   useStudio: "Store posts on my own server",
   useGithub: "Continue with GitHub",
   saving: "Saving",

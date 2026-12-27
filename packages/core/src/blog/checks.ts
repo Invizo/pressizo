@@ -1,6 +1,7 @@
 import { blogImageProblems } from "../media/blog-rules";
 import { SLUG_PATTERN, type SiteProfile } from "../site/profile";
 import type { PostFields } from "./draft";
+import type { PostSite } from "./sites";
 
 export { SLUG_PATTERN };
 
@@ -169,6 +170,44 @@ export function checkFields(fields: PostFields, body: string, rules: PostRules):
   }
   return problems;
 }
+
+/**
+ * The same for the other websites a post is on: the shape of its address and its date there. `nameOf` gives null for a
+ * website the reader may not know, and its problem then does not say which one it is.
+ */
+export function checkSites(sites: PostSite[], nameOf: (app: string) => string | null): Problem[] {
+  return sites.flatMap((s) => {
+    const name = nameOf(s.app);
+    const on = name ?? OUT_OF_REACH;
+    const app = name === null ? "" : s.app;
+    const problems: Problem[] = [];
+    if (!s.slug)
+      problems.push({
+        code: "slug_empty",
+        field: "slug",
+        app,
+        message: `The address on ${on} is empty. Write one, for example my-first-post.`,
+      });
+    else if (!SLUG_PATTERN.test(s.slug))
+      problems.push({
+        code: "slug_invalid",
+        field: "slug",
+        app,
+        message: `The address on ${on} can only use lowercase letters, numbers and hyphens, and must start with a letter or number.`,
+      });
+    if (!validDay(s.date))
+      problems.push({
+        code: "date_invalid",
+        field: "date",
+        app,
+        message: `The date on ${on} is not a real day. Use the form 2027-01-31.`,
+      });
+    return problems;
+  });
+}
+
+/** What a website is called for someone who may not know which one it is. */
+export const OUT_OF_REACH = "a website you cannot change";
 
 export type LibraryFacts = { sizeBytes: number; description: string; mimeType: string };
 

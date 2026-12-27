@@ -1,4 +1,4 @@
-import { apps, posts } from "@studio/core/db/schema";
+import { apps, posts, postSites } from "@studio/core/db/schema";
 import type { GuardSession } from "@studio/core/rbac/authorize";
 import { inAppScope } from "@studio/core/rbac/authorize";
 import { and, eq, isNull } from "drizzle-orm";
@@ -158,13 +158,19 @@ export async function blogTraffic(
     .from(apps)
     .where(eq(apps.blogEnabled, true));
   const mine = appRows.filter((a) => inAppScope(session, a.slug));
+  const live = and(isNull(posts.deletedAt), eq(posts.status, "visible"));
   const titles = new Map(
-    (
-      await db
+    [
+      ...(await db
         .select({ app: posts.appSlug, slug: posts.slug, title: posts.title })
         .from(posts)
-        .where(and(isNull(posts.deletedAt), eq(posts.status, "visible")))
-    ).map((p) => [`${p.app}/${p.slug}`, p.title || p.slug]),
+        .where(live)),
+      ...(await db
+        .select({ app: postSites.appSlug, slug: postSites.slug, title: posts.title })
+        .from(postSites)
+        .innerJoin(posts, eq(posts.id, postSites.postId))
+        .where(live)),
+    ].map((p) => [`${p.app}/${p.slug}`, p.title || p.slug]),
   );
   const perApp = new Map(mine.map((a) => [a.slug, { app: a.slug, name: a.name, pageViews: 0, visits: 0 }]));
   const site = await getSiteProfile(db);

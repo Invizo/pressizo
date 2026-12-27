@@ -1,8 +1,8 @@
-import { and, eq, inArray, isNull, like, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { posts, postSites } from "../db/schema";
+import { apps, posts, postSites } from "../db/schema";
 import { FIELD_LIMITS } from "./limits";
-import type { GuardSession } from "../rbac/authorize";
+import { inAppScope, type GuardSession } from "../rbac/authorize";
 
 /** Another website a post is on, beside its main one, and what differs there. */
 export type PostSite = { app: string; slug: string; category: string; tags: string[]; date: string };
@@ -12,6 +12,23 @@ type Read = Pick<Db, "select">;
 const MOST = 100;
 
 const bySlug = (a: PostSite, b: PostSite) => (a.app < b.app ? -1 : a.app > b.app ? 1 : 0);
+
+/** A post's row for a website that is not its main one, for a left join. Without it the post's own columns count. */
+export const onSite = (app: string): SQL =>
+  and(eq(postSites.postId, posts.id), eq(postSites.appSlug, app), ne(posts.appSlug, app))!;
+
+/** Goes with a left join on `onSite(app)`: the posts of this website, as their main one or another. */
+export const isOnSite = (app: string): SQL => or(eq(posts.appSlug, app), isNotNull(postSites.id))!;
+
+export const slugThere = sql<string>`coalesce(${postSites.slug}, ${posts.slug})`;
+export const dateThere = sql<string>`coalesce(${postSites.date}, ${posts.date})`;
+
+/**
+ * The same join for a list a member reads. It finds nothing for a website out of their reach, or the filter would tell
+ * which of their posts are on it.
+ */
+export const onSiteFor = (session: GuardSession, app: string | null | undefined): SQL =>
+  app && inAppScope(session, app) ? onSite(app) : sql`false`;
 
 /** The other websites of these posts, by post, in the order of their short names. A post without any is not in the answer. */
 export async function sitesOfPosts(db: Read, postIds: readonly string[]): Promise<Map<string, PostSite[]>> {
@@ -133,6 +150,47 @@ export const outOfReach = (session: GuardSession, sites: readonly PostSite[]): P
 export function sitesFor(session: GuardSession, sites: readonly PostSite[]) {
   const hidden = outOfReach(session, sites);
   return { sites: sites.filter((s) => !hidden.includes(s)), others: hidden.length };
+}
+
+/** What a list says about the other websites of a post. */
+export type ListedSites = {
+  /** Those the member can reach, by name; the one the list is filtered to stands first. */
+  sites: { slug: string; name: string }[];
+  /** How many more there are. */
+  otherSites: number;
+};
+
+export async function withSites<T extends { id: string }>(
+  db: Read,
+  session: GuardSession,
+  rows: readonly T[],
+  filteredTo?: string | null,
+): Promise<(T & ListedSites)[]> {
+  const found = await sitesOfPosts(
+    db,
+    rows.map((r) => r.id),
+  );
+  const slugs = [...new Set([...found.values()].flat().map((s) => s.app))];
+  const names = new Map(
+    slugs.length === 0
+      ? []
+      : (
+          await db.select({ slug: apps.slug, name: apps.name }).from(apps).where(inArray(apps.slug, slugs))
+        ).map((a) => [a.slug, a.name]),
+  );
+  return rows.map((r) => {
+    const { sites, others } = sitesFor(session, found.get(r.id) ?? []);
+    return {
+      ...r,
+      sites: sites
+        .map((s) => ({ slug: s.app, name: names.get(s.app) ?? s.app }))
+        .sort(
+          (a, b) =>
+            Number(b.slug === filteredTo) - Number(a.slug === filteredTo) || a.name.localeCompare(b.name),
+        ),
+      otherSites: others,
+    };
+  });
 }
 
 /** Refusal for a change that reaches live websites when one of them is not the member's. */

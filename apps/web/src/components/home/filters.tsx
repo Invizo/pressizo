@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition, type MouseEvent } from "react";
 import { homeText as t } from "../../lib/home-text";
+import { useAppChoice } from "../shell/app-choice";
 import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
 
 const PERIODS = [7, 30, 90] as const;
@@ -27,12 +28,14 @@ export function HomeFilters({
   range: string;
 }) {
   const router = useRouter();
+  const appChoice = useAppChoice();
   const [pending, start] = useTransition();
   const [chosen, choose] = useOptimistic(shown);
   const go = (next: Shown) =>
     start(() => {
       choose(next);
-      router.push(homeHref(next), { scroll: false });
+      if (next.app !== chosen.app) appChoice.choose(next.app, homeHref(next));
+      else router.push(homeHref(next), { scroll: false });
     });
   /** The same as `go` for a plain click on a link; a click that opens a new tab keeps doing that. */
   const follow = (next: Shown) => (e: MouseEvent) => {

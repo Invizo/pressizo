@@ -49,7 +49,7 @@ test("the list filters by status, has real empty states and no overflow, in both
   await expect(page.getByRole("heading", { name: "No posts match" })).toBeVisible();
 });
 
-test("Drafts lists only the hidden posts, keeps its filters on its own page and says when there are none", async ({
+test("the Drafts tab lists only the drafts, keeps its filters and says when there are none", async ({
   page,
 }) => {
   await withDb(
@@ -57,8 +57,10 @@ test("Drafts lists only the hidden posts, keeps its filters on its own page and 
       ('postsa', 'four', 'Alpha draft', '2027-01-02', 'hidden', 'Ben')`,
   );
   for (const theme of THEMES) {
-    await openInTheme(page, "/posts/drafts?q=a", theme);
-    await expect(page.locator("h1:visible")).toHaveText("Drafts");
+    await openInTheme(page, "/posts?status=hidden&q=a", theme);
+    await expect(
+      page.getByRole("navigation", { name: "Posts by status" }).getByRole("link", { name: "Drafts" }),
+    ).toHaveAttribute("aria-current", "page");
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     expect(await seriousViolations(page)).toEqual([]);
   }
@@ -67,19 +69,20 @@ test("Drafts lists only the hidden posts, keeps its filters on its own page and 
   await expect(list).toContainText("Bravo hidden");
   await expect(list).not.toContainText("Alpha waiting");
   await expect(list).not.toContainText("Alpha live");
-  await expect(page.getByRole("navigation", { name: "Posts by status" })).toHaveCount(0);
 
   await page.locator("#posts-app:visible").selectOption("postsa");
-  await expect(page).toHaveURL(/\/posts\/drafts\?q=a&app=postsa$/);
+  await expect(page).toHaveURL(/\/posts\?q=a&app=postsa&status=hidden$/);
   await expect(list).not.toContainText("Bravo hidden");
   await page.getByRole("link", { name: "Clear filters" }).click();
-  await expect(page).toHaveURL(/\/posts\/drafts$/);
+  await expect(page).toHaveURL(/\/posts\?status=hidden$/);
   await expect(list).toContainText("Bravo hidden");
 
-  await page.goto("/posts/drafts?q=zzz-nothing");
-  await expect(page.getByRole("heading", { name: "No drafts match" })).toBeVisible();
+  await page.goto("/posts?status=hidden&q=zzz-nothing");
+  await expect(page.getByRole("heading", { name: "No posts match" })).toBeVisible();
   await withDb((sql) => sql`update posts set status = 'visible' where app_slug in ('postsa', 'postsb')`);
+  // The address Drafts had when it was a page of its own still opens it.
   await page.goto("/posts/drafts");
+  await expect(page).toHaveURL(/\/posts\?status=hidden$/);
   await expect(page.getByRole("heading", { name: "No drafts" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Write a post" }).first()).toBeVisible();
 });

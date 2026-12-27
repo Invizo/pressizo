@@ -148,7 +148,7 @@ test("a post in review is locked for the Writer until they take it back, and an 
     .poll(async () => (await withDb((sql) => sql`select draft_fields from posts where id = ${postId}`))[0])
     .toMatchObject({ draft_fields: { title: "Sync stock, second thoughts" } });
 
-  await page.getByRole("button", { name: "Make visible" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.locator('[data-testid="visibility-result"]')).toContainText("Reload the page");
   const [row] = await withDb((sql) => sql`select status from posts where id = ${postId}`);
   expect(row!.status).toBe("hidden");
@@ -200,8 +200,8 @@ test("an open page announces a post that waits for approval, and the author hear
   // The Writer waits on another page. The reviewer publishes; the Writer hears it when they look at the tab again.
   await writer.goto("/posts");
   await writer.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Make visible" }).click();
-  await expect(page.locator('[data-testid="visibility-result"]')).toContainText("Made visible");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.locator('[data-testid="visibility-result"]')).toContainText("Published");
   await writer.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(toast(writer)).toContainText(
     `published "Sync stock". It goes live on ${siteHost(REGISTRY_SITE)}`,

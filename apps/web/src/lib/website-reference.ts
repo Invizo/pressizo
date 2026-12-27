@@ -11,6 +11,7 @@ export type WebsiteReference = {
   listed: FieldRow[];
   slug: FieldRow[];
   text: FieldRow[];
+  categories: FieldRow[];
   errors: ErrorRow[];
 };
 
@@ -63,7 +64,7 @@ const ERRORS: ErrorRow[] = [
     status: 400,
     code: "invalid_input",
     message: LIMIT_MESSAGE,
-    about: "limit or cursor is wrong. The message says which.",
+    about: "limit, cursor or category is wrong. The message says which.",
   },
   {
     status: 401,
@@ -114,6 +115,7 @@ export function websiteReference(): WebsiteReference {
     listed,
     slug: inPlace(paths["/{app}/posts/{slug}"].get.parameters, "path"),
     text: fieldsOf(schemas.Post!.properties).filter((f) => !listed.some((l) => l.name === f.name)),
+    categories: fieldsOf(schemas.Category!.properties),
     errors: ERRORS,
   };
 }

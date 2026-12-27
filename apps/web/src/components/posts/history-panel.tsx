@@ -124,11 +124,11 @@ export function HistoryPanel({ postId, csrfToken, timeZone, canWrite, beforeRest
           {revisions.length === 0 ? (
             <p>{t.histEmpty}</p>
           ) : (
-            <ol className="grid gap-2" data-testid="history-list">
+            <ol className="grid" data-testid="history-list">
               {revisions.map((r) => (
                 <li
                   key={r.sha}
-                  className="grid gap-1 rounded-md border border-border p-3"
+                  className="grid gap-1 border-t border-border py-3 first:border-t-0 first:pt-0"
                   data-testid="history-item"
                 >
                   <div className="flex flex-wrap items-center gap-2">

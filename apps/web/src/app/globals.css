@@ -101,6 +101,39 @@
 .post-preview-body table {
   display: block;
   overflow-x: auto;
+  border-collapse: collapse;
+}
+.post-preview-body th,
+.post-preview-body td {
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.post-preview-body th {
+  font-weight: 650;
+}
+/* A wide table scrolls with the text box, which the keyboard can reach; a box of its own could not take focus. */
+.ProseMirror.post-preview-body {
+  overflow-x: auto;
+}
+.ProseMirror.post-preview-body table {
+  display: table;
+  overflow: visible;
+}
+/* While writing, empty cells need lines and room to be found. */
+.ProseMirror.post-preview-body th,
+.ProseMirror.post-preview-body td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem 0.75rem;
+  min-width: 5rem;
+}
+.ProseMirror.post-preview-body .selectedCell {
+  background: var(--color-pressed);
+}
+.ProseMirror.post-preview-body .selectedCell::selection,
+.ProseMirror.post-preview-body .selectedCell *::selection {
+  background: transparent;
 }
 
 /* An idea in the content plan, in its editor and in the list: the size of the text around it. */

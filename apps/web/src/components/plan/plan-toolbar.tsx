@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { planText as t } from "../../lib/plan-text";
+import { AppLink, useAppChoice } from "../shell/app-choice";
 import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
 import { Loading } from "./loading";
 import { planHref, type Shown } from "./plan-link";
@@ -40,13 +41,15 @@ export function PlanToolbar({
   headingId: string;
 }) {
   const router = useRouter();
+  const appChoice = useAppChoice();
   const [pending, start] = useTransition();
   const [chosen, choose] = useOptimistic(shown);
   const go = (patch: Partial<Shown>) =>
     start(() => {
       const next = { ...chosen, ...patch };
       choose(next);
-      router.push(planHref(next), { scroll: false });
+      if (next.app !== chosen.app) appChoice.choose(next.app, planHref(next));
+      else router.push(planHref(next), { scroll: false });
     });
   const filtered = !!(shown.app || shown.topic || shown.kind);
   // By stage the plan has no period, so there is nothing to move through.
@@ -146,14 +149,10 @@ export function PlanToolbar({
         ) : null}
       </div>
       {filtered ? (
-        <Link
-          href={planHref({ ...shown, app: "", topic: "", kind: "" })}
-          scroll={false}
-          className={toolbarLink}
-        >
+        <AppLink app="" href={planHref({ ...shown, app: "", topic: "", kind: "" })} className={toolbarLink}>
           {t.clearFilter}
           <Loading />
-        </Link>
+        </AppLink>
       ) : null}
       {period ? (
         <div

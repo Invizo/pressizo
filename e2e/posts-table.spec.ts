@@ -83,21 +83,21 @@ test("tabs, search and order change the list and the address, and Back undoes th
   await expect(page).not.toHaveURL(/q=/);
 
   await page.goto(LIST);
-  await list(page).getByText("Hidden").first().click();
+  await list(page).getByText("Draft", { exact: true }).first().click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
 });
 
-test("Make visible for selected posts asks first, then says which one failed and why", async ({ page }) => {
+test("Publish for selected posts asks first, then says which one failed and why", async ({ page }) => {
   await page.goto(LIST);
   await page.getByRole("checkbox", { name: "Select all posts on this page" }).check();
   await expect(page.getByText("3 selected")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hide", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Make visible" }).click();
+  await expect(page.getByRole("button", { name: "Switch to draft", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Make 3 posts visible?");
+  await expect(dialog).toContainText("Publish 3 posts?");
   expect(await statuses()).toEqual({ one: "scheduled", two: "hidden", three: "hidden" });
 
-  await dialog.getByRole("button", { name: "Make visible" }).click();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   // "Gamma orders" has no description, which the site's checks refuse.
   await expect(dialog.getByRole("alert")).toContainText("Gamma orders");
   await expect(dialog.getByRole("alert")).not.toContainText("Alpha prices");

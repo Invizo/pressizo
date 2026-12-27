@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { calendarText as t } from "../../lib/calendar-text";
+import { AppLink, useAppChoice } from "../shell/app-choice";
 import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
 
 /** What the calendar on screen shows: its period and its filters. */
@@ -48,13 +49,15 @@ export function CalendarToolbar({
   statuses: Option[];
 }) {
   const router = useRouter();
+  const appChoice = useAppChoice();
   const [pending, start] = useTransition();
   const [chosen, choose] = useOptimistic(shown);
   const go = (patch: Partial<CalendarShown>) =>
     start(() => {
       const next = { ...chosen, ...patch };
       choose(next);
-      router.push(calendarHref(next), { scroll: false });
+      if (next.app !== chosen.app) appChoice.choose(next.app, calendarHref(next));
+      else router.push(calendarHref(next), { scroll: false });
     });
   const period = shown.view === "week" ? "week" : "month";
   const filters = [
@@ -126,13 +129,13 @@ export function CalendarToolbar({
         ))}
       </div>
       {shown.app || shown.network || shown.status ? (
-        <Link
+        <AppLink
+          app=""
           href={calendarHref({ ...shown, app: "", network: "", status: "" })}
-          scroll={false}
           className={toolbarLink}
         >
           {t.clear}
-        </Link>
+        </AppLink>
       ) : null}
 
       <div role="group" aria-label={t.viewGroup} className={`ml-auto phone:ml-0 ${switchTrack}`}>

@@ -8,6 +8,7 @@ import {
   notifications,
   postRevisions,
   posts,
+  postSites,
   repoConnection,
   settings,
 } from "@studio/core/db/schema";
@@ -265,6 +266,17 @@ describe("writing", () => {
     const problem = (message: string) => ({
       ...refused(400, "invalid_input"),
       error: { problems: [{ field: "websites", message: expect.stringContaining(message) }] },
+    });
+
+    it("lists the post for each of its websites and names those the tool reaches", async () => {
+      const { id } = await row();
+      await fx.auth.db
+        .insert(postSites)
+        .values({ postId: id, appSlug: "stackly", slug: "there", date: "2027-02-01" });
+      const { posts: found } = await fx.ok(owner, "list_posts", { app: "stackly" });
+      expect(found).toEqual([
+        expect.objectContaining({ id, app: "gridora", websites: ["stackly"], otherWebsites: 0 }),
+      ]);
     });
 
     it("changes the category and the websites, and fills in what was left out", async () => {

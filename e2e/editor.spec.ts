@@ -358,5 +358,11 @@ test("pressing save with fields missing names each one, moves to the first and s
   await saveButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#post-description:visible")).toBeFocused();
+  // The list of problems appears above the field and must not push it out of view.
+  await expect(page.locator("#post-description:visible")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#post-description-error:visible")).toBeInViewport({ ratio: 1 });
+  // Side by side, the two columns scroll and the page does not.
+  if (!narrow(page))
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
   expect(sent).toEqual([]);
 });

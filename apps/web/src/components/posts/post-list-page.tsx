@@ -1,33 +1,28 @@
 import { siteName } from "@studio/core/blog/site";
 import { getSiteProfile } from "@studio/core/site/store";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
-import {
-  listBlogApps,
-  listPostAuthors,
-  listPosts,
-  POST_SORTS,
-  POST_STATUSES,
-  type PostStatus,
-} from "@studio/core/blog/list";
+import { listBlogApps, listPostAuthors, listPosts, POST_SORTS, POST_STATUSES } from "@studio/core/blog/list";
 import { formatInZone } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
+import { listAppOptions } from "@studio/core/team/apps";
 import { listDeleted } from "@studio/github/blog/history";
 import { ChevronLeftIcon, ChevronRightIcon, DeniedState, EmptyState, buttonClasses } from "@studio/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DeletedPosts } from "./deleted-posts";
 import { PostFilters } from "./post-filters";
 import { DEFAULT_ORDER, postsHref, type ShownPosts } from "./post-list-link";
 import { PostTable } from "./post-table";
+import { TrashTable } from "./trash-table";
 import { WritePostButton } from "./write-post-button";
 import { PageHeader } from "../page-header";
+import { AppLink } from "../shell/app-choice";
 import { blogText as t } from "../../lib/blog-text";
+import { chosenApp } from "../../lib/chosen-app";
 import { guardPage } from "../../lib/guard";
 import { timeZone } from "../../lib/time-zone";
 
 const PAGE_SIZE = 30;
-const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export type PostSearch = Promise<{
   q?: string;
@@ -39,61 +34,83 @@ export type PostSearch = Promise<{
   offset?: string;
 }>;
 
-/** The Posts page, and the Drafts page: the same list, held to the posts that are hidden from the site. */
-export async function PostListPage({
-  searchParams,
-  drafts = false,
-}: {
-  searchParams: PostSearch;
-  drafts?: boolean;
-}) {
-  const words = drafts ? t.drafts : t;
-  const guard = await guardPage(["blog.view"], drafts ? "/posts/drafts" : "/posts");
+/** The Posts page. Its tabs hold every state of a post, the drafts and the trash included. */
+export async function PostListPage({ searchParams }: { searchParams: PostSearch }) {
+  const guard = await guardPage(["blog.view"], "/posts");
   if (!guard.ok) {
     return (
       <>
-        <PageHeader title={words.title} />
-        <DeniedState what={`the ${words.title} page`} permission={guard.missing} title={t.deniedTitle} />
+        <PageHeader title={t.title} />
+        <DeniedState what={`the ${t.title} page`} permission={guard.missing} title={t.deniedTitle} />
       </>
     );
   }
   const session = guard.session;
   const perms = effectivePermissions(session);
   const canWrite = perms.includes("blog.write");
+  const canDelete = perms.includes("blog.delete");
   const scope = session.member.appScope;
   const zone = await timeZone();
   const query = await searchParams;
 
-  const blogApps = await listBlogApps(db(), scope);
+  const [blogApps, allApps] = await Promise.all([listBlogApps(db(), scope), listAppOptions(db(), scope)]);
+  const app = await chosenApp(query.app, allApps);
+  // The chosen app stays in the filter when its blog is off, so the empty list says why it is empty.
+  const offered = [
+    ...blogApps,
+    ...allApps.filter((a) => a.slug === app && !blogApps.some((b) => b.slug === app)),
+  ];
 
   const sort = POST_SORTS.find((s) => s === query.sort);
   const filters: ShownPosts = {
-    drafts,
     q: (query.q ?? "").slice(0, 100),
-    app: query.app && SLUG.test(query.app) ? query.app : "",
-    status: drafts ? "hidden" : ((POST_STATUSES.find((s) => s === query.status) ?? "") as PostStatus | ""),
+    app,
+    status:
+      query.status === "trash" && canDelete ? "trash" : (POST_STATUSES.find((s) => s === query.status) ?? ""),
     author: (query.author ?? "").slice(0, 120),
     ...(sort ? { sort, dir: query.dir === "asc" ? "asc" : "desc" } : DEFAULT_ORDER),
   };
   const offset = Math.max(0, Number(query.offset ?? 0) || 0);
-  const filtered = Boolean(filters.q || filters.app || filters.author || (filters.status && !drafts));
+  const status = filters.status;
+  const inTrash = status === "trash";
+  const filtered = Boolean(filters.q || filters.app || (filters.author && !inTrash));
 
-  const [{ items, total }, authors] = await Promise.all([
-    listPosts(db(), session, {
-      app: filters.app || null,
-      status: filters.status || null,
-      author: filters.author || null,
-      search: filters.q,
-      sort: filters.sort,
-      dir: filters.dir,
-      limit: PAGE_SIZE,
-      offset,
-    }),
+  const [live, trash, authors] = await Promise.all([
+    status === "trash"
+      ? null
+      : listPosts(db(), session, {
+          app: filters.app || null,
+          status: status || null,
+          author: filters.author || null,
+          search: filters.q,
+          sort: filters.sort,
+          dir: filters.dir,
+          limit: PAGE_SIZE,
+          offset,
+        }),
+    inTrash
+      ? listDeleted({ db: db() }, session, { app: filters.app, search: filters.q, limit: PAGE_SIZE, offset })
+      : null,
     listPostAuthors(db(), session),
   ]);
+  const { items, total } = (live ?? trash)!;
   // The last page can empty itself, for example when its posts leave the tab they were listed in.
   if (offset > 0 && items.length === 0) redirect(postsHref(filters));
-  const deleted = !drafts && perms.includes("blog.delete") ? await listDeleted({ db: db() }, session) : [];
+  // Without one post the tabs only appear for somebody whose last post is in the trash.
+  const listed =
+    items.length > 0 ||
+    filtered ||
+    status !== "" ||
+    (canDelete && (await listDeleted({ db: db() }, session, { limit: 1 })).total > 0);
+  const empty = filtered
+    ? { title: t.noMatchTitle, body: t.noMatchBody }
+    : status === "trash"
+      ? { title: t.trash.emptyTitle, body: t.trash.emptyBody }
+      : status === "hidden"
+        ? { title: t.drafts.emptyTitle, body: canWrite ? t.drafts.emptyBodyCan : t.drafts.emptyBodyCannot }
+        : status
+          ? { title: t.tabEmptyTitle, body: t.tabEmptyBody(t.statuses[status]) }
+          : { title: t.emptyTitle, body: canWrite ? t.emptyBodyCan : t.emptyBodyCannot };
   const to = offset + items.length;
 
   // The post starts in the app the list is filtered to, else in the first one; the editor can change it.
@@ -106,7 +123,7 @@ export async function PostListPage({
 
   return (
     <>
-      <PageHeader title={words.title}>{writeButton}</PageHeader>
+      <PageHeader title={t.title}>{writeButton}</PageHeader>
       {blogApps.length === 0 ? (
         <EmptyState
           title={t.noAppsTitle}
@@ -121,11 +138,23 @@ export async function PostListPage({
         />
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-          {items.length > 0 || filtered ? (
+          {listed ? (
             // The padding keeps the grey table head off the card's outline, which is drawn inside its edge.
             <div className="rounded-lg bg-surface p-px shadow-card">
-              <PostFilters apps={blogApps} authors={authors} shown={filters} />
-              {items.length > 0 ? (
+              <PostFilters apps={offered} authors={authors} shown={filters} canDelete={canDelete} />
+              {trash && trash.items.length > 0 ? (
+                <div className="border-t border-border">
+                  <TrashTable
+                    csrfToken={csrfTokenFor(session.session.csrfSecret)}
+                    rows={trash.items.map((d) => ({
+                      id: d.id,
+                      title: d.title || t.untitled,
+                      websites: t.websites([d.appName, ...d.sites.map((s) => s.name)], d.otherSites),
+                      deleted: formatInZone(d.deletedAt, zone),
+                    }))}
+                  />
+                </div>
+              ) : live && live.items.length > 0 ? (
                 <div className="border-t border-border">
                   <PostTable
                     key={postsHref(filters, offset)}
@@ -133,11 +162,11 @@ export async function PostListPage({
                     siteName={site?.inStudio ? null : siteName(site)}
                     canPublish={perms.includes("blog.publish")}
                     csrfToken={csrfTokenFor(session.session.csrfSecret)}
-                    rows={items.map((p) => ({
+                    rows={live.items.map((p) => ({
                       id: p.id,
                       title: p.title || t.untitled,
                       status: p.status,
-                      appName: p.appName,
+                      websites: t.websites([p.appName, ...p.sites.map((s) => s.name)], p.otherSites),
                       authorName: p.authorName || t.unknownAuthor,
                       date:
                         p.status === "scheduled" && p.scheduledAt
@@ -150,13 +179,19 @@ export async function PostListPage({
               ) : (
                 <div className="border-t border-border">
                   <EmptyState
-                    title={words.noMatchTitle}
-                    description={words.noMatchBody}
+                    title={empty.title}
+                    description={empty.body}
                     className="shadow-none!"
                     action={
-                      <Link href={drafts ? "/posts/drafts" : "/posts"} className={buttonClasses("default")}>
-                        {t.clear}
-                      </Link>
+                      filtered ? (
+                        <AppLink
+                          app=""
+                          href={postsHref({ ...filters, q: "", app: "", author: "" })}
+                          className={buttonClasses("default")}
+                        >
+                          {t.clear}
+                        </AppLink>
+                      ) : undefined
                     }
                   />
                 </div>
@@ -192,23 +227,8 @@ export async function PostListPage({
               ) : null}
             </div>
           ) : (
-            <EmptyState
-              title={words.emptyTitle}
-              description={canWrite ? words.emptyBodyCan : words.emptyBodyCannot}
-              action={writeButton ?? undefined}
-            />
+            <EmptyState title={empty.title} description={empty.body} action={writeButton ?? undefined} />
           )}
-          {deleted.length > 0 ? (
-            <DeletedPosts
-              csrfToken={csrfTokenFor(session.session.csrfSecret)}
-              items={deleted.map((d) => ({
-                id: d.id,
-                title: d.title,
-                appName: d.appName,
-                deletedLabel: formatInZone(d.deletedAt, zone),
-              }))}
-            />
-          ) : null}
         </div>
       )}
     </>

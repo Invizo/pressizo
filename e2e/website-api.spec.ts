@@ -38,8 +38,9 @@ const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const addPost = () =>
   withDb(
-    (sql) => sql`insert into posts (app_slug, slug, title, description, date, body) values
-      ('paper-boat', 'first-post', 'First post', 'A short one.', '2027-01-10', 'Hello **reader**.') returning id`,
+    (sql) => sql`insert into posts (app_slug, slug, title, description, date, body, category) values
+      ('paper-boat', 'first-post', 'First post', 'A short one.', '2027-01-10', 'Hello **reader**.', 'Guides')
+      returning id`,
   ).then(([row]) => row!.id as string);
 async function makeKey(page: Page, name: string): Promise<string> {
   await page.goto(PAGE);
@@ -83,6 +84,8 @@ test("a website reads a visible post with its picture until the post is hidden o
   const ask = reader(website, key);
   expect(await (await ask("/posts")).json()).toEqual({ posts: [], nextCursor: null });
   expect((await ask("/posts/first-post")).status()).toBe(404);
+  // A category that only a draft has is not told.
+  expect(await (await ask("/categories")).json()).toEqual({ categories: [] });
 
   await page.goto(`/posts/${id}`);
   await page.getByRole("button", { name: "Choose cover" }).click();
@@ -94,14 +97,23 @@ test("a website reads a visible post with its picture until the post is hidden o
   await page.getByRole("button", { name: "Use as cover" }).click();
   await page.getByRole("button", { name: "Save post" }).click();
   await expect(page.getByText(/^Saved \d/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Make visible" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.locator("#main")).toContainText("A website that has a key for this app can show it.");
 
   const { posts } = (await (await ask("/posts")).json()) as {
     posts: { title: string; cover: { url: string; alt: string } }[];
   };
   expect(posts).toHaveLength(1);
-  expect(posts[0]).toMatchObject({ title: "First post", cover: { alt: "A paper boat" } });
+  expect(posts[0]).toMatchObject({
+    title: "First post",
+    category: "Guides",
+    cover: { alt: "A paper boat" },
+  });
+  expect(await (await ask("/categories")).json()).toEqual({ categories: [{ name: "Guides", posts: 1 }] });
+  expect(await (await ask("/posts?category=Guides")).json()).toMatchObject({
+    posts: [{ slug: "first-post" }],
+  });
+  expect(await (await ask("/posts?category=News")).json()).toEqual({ posts: [], nextCursor: null });
   const one = await ask("/posts/first-post");
   expect((await one.json()) as object).toMatchObject({
     post: { html: expect.stringContaining("<p>Hello <strong>reader</strong>.</p>") },
@@ -112,7 +124,7 @@ test("a website reads a visible post with its picture until the post is hidden o
   // The Studio's own cookie opens nothing here.
   expect((await page.request.get("/api/content/v1/paper-boat/posts")).status()).toBe(401);
 
-  await page.getByRole("button", { name: "Hide again" }).click();
+  await page.getByRole("button", { name: "Switch to draft" }).click();
   await expect.poll(async () => (await ask("/posts/first-post")).status()).toBe(404);
   expect((await website.get(posts[0]!.cover.url)).status()).toBe(404);
 
@@ -208,6 +220,12 @@ for (const theme of THEMES)
     await expect(panel("Request: One post").getByRole("tabpanel")).toContainText("curl");
     await panel("Answer: One post").getByRole("tab", { name: "404" }).click();
     await expect(panel("Answer: One post").getByRole("tabpanel")).toContainText("not_found");
+    await page.getByRole("link", { name: "Categories", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeInViewport();
+    await expect(panel("Request: Categories").getByRole("tabpanel")).toContainText("category=Guides");
+    await page.screenshot({
+      path: `test-results/website-api-categories-${theme}-${page.viewportSize()!.width}.png`,
+    });
     await page.getByRole("link", { name: "Errors", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Errors", exact: true })).toBeInViewport();
     await page.setViewportSize({ width: 390, height: 844 });

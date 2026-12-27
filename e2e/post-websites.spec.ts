@@ -92,6 +92,25 @@ test("one post goes to two websites, each with its own category, tags, address a
   await expect.poll(sites).toEqual([]);
 });
 
+test("a missing address on another website is brought into view beside the text", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/save")) sent.push(r.url());
+  });
+  await page.goto(`/posts/${id}`);
+  const kite = row(page, "tin-kite");
+  await kite.getByRole("checkbox", { name: "Tin Kite" }).check();
+  await kite.locator("#post-slug-tin-kite").fill("");
+  await page.locator("#post-title").focus();
+  await page.getByRole("button", { name: "Save post" }).click();
+  await expect(kite.locator("#post-slug-tin-kite")).toBeFocused();
+  await expect(kite.locator("#post-slug-tin-kite")).toBeInViewport({ ratio: 1 });
+  await expect(kite.locator("#post-slug-tin-kite-error")).toBeInViewport({ ratio: 1 });
+  expect(sent).toEqual([]);
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: `test-results/post-websites-missing-${page.viewportSize()!.width}.png` });
+});
+
 for (const theme of THEMES)
   test(`the websites of a post are accessible, work by keyboard and fit the screen (${theme})`, async ({
     page,

@@ -2,10 +2,11 @@
 
 import { goesLive } from "@studio/core/blog/site";
 import type { SiteView } from "@studio/core/site/profile";
-import { Badge, Button, Field, Input } from "@studio/ui";
+import { Badge, Button, Field, Input, buttonClasses } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEditorWords } from "./editor-words";
+import { PANEL, PANEL_TITLE } from "./panel";
 import { useReaderTime } from "../../lib/reader-time";
 
 type Props = {
@@ -26,6 +27,12 @@ type Props = {
   /** Whether the post passes the site's checks. If not, the page names what is missing. */
   check: () => boolean;
   site: SiteView | null;
+  /** Where the published post is on the site; null while it is not there or the address is not known. */
+  viewUrl: string | null;
+  /** Said under the state: the post passes the site's checks. */
+  ready: boolean;
+  /** The post was saved to GitHub at least once. */
+  onGithub: boolean;
   /** The connected branch, or null without a repository. */
   branch: string | null;
   /** The editor's text was committed with the change. */
@@ -35,7 +42,7 @@ type Props = {
 type Action = "visible" | "hidden" | "schedule" | "cancel_schedule";
 type Note = { tone: "ok" | "error"; text: string };
 
-/** Making a post visible, hiding it again, scheduling it, and what to do when a scheduled publish failed. */
+/** Publishing a post, switching it back to a draft, seeing it on the site, scheduling it, and what to do when a scheduled publish failed. */
 export function VisibilityPanel({
   postId,
   csrfToken,
@@ -49,6 +56,9 @@ export function VisibilityPanel({
   blocked,
   check,
   site,
+  viewUrl,
+  ready,
+  onGithub,
   branch,
   onCommitted,
 }: Props) {
@@ -88,13 +98,20 @@ export function VisibilityPanel({
   }
 
   const disabled = busy !== null;
-  return (
-    <section
-      aria-labelledby="visibility-title"
-      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card"
-      data-testid="visibility"
+  const viewLink = viewUrl ? (
+    <a
+      href={viewUrl}
+      target="_blank"
+      rel="noopener"
+      data-testid="view-post"
+      className={buttonClasses("default")}
     >
-      <h2 id="visibility-title" className="text-md font-strong">
+      {t.viewPost} <span className="sr-only">{t.viewPostNewTab}</span>
+    </a>
+  ) : null;
+  return (
+    <section aria-labelledby="visibility-title" className={PANEL} data-testid="visibility">
+      <h2 id="visibility-title" className={PANEL_TITLE}>
         {t.visTitle}
       </h2>
       <div className="flex flex-wrap items-center gap-2" data-testid="visibility-state">
@@ -104,7 +121,9 @@ export function VisibilityPanel({
             ? t.visVisible
             : status === "scheduled" && scheduledLabel
               ? t.visScheduled(scheduledLabel, timeZone)
-              : t.visHidden}
+              : onGithub
+                ? t.visHidden
+                : t.visUnsaved}
         </p>
       </div>
       {status === "failed" && lastError ? (
@@ -112,13 +131,22 @@ export function VisibilityPanel({
           {t.visFailedReason(lastError)}
         </p>
       ) : null}
-      {status === "visible" || status === "scheduled" ? (
+      {/* The answer of a change just made already says when the post goes live. */}
+      {(status === "visible" || status === "scheduled") && note?.tone !== "ok" ? (
         <p className="text-sm text-text-2">{goesLive(site, branch)}</p>
       ) : null}
 
+      {ready ? (
+        <p className="text-sm text-text-2" data-testid="problems-none">
+          {t.problemsNone}
+        </p>
+      ) : null}
+
+      {!canPublish && viewLink ? <div>{viewLink}</div> : null}
       {canPublish ? (
         <div className="grid gap-3">
           <div className="flex flex-wrap gap-2">
+            {viewLink}
             {status !== "visible" ? (
               <Button
                 type="button"

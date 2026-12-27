@@ -3,6 +3,7 @@ import {
   activityLog,
   apps,
   posts,
+  postSites,
   socialAccounts,
   socialDeliveries,
   socialPosts,
@@ -58,12 +59,12 @@ async function delivery(
   });
 }
 
-async function visible(app: string, at: Date) {
+async function visible(app: string, at: Date, targetId = "00000000-0000-4000-8000-000000000001") {
   await fx.auth.db.insert(activityLog).values({
     at,
     action: "post.made_visible",
     targetType: "post",
-    targetId: "00000000-0000-4000-8000-000000000001",
+    targetId,
     appSlug: app,
     actorEmail: "owner@example.com",
   });
@@ -97,6 +98,29 @@ describe("publishing numbers", () => {
     });
     expect(n.byNetwork.find((r) => r.channel === "blog")!.current).toMatchObject({ published: 1 });
     expect(n.hasData).toBe(true);
+  });
+
+  it("counts a blog post for each of its websites, and once in the totals", async () => {
+    const [post] = await fx.auth.db
+      .insert(posts)
+      .values({
+        appSlug: "gridora",
+        slug: "both",
+        title: "Both",
+        date: "2027-01-01",
+        status: "scheduled",
+        scheduledAt: daysAhead(3),
+      })
+      .returning({ id: posts.id });
+    await fx.auth.db
+      .insert(postSites)
+      .values({ postId: post!.id, appSlug: "odoosync", slug: "both", date: "2027-01-01" });
+    await visible("gridora", daysAgo(4), post!.id);
+    const one = { blogVisible: 1, scheduled: 1 };
+    expect((await run({ days: 30, app: "odoosync" })).current).toMatchObject(one);
+    const all = await run({ days: 30, app: null });
+    expect(all.current).toMatchObject(one);
+    expect(all.byApp.map((a) => a.app)).toEqual(["gridora", "odoosync"]);
   });
 
   it("without an app filter shows each app", async () => {

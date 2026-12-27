@@ -214,8 +214,6 @@ Two belong to the figures on Home: a line that climbs and one that falls, in fro
 
 Two were added for the connection map on Integrations, where a tile without a picture would not read as a place: a repository (a bound book with a bookmark, drawn on the same grid) and GitHub's own mark, unchanged, from its Octicons set (MIT). The GitHub mark is not redrawn in our stroke, because a redrawn logo is a wrong logo, and it appears only where the Studio names its connection to GitHub.
 
-Drafts in the sidebar has the page of Posts with a pencil on its corner: the same thing, still being written.
-
 The bell stands in front of "Notifications" in the top bar. A phone has no room for that word beside the menu, search and theme buttons, so there the bell stands alone with the word as its accessible name and the unread count beside it.
 
 ## Logo

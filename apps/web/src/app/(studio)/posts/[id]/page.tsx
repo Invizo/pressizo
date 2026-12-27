@@ -3,6 +3,7 @@ import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { rulesFor } from "@studio/core/blog/checks";
 import { editorState, lockedForReview } from "@studio/core/blog/draft";
 import { getAppName, getPost, listBlogApps } from "@studio/core/blog/list";
+import { reachesSite } from "@studio/core/blog/site";
 import { sitesFor } from "@studio/core/blog/sites";
 import { formatInZone } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
@@ -11,18 +12,16 @@ import { listMedia } from "@studio/core/media/service";
 import { aiUse, ownKeys } from "@studio/core/ai/connection";
 import { coverProvider, readImageModels } from "@studio/core/ai/settings";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
-import { viewOf } from "@studio/core/site/profile";
+import { postUrl, viewOf } from "@studio/core/site/profile";
 import { getSiteProfile } from "@studio/core/site/store";
 import { getConnection } from "@studio/github/connection";
-import { Badge, DeniedState, buttonClasses } from "@studio/ui";
+import { DeniedState } from "@studio/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageHeader } from "../../../../components/page-header";
 import { EditorWordsProvider } from "../../../../components/posts/editor-words";
 import { PostEditor } from "../../../../components/posts/post-editor";
 import { aiDeps } from "../../../../lib/ai";
 import { blogText as t } from "../../../../lib/blog-text";
-import { editorText as e } from "../../../../lib/editor-text";
 import { guardPage } from "../../../../lib/guard";
 import type { Website } from "../../../../lib/post-websites";
 import { timeZone } from "../../../../lib/time-zone";
@@ -89,6 +88,12 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
     canWrite ? reachable : null,
   );
   const site = await getSiteProfile(db());
+  const branch = (await getConnection(db()))?.branch ?? null;
+  // The address the site has, not the one being typed.
+  const viewUrl =
+    post.status === "visible" && site?.siteUrl && post.slug && reachesSite(site, branch)
+      ? postUrl(site, post.appSlug, post.slug)
+      : null;
   const { items } = await listMedia(db(), session, {
     app: post.appSlug,
     withShared: true,
@@ -97,46 +102,40 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   });
 
   return (
-    <>
-      <PageHeader title={post.title || t.untitled}>
-        <Badge>{t.statuses[post.status]}</Badge>
-        <a href="/posts" className={buttonClasses("default")}>
-          {e.back}
-        </a>
-      </PageHeader>
-      <EditorWordsProvider inStudio={site?.inStudio === true}>
-        <PostEditor
-          postId={post.id}
-          app={{ slug: post.appSlug, name: appName }}
-          appChoices={blogApps.some((a) => a.slug === post.appSlug) ? blogApps : []}
-          onGithub={post.fileSha !== null}
-          csrfToken={csrfTokenFor(session.session.csrfSecret)}
-          canWrite={canWrite}
-          canTakeBack={mayWrite && locked}
-          site={site && viewOf(site)}
-          rules={rulesFor(site, post)}
-          branch={(await getConnection(db()))?.branch ?? null}
-          liveLocked={liveLocked}
-          postStatus={post.status}
-          reviewNote={post.reviewNote}
-          read={post.updatedAt.toISOString()}
-          canPublish={perms.includes("blog.publish")}
-          scheduledLabel={post.scheduledAt ? formatInZone(post.scheduledAt, await timeZone()) : null}
-          lastError={post.lastError}
-          canDelete={perms.includes("blog.delete")}
-          timeZone={await timeZone()}
-          initial={{
-            fields: { ...state.fields, sites },
-            body: state.body,
-            autosavedAt: state.autosavedAt ? state.autosavedAt.toISOString() : null,
-            hasDraft: state.hasDraft,
-          }}
-          images={items.map((r) => mediaView(r))}
-          websites={{ list: websites, others, canChoose: blogApps.length > 0 }}
-          ai={ai}
-          coverAi={coverAi}
-        />
-      </EditorWordsProvider>
-    </>
+    <EditorWordsProvider inStudio={site?.inStudio === true}>
+      <PostEditor
+        postId={post.id}
+        savedTitle={post.title || t.untitled}
+        viewUrl={viewUrl}
+        app={{ slug: post.appSlug, name: appName }}
+        appChoices={blogApps.some((a) => a.slug === post.appSlug) ? blogApps : []}
+        onGithub={post.fileSha !== null}
+        csrfToken={csrfTokenFor(session.session.csrfSecret)}
+        canWrite={canWrite}
+        canTakeBack={mayWrite && locked}
+        site={site && viewOf(site)}
+        rules={rulesFor(site, post)}
+        branch={branch}
+        liveLocked={liveLocked}
+        postStatus={post.status}
+        reviewNote={post.reviewNote}
+        read={post.updatedAt.toISOString()}
+        canPublish={perms.includes("blog.publish")}
+        scheduledLabel={post.scheduledAt ? formatInZone(post.scheduledAt, await timeZone()) : null}
+        lastError={post.lastError}
+        canDelete={perms.includes("blog.delete")}
+        timeZone={await timeZone()}
+        initial={{
+          fields: { ...state.fields, sites },
+          body: state.body,
+          autosavedAt: state.autosavedAt ? state.autosavedAt.toISOString() : null,
+          hasDraft: state.hasDraft,
+        }}
+        images={items.map((r) => mediaView(r))}
+        websites={{ list: websites, others, canChoose: blogApps.length > 0 }}
+        ai={ai}
+        coverAi={coverAi}
+      />
+    </EditorWordsProvider>
   );
 }

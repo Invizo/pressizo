@@ -3,6 +3,26 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.6
+
+- **One choice of website for the lists.** The app switcher in the sidebar now works: Posts with Drafts and Trash, Calendar,
+  Content plan and the numbers on Home show the app chosen there, also after a reload. The filter on each page is the same
+  choice.
+- **A website shows every post that is on it**, also when another website is the main one, with the date it has there. The
+  lists name the websites of a post. `list_posts` in the API and MCP server filters the same way and has `websites`.
+- **Drafts and Trash are tabs of Posts**, and the list says "Draft" and "Published" instead of hidden and visible.
+- **The post editor has the arrangement of the WordPress block editor**: one bar on top, a plain page for the title and the text,
+  and the settings in a column beside it, with Publish, Switch to draft and View post first and the websites after them. The API
+  keeps its words `visible` and `hidden`.
+- **Tables in the post editor.** "Insert table" adds one, and inside a table the same button adds and deletes rows and columns.
+  Posts with a table now open in the visual editor, and a table that nobody edits is kept exactly as it was stored.
+- **Your website reads categories.** Every post in the website API has `category`, the one it has on that website.
+  `/categories` gives the names for a menu, with the number of published posts, and `/posts?category=` the posts of one. What
+  your website reads today stays as it is. "Your website" under API & MCP has examples for Next.js, Astro and curl.
+- **Save goes to the field that is missing**, also when it is the address or the date on another website.
+
+To update, back up first, then deploy again. The database does not change.
+
 ## 0.1.5
 
 - **Coolify deploys a release by itself.** Once the images of a version are published, the workflow asks your Coolify server to

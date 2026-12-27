@@ -15,7 +15,7 @@ const row = (id: string, title: string, status: PostTableRow["status"]): PostTab
   id,
   title,
   status,
-  appName: "Gridora",
+  websites: "Gridora",
   authorName: "Ana",
   date: "5 Jan 2027",
   updated: "24 Dec 2026, 14:29",
@@ -63,29 +63,6 @@ describe("the order of the list", () => {
   });
 });
 
-describe("the Drafts page", () => {
-  const drafts: ShownPosts = { ...shown, status: "hidden", drafts: true };
-
-  it("keeps its own address with every filter and order, and leaves the status out of it", () => {
-    expect(postsHref(drafts)).toBe("/posts/drafts");
-    expect(postsHref({ ...drafts, app: "gridora", ...nextOrder(drafts, "title") }, 30)).toBe(
-      "/posts/drafts?app=gridora&sort=title&dir=asc&offset=30",
-    );
-  });
-
-  it("has no Status column, because every post in it has the same one", () => {
-    show(true, drafts);
-    expect(screen.getByRole("region", { name: "Drafts" })).toBeTruthy();
-    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Post" }).getAttribute("href")).toBe(
-      "/posts/drafts?sort=title&dir=asc",
-    );
-    cleanup();
-    show();
-    expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy();
-  });
-});
-
 describe("selected posts", () => {
   it("offers no selection to a member who may not publish", () => {
     show(false);
@@ -98,10 +75,10 @@ describe("selected posts", () => {
     vi.stubGlobal("fetch", fetched);
     show();
     await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
-    expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Switch to draft" })).toBeNull();
     await user.click(screen.getByRole("checkbox", { name: "Select all posts on this page" }));
     expect(screen.getByText("3 selected")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hide" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Switch to draft" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Cancel schedule" }));
     const dialog = screen.getByRole("dialog");
@@ -134,8 +111,8 @@ describe("selected posts", () => {
     show();
     await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Charlie" }));
-    await user.click(screen.getByRole("button", { name: "Make visible" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make visible" }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Charlie");
     expect(alert.textContent).toContain("The description is missing.");

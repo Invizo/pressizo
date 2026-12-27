@@ -71,7 +71,7 @@ export async function movePost(
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
   if ((post.status === "visible" || post.status === "scheduled") && !perms.includes("blog.publish")) {
-    return bad(403, "forbidden", "Moving this post needs the permission to make posts visible.");
+    return bad(403, "forbidden", "Moving this post needs the permission to publish posts.");
   }
   if (lockedForReview(session, post.status)) return LOCKED_FOR_REVIEW;
   if (post.fileSha === null || target === post.appSlug)

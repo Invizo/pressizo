@@ -130,7 +130,7 @@ export async function savePost(
     return bad(
       403,
       "forbidden",
-      "This post is already on its way to the site. Changing it needs the permission to make posts visible.",
+      "This post is already on its way to the site. Changing it needs the permission to publish posts.",
     );
   }
   if (lockedForReview(session, post.status)) return LOCKED_FOR_REVIEW;

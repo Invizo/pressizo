@@ -7,6 +7,7 @@ import { Field, Input, selectClass } from "@studio/ui";
 import { useRef, useState } from "react";
 import { firstOn, withoutSite, withSite, type SiteFields, type Website } from "../../lib/post-websites";
 import { useEditorWords } from "./editor-words";
+import { PANEL, PANEL_TITLE } from "./panel";
 import { TagsField } from "./tags-field";
 
 export type Websites = {
@@ -140,13 +141,9 @@ export function WebsitesPanel({
   }
 
   return (
-    <section
-      aria-labelledby="websites-title"
-      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card"
-      data-testid="websites"
-    >
+    <section aria-labelledby="websites-title" className={PANEL} data-testid="websites">
       <div className="grid gap-1">
-        <h2 id="websites-title" className="text-md font-strong">
+        <h2 id="websites-title" className={PANEL_TITLE}>
           {t.websitesTitle}
         </h2>
         <p className="text-xs text-text-2">

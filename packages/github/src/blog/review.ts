@@ -187,7 +187,7 @@ export async function approvePost(
     subject: MAIL_SUBJECT_APPROVED,
     message: `${actor.name?.trim() || actor.email || "A reviewer"} approved "${post.title}".`,
     body: (appName, link) =>
-      `${actor.name?.trim() || actor.email || "A reviewer"} approved your post "${post.title}" for ${appName}.\n\nIt is still hidden on the site until it is made visible.\n\nOpen the post: ${link}\n`,
+      `${actor.name?.trim() || actor.email || "A reviewer"} approved your post "${post.title}" for ${appName}.\n\nIt is still a draft until it is published.\n\nOpen the post: ${link}\n`,
   });
 }
 

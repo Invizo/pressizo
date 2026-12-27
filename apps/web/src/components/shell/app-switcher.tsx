@@ -20,8 +20,10 @@ import { useRef, useState } from "react";
 import { markerColour, type ShellApp } from "../../lib/apps";
 import type { ShellContext } from "../../lib/shell-context";
 import { AddAppDialog } from "./add-app-dialog";
+import { useAppChoice } from "./app-choice";
 
-export const ALL_APPS = "all";
+/** The radio group needs a value for "every app", which is empty elsewhere. */
+const ALL_APPS = "all";
 
 function Marker({ slug }: { slug: string | null }) {
   return (
@@ -35,22 +37,19 @@ function Marker({ slug }: { slug: string | null }) {
 
 export function AppSwitcher({
   apps,
-  selected,
-  onSelect,
   addApp,
   csrfToken,
   collapsed = false,
 }: {
   apps: ShellApp[];
-  selected: string;
-  onSelect: (slug: string) => void;
   addApp: ShellContext["addApp"];
   csrfToken: string;
   collapsed?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const current = apps.find((a) => a.slug === selected);
+  const { app, choose } = useAppChoice();
+  const current = apps.find((a) => a.slug === app);
   const name = current?.name ?? messages.shell.allApps;
   return (
     <>
@@ -81,7 +80,10 @@ export function AppSwitcher({
           }}
         >
           <DropdownMenuLabel>{messages.shell.showContentFor}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={selected} onValueChange={onSelect}>
+          <DropdownMenuRadioGroup
+            value={current?.slug ?? ALL_APPS}
+            onValueChange={(slug) => choose(slug === ALL_APPS ? "" : slug)}
+          >
             <DropdownMenuRadioItem value={ALL_APPS}>
               <Marker slug={null} />
               {messages.shell.allApps}
@@ -123,7 +125,7 @@ export function AppSwitcher({
           onOpenChange={setAdding}
           byName={addApp === "by-name"}
           csrfToken={csrfToken}
-          onAdded={onSelect}
+          onAdded={(slug) => choose(slug)}
           onClosed={() => trigger.current?.focus()}
         />
       ) : null}

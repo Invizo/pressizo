@@ -4,12 +4,11 @@ import type { PostSort, PostStatus, SortDirection } from "@studio/core/blog/list
 export type ShownPosts = {
   q: string;
   app: string;
-  status: PostStatus | "";
+  /** A tab: every post, one status, or the deleted posts. */
+  status: PostStatus | "trash" | "";
   author: string;
   sort: PostSort;
   dir: SortDirection;
-  /** The Drafts page: its own address, always with status "hidden", which the address then leaves out. */
-  drafts?: boolean;
 };
 
 export const DEFAULT_ORDER = { sort: "updated", dir: "desc" } as const;
@@ -19,7 +18,7 @@ export function postsHref(s: ShownPosts, offset = 0): string {
   const query = new URLSearchParams();
   if (s.q) query.set("q", s.q);
   if (s.app) query.set("app", s.app);
-  if (s.status && !s.drafts) query.set("status", s.status);
+  if (s.status) query.set("status", s.status);
   if (s.author) query.set("author", s.author);
   if (s.sort !== DEFAULT_ORDER.sort || s.dir !== DEFAULT_ORDER.dir) {
     query.set("sort", s.sort);
@@ -27,8 +26,7 @@ export function postsHref(s: ShownPosts, offset = 0): string {
   }
   if (offset > 0) query.set("offset", String(offset));
   const text = query.toString();
-  const page = s.drafts ? "/posts/drafts" : "/posts";
-  return text ? `${page}?${text}` : page;
+  return text ? `/posts?${text}` : "/posts";
 }
 
 /** The first press on a column: words from A, moments from the latest. A second press turns it round. */

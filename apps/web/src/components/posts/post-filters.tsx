@@ -7,9 +7,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { blogText as t } from "../../lib/blog-text";
 import { filterBox, filterSelect, toolbarLink } from "../toolbar-classes";
+import { AppLink, useAppChoice } from "../shell/app-choice";
 import { postsHref, type ShownPosts } from "./post-list-link";
 
-const TABS: (PostStatus | "")[] = ["", ...(Object.keys(t.statuses) as PostStatus[])];
+const STATUSES = Object.keys(t.statuses) as PostStatus[];
+const tabName = (tab: ShownPosts["status"]) =>
+  tab === "" ? t.allTab : tab === "trash" ? t.trashTab : tab === "hidden" ? t.draftsTab : t.statuses[tab];
 const SORTS = Object.entries(t.sorts);
 const TYPING_PAUSE_MS = 300;
 
@@ -21,12 +24,16 @@ export function PostFilters({
   apps,
   authors,
   shown,
+  canDelete,
 }: {
   apps: { slug: string; name: string }[];
   authors: string[];
   shown: ShownPosts;
+  /** Only who may delete posts is offered the trash. */
+  canDelete: boolean;
 }) {
   const router = useRouter();
+  const appChoice = useAppChoice();
   const [pending, start] = useTransition();
   const [chosen, choose] = useOptimistic(shown);
   const [typed, setTyped] = useState(shown.q);
@@ -47,7 +54,8 @@ export function PostFilters({
       const next = { ...chosen, q: typed.trim(), ...patch };
       choose(next);
       if (next.q !== shown.q) setSent((list) => [...list, next.q]);
-      router.push(postsHref(next), { scroll: false });
+      if (next.app !== chosen.app) appChoice.choose(next.app, postsHref(next));
+      else router.push(postsHref(next), { scroll: false });
     });
 
   useEffect(() => {
@@ -61,31 +69,29 @@ export function PostFilters({
   }, [typed, shown, router]);
 
   const filtered = Boolean(shown.q || shown.app || shown.author);
+  const trash = shown.status === "trash";
+  const tabs: ShownPosts["status"][] = ["", ...STATUSES, ...(canDelete ? (["trash"] as const) : [])];
   return (
     <div aria-busy={pending}>
-      {shown.drafts ? null : (
-        <nav aria-label={t.tabsLabel} className="flex gap-1 overflow-x-auto border-b border-border p-2">
-          {TABS.map((status) => (
-            <Link
-              key={status}
-              href={postsHref({ ...shown, status })}
-              scroll={false}
-              aria-current={shown.status === status ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-7 shrink-0 items-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium no-underline touch:min-h-tap",
-                shown.status === status
-                  ? "bg-pressed text-text"
-                  : "text-text-2 hover:bg-hover hover:text-text",
-              )}
-            >
-              {status ? t.statuses[status] : t.allTab}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <nav aria-label={t.tabsLabel} className="flex gap-1 overflow-x-auto border-b border-border p-2">
+        {tabs.map((status) => (
+          <Link
+            key={status}
+            href={postsHref({ ...shown, status, ...(status === "trash" ? { author: "" } : {}) })}
+            scroll={false}
+            aria-current={shown.status === status ? "page" : undefined}
+            className={cn(
+              "inline-flex min-h-7 shrink-0 items-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium no-underline touch:min-h-tap",
+              shown.status === status ? "bg-pressed text-text" : "text-text-2 hover:bg-hover hover:text-text",
+            )}
+          >
+            {tabName(status)}
+          </Link>
+        ))}
+      </nav>
       <form
         method="get"
-        action={shown.drafts ? "/posts/drafts" : "/posts"}
+        action="/posts"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
@@ -93,7 +99,7 @@ export function PostFilters({
         }}
         className="flex flex-wrap items-stretch gap-2 p-2"
       >
-        {shown.status && !shown.drafts ? <input type="hidden" name="status" value={shown.status} /> : null}
+        {shown.status ? <input type="hidden" name="status" value={shown.status} /> : null}
         <input type="hidden" name="sort" value={shown.sort} />
         <input type="hidden" name="dir" value={shown.dir} />
         <Input
@@ -124,52 +130,56 @@ export function PostFilters({
             ))}
           </select>
         </label>
-        <label className={cn(filterBox, "max-w-64 phone:flex-auto phone:basis-2/5")}>
-          {t.authorLabel}:
-          <select
-            id="posts-author"
-            name="author"
-            className={filterSelect}
-            value={chosen.author}
-            onChange={(e) => go({ author: e.target.value })}
-          >
-            <option value="">{t.allAuthors}</option>
-            {authors.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        {/* On a phone the columns that sort the table are folded under the title, so the order is chosen here. */}
-        <div className="hidden phone:flex phone:w-full">
-          <label className={cn(filterBox, "flex-1")}>
-            {t.sortLabel}:
-            <select
-              className={filterSelect}
-              value={`${chosen.sort}-${chosen.dir}`}
-              onChange={(e) => {
-                const [sort, dir] = e.target.value.split("-") as [ShownPosts["sort"], ShownPosts["dir"]];
-                go({ sort, dir });
-              }}
-            >
-              {SORTS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {trash ? null : (
+          <>
+            <label className={cn(filterBox, "max-w-64 phone:flex-auto phone:basis-2/5")}>
+              {t.authorLabel}:
+              <select
+                id="posts-author"
+                name="author"
+                className={filterSelect}
+                value={chosen.author}
+                onChange={(e) => go({ author: e.target.value })}
+              >
+                <option value="">{t.allAuthors}</option>
+                {authors.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/* On a phone the columns that sort the table are folded under the title, so the order is chosen here. */}
+            <div className="hidden phone:flex phone:w-full">
+              <label className={cn(filterBox, "flex-1")}>
+                {t.sortLabel}:
+                <select
+                  className={filterSelect}
+                  value={`${chosen.sort}-${chosen.dir}`}
+                  onChange={(e) => {
+                    const [sort, dir] = e.target.value.split("-") as [ShownPosts["sort"], ShownPosts["dir"]];
+                    go({ sort, dir });
+                  }}
+                >
+                  {SORTS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </>
+        )}
         {filtered ? (
-          <Link
+          <AppLink
+            app=""
             href={postsHref({ ...shown, q: "", app: "", author: "" })}
-            scroll={false}
             onClick={() => setTyped("")}
             className={toolbarLink}
           >
             {t.clear}
-          </Link>
+          </AppLink>
         ) : null}
       </form>
     </div>

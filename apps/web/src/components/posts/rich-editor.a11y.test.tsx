@@ -62,7 +62,7 @@ describe("editor accessibility", () => {
     await ready();
     const toolbar = screen.getByRole("toolbar", { name: "Formatting" });
     const buttons = toolbar.querySelectorAll("button");
-    expect(buttons.length).toBe(10);
+    expect(buttons.length).toBe(11);
     buttons.forEach((b) => expect(b.getAttribute("aria-label")).toBeTruthy());
     const region = screen.getByRole("textbox", { name: "Post text" });
     expect(region.getAttribute("aria-multiline")).toBe("true");
@@ -87,7 +87,7 @@ describe("editor accessibility", () => {
     expect(document.activeElement).not.toBe(first);
     expect(document.activeElement?.closest("[role=toolbar]")).toBe(toolbar);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Insert image");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Insert table");
   });
 
   it("bold shortcut works in the editing region", async () => {

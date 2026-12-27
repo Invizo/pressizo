@@ -48,10 +48,9 @@ export const homeText = {
 
   numbersHeading: "Publishing",
   numbersEmptyTitle: "Nothing published yet",
-  numbersEmptyBody:
-    "Numbers appear here after the first blog post is made visible or the first social post is published.",
+  numbersEmptyBody: "Numbers appear here after the first blog post or social post is published.",
   tiles: {
-    blogVisible: "Blog posts made visible",
+    blogVisible: "Blog posts published",
     socialPublished: "Social posts published",
     failed: "Posts failed",
   },
@@ -148,7 +147,7 @@ export const homeText = {
     draft: "Draft",
     waiting_approval: "Waiting for approval",
     queued: "Scheduled",
-    hidden: "Hidden",
+    hidden: "Draft",
     in_review: "In review",
     scheduled: "Scheduled",
   } as Record<string, string>,

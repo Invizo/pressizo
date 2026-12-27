@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import YourWebsiteError from "../../app/(studio)/api-and-mcp/website/error";
 import YourWebsiteLoading from "../../app/(studio)/api-and-mcp/website/loading";
 import { websiteReference } from "../../lib/website-reference";
-import { listAnswer, postAnswer, websiteText as t } from "../../lib/website-text";
+import { categoriesAnswer, listAnswer, postAnswer, websiteText as t } from "../../lib/website-text";
 import { WebsiteGuide } from "./guide";
 import { WebsiteAccess, WebsiteForMembers, type KeyRow } from "./website-access";
 
@@ -240,6 +240,16 @@ describe("the guide", () => {
     expect(document.body.innerHTML).not.toContain("ivz_web_");
   });
 
+  it("shows a menu of categories and the posts of one", async () => {
+    guide();
+    expect(code("Request: Categories")).toContain("/api/content/v1/shop/");
+    expect(code("Request: Categories")).toContain("posts?category=${encodeURIComponent(known.name)}");
+    await userEvent.click(panel("Request: Categories").getByRole("tab", { name: "curl" }));
+    expect(code("Request: Categories")).toContain('--data-urlencode "category=Guides"');
+    await userEvent.click(panel("Answer: Categories").getByRole("tab", { name: "429" }));
+    expect(code("Answer: Categories")).toContain("rate_limited");
+  });
+
   it("works before there is an app, and opens the settings for a service in front", async () => {
     guide([]);
     expect(request()).toContain("/api/content/v1/your-app/posts");
@@ -281,7 +291,7 @@ describe("the guide", () => {
   });
 
   it("names every described field, and its examples hold exactly those", () => {
-    const { listed, text, query, slug } = websiteReference();
+    const { listed, text, query, slug, categories } = websiteReference();
     const names = (rows: { name: string }[]) => rows.map((r) => r.name);
     const host = "https://studio.example.com";
     const { posts } = JSON.parse(listAnswer(host, "shop")) as { posts: Record<string, object>[] };
@@ -295,11 +305,15 @@ describe("the guide", () => {
     expect(Object.keys(posts[0]!.cover!)).toEqual(names(listed.find((f) => f.name === "cover")!.fields!));
     expect(Object.keys(post)).toEqual(Object.keys(Post!.properties));
     expect(names(text)).toEqual(["markdown", "html"]);
+    const counted = (JSON.parse(categoriesAnswer()) as { categories: object[] }).categories;
+    for (const one of counted) expect(Object.keys(one)).toEqual(names(categories));
     expect(query.map((q) => [q.name, q.type, q.rule])).toEqual([
       ["limit", "integer", "optional, 1 to 100, 20 without it"],
       ["cursor", "string", "optional"],
+      ["category", "string", "optional"],
     ]);
-    for (const row of [...listed, ...text, ...query, ...slug]) expect(row.about, row.name).not.toBe("");
+    for (const row of [...listed, ...text, ...query, ...slug, ...categories])
+      expect(row.about, row.name).not.toBe("");
   });
 });
 

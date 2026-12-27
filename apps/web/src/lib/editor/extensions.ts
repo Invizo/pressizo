@@ -3,6 +3,7 @@ import Italic from "@tiptap/extension-italic";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { tableExtensions } from "./table";
 
 /**
  * Italic is written with underscores, like the toolbar of the Markdown mode does (`applyFormat`), so a post
@@ -69,7 +70,7 @@ export function ideaExtensions() {
 
 /**
  * Everything the visual editor can hold. Only what the toolbar offers: headings 2 and 3, bold, italic, link,
- * lists, quote, code and images. Anything else in a post makes it open in Markdown mode instead.
+ * lists, quote, code, images and tables. Anything else in a post makes it open in Markdown mode instead.
  */
 export function blogExtensions(options: { resolveImage?: (src: string) => string } = {}) {
   return [
@@ -84,6 +85,7 @@ export function blogExtensions(options: { resolveImage?: (src: string) => string
     }),
     UnderscoreItalic,
     SiteImage.configure({ inline: false, allowBase64: false, resolve: options.resolveImage ?? ((s) => s) }),
+    ...tableExtensions,
     markdown,
   ];
 }

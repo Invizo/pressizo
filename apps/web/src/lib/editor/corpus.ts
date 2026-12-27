@@ -16,12 +16,28 @@ export const SUPPORTED_BODIES: Record<string, string> = {
   image: "![A grey square](/blog/example-app/square.png)",
   mixed:
     "## Title of a section\n\nIntro with **bold** text.\n\n- item with [a link](https://example.com)\n- item two\n\n> Quote\n\n![Alt text](/blog/example-app/pic.webp)\n\nClosing line.",
+  tableCompact: "| a | b |\n|---|---|\n| 1 | 2 |",
+  tablePadded:
+    "Before.\n\n| Plan  | Price |\n| :---- | ----: |\n| Basic |     9 |\n| Pro   |    29 |\n\nAfter.",
+  tableSpaced: "| Feature | Yes |\n| --- | :-: |\n| **Bold** and _soft_ | [link](https://example.com) |",
+  tableNoOuterPipes: "a | b\n--- | ---\n1 | 2",
+  tableEmptyCells: "| a |  |\n| --- | --- |\n|  | 2 |",
+  tableOneColumn: "| a |\n|---|\n| 1 |",
+  tableHeaderOnly: "| a | b |\n| --- | --- |",
+  tableShortRow: "| a | b |\n| --- | --- |\n| 1 |",
+  tableEscapedPipe: "| a | b |\n| --- | --- |\n| x \\| y | `p \\| q` |",
+  tableInQuote: "> | a | b |\n> | --- | --- |\n> | 1 | 2 |",
   empty: "",
 };
 
 /** Bodies the visual editor cannot reproduce exactly. They must open in Markdown mode. */
 export const UNSUPPORTED_BODIES: Record<string, string> = {
-  table: "| a | b |\n|---|---|\n| 1 | 2 |",
+  tableLineBreak: "| a | b |\n| --- | --- |\n| one<br>two | 2 |",
+  tableTooManyCells: "| a | b |\n| --- | --- |\n| 1 | 2 | 3 |",
+  tableStruckText: "| a | b |\n| --- | --- |\n| ~~1~~ | 2 |",
+  tableImage: "| a | b |\n| --- | --- |\n| ![x](/blog/example-app/a.png) | 2 |",
+  tableCodePipe: "| a | b |\n| --- | --- |\n| `p | q` | 2 |",
+  tableTouchingText: "Text right above\n| a | b |\n| --- | --- |\n| 1 | 2 |",
   rawHtml: '<div class="note">Raw HTML block</div>',
   inlineHtml: "A paragraph with <kbd>Ctrl</kbd> inside.",
   strikethrough: "Some ~~removed~~ text.",

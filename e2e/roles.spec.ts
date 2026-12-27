@@ -37,7 +37,7 @@ test("create a custom role, then a delete is refused while two people hold it an
   for (const group of ["Blog", "Social", "Workspace"]) {
     await expect(writer.getByRole("heading", { name: group })).toBeVisible();
   }
-  await expect(writer.getByText("Make visible, schedule and edit live posts.")).toBeVisible();
+  await expect(writer.getByText("Publish, schedule and edit live posts.")).toBeVisible();
 
   // Create.
   await page.getByRole("button", { name: "New role" }).click();

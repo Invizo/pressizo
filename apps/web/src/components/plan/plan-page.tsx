@@ -16,6 +16,7 @@ import { listAutopilotRules } from "@studio/networks/autopilot/rules";
 import { DeniedState } from "@studio/ui";
 import { aiDeps } from "../../lib/ai";
 import { blogText } from "../../lib/blog-text";
+import { chosenApp } from "../../lib/chosen-app";
 import { composeText } from "../../lib/compose-text";
 import { guardPage } from "../../lib/guard";
 import { planText as t } from "../../lib/plan-text";
@@ -53,10 +54,11 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const may = (permission: string) => permissions.includes(permission);
   const kind = (["blog", "social"] as const).find((k) => k === query.kind) ?? null;
 
-  const [all, filtered, apps, skills, ai, accounts, rules] = await Promise.all([
+  const apps = await listAppOptions(database, session.member.appScope);
+  const app = await chosenApp(query.app, apps);
+  const [all, filtered, skills, ai, accounts, rules] = await Promise.all([
     listIdeas(database, session, { kind: null }),
-    listIdeas(database, session, { app: query.app || null, topic: query.topic || null, kind }),
-    listAppOptions(database, session.member.appScope),
+    listIdeas(database, session, { app: app || null, topic: query.topic || null, kind }),
     listSkills(database, session),
     may("ai.use") ? aiUse(aiDeps(), session.member.id) : null,
     may("ai.use") && may("social.draft")
@@ -145,7 +147,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
       shown={{
         view,
         month,
-        app: query.app ?? "",
+        app,
         topic: query.topic ?? "",
         kind: kind ?? "",
       }}

@@ -3,7 +3,6 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import { applyFormat, type FormatKind } from "@studio/core/blog/format";
 import type { MediaView } from "@studio/core/media/http";
-import { Textarea, buttonClasses } from "@studio/ui";
 import {
   forwardRef,
   useCallback,
@@ -15,14 +14,16 @@ import {
   type ReactNode,
 } from "react";
 import { blogExtensions } from "../../lib/editor/extensions";
-import { checkBody, normalizeBody } from "../../lib/editor/roundtrip";
+import { insertTable, runTableAction, tableState, type TableAction } from "../../lib/editor/table";
+import { checkBody, normalizeBody, type BodyCheck } from "../../lib/editor/roundtrip";
+import { unsupportedPart } from "../../lib/editor/unsupported-part";
 import type { SiteView } from "@studio/core/site/profile";
 import { editorText as t } from "../../lib/editor-text";
 import { imageAddress, previewMap } from "../../lib/post-images";
-import { editorBar, editorFrame } from "../editor/editor-toolbar";
 import { LinkPanel } from "../editor/link-panel";
 import { ImageDialog } from "./image-dialog";
-import { RichToolbar, type RichAction } from "./rich-toolbar";
+import { ModeSwitch } from "./mode-switch";
+import { isTableAction, RichToolbar, type RichAction } from "./rich-toolbar";
 import { Toolbar } from "./toolbar";
 
 export type BodyEditorHandle = {
@@ -53,6 +54,13 @@ type Props = {
   toolbarExtra?: ReactNode;
 };
 
+/** The words for what keeps a body out of the visual editor, or null when nothing in it can be named. */
+function partOf(check: BodyCheck, body: string): string | null {
+  if (!check.ok && check.reason === "remote_image") return t.rich.parts.remoteImage;
+  const part = unsupportedPart(body);
+  return part && t.rich.parts[part];
+}
+
 /**
  * The post body editor. Opens visually when the stored Markdown survives a round trip, otherwise in
  * Markdown mode with a note. Both modes edit the same Markdown string.
@@ -64,11 +72,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
   const initial = useMemo(() => checkBody(value), []);
   const [mode, setMode] = useState<"visual" | "markdown">(initial.ok ? "visual" : "markdown");
   const [note, setNote] = useState<string | null>(
-    initial.ok
-      ? null
-      : initial.reason === "remote_image"
-        ? t.rich.markdownRemoteImage
-        : t.rich.markdownReason,
+    initial.ok ? null : t.rich.markdownReason(partOf(initial, value)),
   );
   const [imageOpen, setImageOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -98,6 +102,9 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": t.rich.regionLabel,
+        "aria-describedby": "post-body-leave",
+        "data-text": "",
+        // The caret and the line under the toolbar show the focus: a ring around a whole page of text says nothing.
         class: "post-preview-body min-h-[22rem] outline-none",
         spellcheck: "true",
       },
@@ -217,7 +224,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
     if (next === "visual") {
       const check = checkBody(value);
       if (!check.ok) {
-        setNote(t.rich.cannotSwitch);
+        setNote(t.rich.cannotSwitch(partOf(check, value)));
         return;
       }
       if (editor && normalizeBody(editor.getMarkdown()) !== normalizeBody(value)) {
@@ -228,8 +235,9 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
     setMode(next);
   }
 
-  function action(a: RichAction) {
+  function action(a: RichAction | TableAction) {
     if (!editor) return;
+    if (isTableAction(a)) return runTableAction(editor, a);
     const chain = editor.chain().focus();
     switch (a) {
       case "h2":
@@ -254,7 +262,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
         chain.toggleBlockquote().run();
         break;
       case "code":
-        (editor.state.selection.empty || editor.isActive("codeBlock")
+        ((editor.state.selection.empty && !tableState(editor)) || editor.isActive("codeBlock")
           ? chain.toggleCodeBlock()
           : chain.toggleCode()
         ).run();
@@ -264,6 +272,10 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
         break;
       case "image":
         setImageOpen(true);
+        break;
+      case "table":
+        insertTable(editor);
+        editor.commands.focus();
         break;
     }
   }
@@ -285,76 +297,73 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
     });
   }
 
-  const modeButton = (which: "visual" | "markdown", label: string) => (
-    <button
-      type="button"
-      aria-pressed={mode === which}
-      onClick={() => switchTo(which)}
-      className={buttonClasses(mode === which ? "primary" : "default")}
-    >
-      {label}
-    </button>
-  );
-
   return (
-    <div ref={container} className="grid gap-2" data-testid="body-editor" data-mode={mode}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-sm font-medium" htmlFor={mode === "markdown" ? "post-body" : undefined}>
-          {t.bodyLabel}
-        </label>
-        <div role="group" aria-label={t.rich.modeLabel} className="flex gap-1">
-          {modeButton("visual", t.rich.visual)}
-          {modeButton("markdown", t.rich.markdown)}
+    <div ref={container} className="group/body grid gap-4" data-testid="body-editor" data-mode={mode}>
+      {/* Stays in reach while a long text scrolls beside its settings. */}
+      <div className="z-10 grid gap-2 border-b border-border bg-surface py-2 group-has-[[data-text]:focus]/body:border-focus @3xl:sticky @3xl:top-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <ModeSwitch
+            label={t.rich.modeLabel}
+            options={[
+              ["visual", t.rich.visual],
+              ["markdown", t.rich.markdown],
+            ]}
+            value={mode}
+            onChange={switchTo}
+          />
+          {readOnly ? null : mode === "visual" ? (
+            <RichToolbar editor={editor} disabled={readOnly} onAction={action} />
+          ) : (
+            <Toolbar onFormat={markdownFormat} disabled={false} />
+          )}
         </div>
+        {mode === "visual" && !readOnly && linkOpen && editor ? (
+          <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />
+        ) : null}
       </div>
 
       {note ? (
-        <p
-          role="status"
-          className="rounded-md border border-border bg-hover p-2 text-sm"
-          data-testid="mode-note"
-        >
+        <p role="status" className="text-sm text-text-2" data-testid="mode-note">
           {note}
         </p>
       ) : null}
 
       {mode === "visual" ? (
         <>
-          <div className={`${editorFrame} focus-within:border-text-2 ${readOnly ? "opacity-90" : ""}`}>
-            {!readOnly ? (
-              <div className={editorBar}>
-                <RichToolbar editor={editor} disabled={readOnly} onAction={action} />
-                {linkOpen && editor ? (
-                  <div className="p-2">
-                    <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="rounded-md p-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-focus">
-              <EditorContent editor={editor} />
-            </div>
-          </div>
+          <EditorContent editor={editor} />
           <div ref={exitStop} tabIndex={-1} className="sr-only" aria-hidden="true" />
-          {!readOnly ? toolbarExtra : null}
           {notice ? (
             <p role="alert" className="text-sm text-crit" data-testid="editor-notice">
               {notice}
             </p>
           ) : null}
-          {!readOnly ? <p className="text-xs text-text-2">{t.rich.leaveHint}</p> : null}
+          {!readOnly ? (
+            <>
+              {toolbarExtra}
+              {/* Only of use to someone typing, so it shows while the text has the focus. Its space is always kept. */}
+              <p
+                id="post-body-leave"
+                className="invisible text-xs text-text-2 group-has-[[data-text]:focus]/body:visible"
+              >
+                {t.rich.leaveHint}
+              </p>
+            </>
+          ) : null}
         </>
       ) : (
         <>
-          {!readOnly ? <Toolbar onFormat={markdownFormat} disabled={false} /> : null}
-          <Textarea
+          <label className="sr-only" htmlFor="post-body">
+            {t.bodyLabel}
+          </label>
+          <textarea
             id="post-body"
             ref={textarea}
+            data-text=""
             value={value}
             readOnly={readOnly}
             spellCheck
             rows={22}
-            className="font-mono text-sm leading-6"
+            className="min-h-[22rem] w-full resize-y bg-transparent font-mono text-sm leading-6 outline-none [field-sizing:content] touch:text-base"
             aria-describedby="post-body-help"
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
@@ -364,7 +373,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
               }
             }}
           />
-          <p id="post-body-help" className="text-xs text-text-2">
+          <p id="post-body-help" className="sr-only">
             {t.bodyHelp}
           </p>
           {!readOnly ? toolbarExtra : null}

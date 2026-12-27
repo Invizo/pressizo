@@ -29,7 +29,8 @@ export type BoardItem = {
   time: string | null;
   status: "scheduled" | "published" | "waiting" | "failed";
   statusLabel: string;
-  appNames: string[];
+  /** The apps it belongs to, or the websites a blog post is on. Empty: none. */
+  apps: string;
   networks: { id: NetworkId; name: string }[];
   canMove: boolean;
   href: string;
@@ -457,7 +458,7 @@ function ItemPanel({
       </div>
       {theirs ? <p className="text-sm text-text-2">{theirs}</p> : null}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
-        {item.appNames.length ? <span>{item.appNames.join(", ")}</span> : null}
+        {item.apps ? <span>{item.apps}</span> : null}
         {item.networks.map((n) => (
           <span key={n.id} className="inline-flex items-center gap-1.5">
             <NetworkMark network={n.id} />

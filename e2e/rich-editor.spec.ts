@@ -91,12 +91,80 @@ test("Escape then Tab leaves the editing area", async ({ page }) => {
 test("an unsupported post opens in Markdown mode and saving keeps the text exactly", async ({ page }) => {
   await withDb(
     (sql) =>
-      sql`update posts set body = ${"| a | b |\n|---|---|\n| 1 | 2 |"}, description = 'Fine.' where id = ${postId}`,
+      sql`update posts set body = ${"Before\n\n---\n\nAfter"}, description = 'Fine.' where id = ${postId}`,
   );
   await page.goto(`/posts/${postId}`);
   await expect(page.locator('[data-testid="body-editor"]:visible')).toHaveAttribute("data-mode", "markdown");
   await expect(page.locator('[data-testid="mode-note"]:visible')).toContainText("Markdown mode");
-  await expect(page.locator("#post-body:visible")).toHaveValue("| a | b |\n|---|---|\n| 1 | 2 |");
+  await expect(page.locator("#post-body:visible")).toHaveValue("Before\n\n---\n\nAfter");
+});
+
+test("a table is inserted, filled and changed with the keyboard, and saved as Markdown", async ({ page }) => {
+  await page.goto(`/posts/${postId}`);
+  await region(page).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Prices");
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  await page.keyboard.press("Alt+F10");
+  await page.keyboard.press("End");
+  await expect(toolbar.getByRole("button", { name: "Insert table" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(region(page)).toBeFocused();
+  await page.keyboard.type("Plan");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Seats");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Small");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("5");
+
+  // Inside a table the same button opens the menu for it.
+  await page.keyboard.press("Alt+F10");
+  const edit = toolbar.getByRole("button", { name: "Edit table" });
+  await expect(edit).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Add row below" })).toBeFocused();
+  for (const name of ["Add column left", "Add column right", "Delete row"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name })).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(region(page).locator("tr")).toHaveCount(2);
+  await expect(region(page)).toBeFocused();
+
+  // Escape closes the menu and changes nothing.
+  await edit.click();
+  await expect(page.getByRole("menuitem", { name: "Delete table" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await expect(region(page).locator("tr")).toHaveCount(2);
+
+  await expect(await markdown(page)).toHaveValue("Prices\n\n| Plan | Seats |\n| --- | --- |\n|  |  |");
+});
+
+test("a stored table opens in the visual editor, passes axe in both themes and does not widen the page", async ({
+  page,
+}) => {
+  const body =
+    "Before\n\n| Plan | Seats | Price | Support |\n|---|--:|---|---|\n| Small | 5 | Free | |\n\nAfter";
+  await withDb((sql) => sql`update posts set body = ${body} where id = ${postId}`);
+  for (const theme of THEMES) {
+    await openInTheme(page, `/posts/${postId}`, theme);
+    await expect(page.locator('[data-testid="body-editor"]:visible')).toHaveAttribute("data-mode", "visual");
+    await region(page).getByText("Small").click();
+    await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(
+      0,
+    );
+    if (process.env.TABLE_SHOTS)
+      await page.screenshot({
+        path: `${process.env.TABLE_SHOTS}/table-${theme}-${page.viewportSize()!.width}.png`,
+      });
+  }
+  await expect(await markdown(page)).toHaveValue(body);
 });
 
 test("the visual editor passes axe in both themes", async ({ page }) => {

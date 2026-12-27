@@ -6,7 +6,6 @@ import {
   CalendarIcon,
   ChevronDownIcon,
   ComposeIcon,
-  DraftsIcon,
   FilesIcon,
   HomeIcon,
   PeopleIcon,
@@ -29,7 +28,6 @@ const CLOSED_KEY = "studio-nav-closed";
 const ICONS: Record<NavIcon, (p: { size?: number }) => ReactNode> = {
   home: HomeIcon,
   posts: PostsIcon,
-  drafts: DraftsIcon,
   files: FilesIcon,
   compose: ComposeIcon,
   calendar: CalendarIcon,

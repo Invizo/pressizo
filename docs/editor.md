@@ -2,30 +2,46 @@
 
 ## Blog posts: how the page is arranged
 
-The title and the text come first. The settings of the post (save button, date, description, web address, cover image, search fields, history, delete) are a column on the right from 48rem of content width, and follow below the text on narrower screens, in the same order.
+The page fills the window under the Studio's header, in the arrangement of the WordPress block editor:
+
+- A bar on top: back to the posts, the saved title, the status, what the autosave did, Write and Preview, and "Save to GitHub".
+- The title and the text on a plain page, without boxes. The formatting buttons stay above the text while it scrolls.
+- The settings in a column on the right from 48rem of content width, in panels divided by lines: Status, Review, main website, Websites, cover image, description, search fields, history, delete. The web address and the date are with each website; for posts kept on GitHub, which are on one website, they stand beside the main website and the description. The text and the settings scroll on their own. On narrower screens the settings follow below the text, in the same order.
+
+The Status panel publishes ("Publish"), schedules, takes a published post back ("Switch to draft") and links to it on the site ("View post"). The link shows only for a published post whose address on the site is known.
 
 - "Write" and "Preview" switch the text column at every width. The text area stays on the page, hidden, while the preview shows, so nothing typed is lost by switching.
-- Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Make visible" or "Schedule". The character count of the description always shows.
+- Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Publish" or "Schedule". The character count of the description always shows.
 - That press shows every error at its field, the list "Fix before saving to GitHub" and how many things are missing, moves focus to the first field with a problem and sends nothing. The messages then follow the text until a save works. The server checks the same rules again.
 - When posts are kept in the Studio, the card "Websites" lists the websites the member may write for, the main one first. A ticked one shows its own category, tags, web address and date. The text is shared.
 - The SEO title, tags and canonical address are not sent to the site yet. One note above the three fields says so.
 
 ## Blog posts: visual editor and Markdown mode
 
-The post body opens in a visual editor (Tiptap, pinned at 3.35.3) when the stored Markdown can be shown without changing it. The editor offers what the toolbar offers: headings 2 and 3, bold, italic, link, bulleted and numbered lists, quote, code and images from the file library. It reads and writes Markdown only. The title, description, date, cover, slug and the Studio-only fields are separate form fields and are never part of the body, so the file saved to GitHub keeps the six site fields (`packages/github/src/frontmatter.ts`) and only the body changes.
+The post body opens in a visual editor (Tiptap, pinned at 3.35.3) when the stored Markdown can be shown without changing it. The editor offers what the toolbar offers: headings 2 and 3, bold, italic, link, bulleted and numbered lists, quote, code, images from the file library and tables. It reads and writes Markdown only. The title, description, date, cover, slug and the Studio-only fields are separate form fields and are never part of the body, so the file saved to GitHub keeps the six site fields (`packages/github/src/frontmatter.ts`) and only the body changes.
 
 ### Safe opening
 
-`checkBody()` (`apps/web/src/lib/editor/roundtrip.ts`) parses the stored body with the editor's schema and writes it back. If the result differs in anything but line endings and the final newline, or an image address is not site-relative, the post opens in Markdown mode with a note, and the text is never loaded into the visual editor. Opening a post never reports a change; only an edit does. The corpus in `apps/web/src/lib/editor/corpus.ts` lists the supported and unsupported syntax and runs in CI. Tiptap's Markdown package is an early release, which is why the version is exact and that test exists. When you upgrade it, run the corpus and read the differences before accepting any.
+`checkBody()` (`apps/web/src/lib/editor/roundtrip.ts`) parses the stored body with the editor's schema and writes it back. If the result differs in anything but line endings and the final newline, or an image address is not site-relative, the post opens in Markdown mode with a note that names the part, such as a footnote (`unsupportedPart()` in `apps/web/src/lib/editor/unsupported-part.ts`), and the text is never loaded into the visual editor. Opening a post never reports a change; only an edit does. The corpus in `apps/web/src/lib/editor/corpus.ts` lists the supported and unsupported syntax and runs in CI. Tiptap's Markdown package is an early release, which is why the version is exact and that test exists. When you upgrade it, run the corpus and read the differences before accepting any.
 
 | Supported (kept byte for byte when written as the editor writes it) | Opens in Markdown mode                                    |
 | ------------------------------------------------------------------- | --------------------------------------------------------- |
-| Paragraphs, soft and hard line breaks                               | Tables, raw HTML, footnotes, reference links, task lists  |
+| Paragraphs, soft and hard line breaks                               | Raw HTML, footnotes, reference links, task lists          |
 | `##` and `###` headings                                             | Heading 1 and headings 4 to 6                             |
 | `**bold**`, `_italic_`, `` `code` ``, fenced code                   | Strikethrough, underline, horizontal rules                |
 | Links (https, http, mailto) with an optional title                  | `*italic*` with asterisks (the editor writes underscores) |
 | Bulleted (`-`) and numbered lists, nested                           | Images with an outside address                            |
-| Quotes, images from the library                                     |                                                           |
+| Quotes, images from the library                                     | Images, HTML or strikethrough in a table cell             |
+| Tables with one line of text per cell, with column alignment        | Rows with more cells than the header                      |
+
+### Tables
+
+"Insert table" adds a table with a header row, two rows and two columns after the block the caret is in. While the caret is in a table the same button is "Edit table" and opens a menu: add a row below, add a column on either side, delete the row, the column or the table. The header row and the last column cannot be deleted, because a Markdown table needs both.
+
+- A table that nobody edits is written back exactly as it was stored, spacing included. An edited table is written in the plain form `| a | b |`, and only that table changes (`apps/web/src/lib/editor/table.ts`).
+- A cell holds one line of text with bold, italic, links and code. The buttons for anything else are off there, and a line break pasted into a cell becomes a space: Markdown has no line break in a cell, and the site shows `<br>` as text.
+- Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. Enter goes to the cell below, and out of the table from the last row.
+- In Markdown mode the button adds an empty table and selects its first heading.
 
 ### Images
 

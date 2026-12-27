@@ -4,10 +4,12 @@ import {
   apps,
   notifications,
   posts,
+  postSites,
   socialAccounts,
   socialDeliveries,
   socialPosts,
 } from "@studio/core/db/schema";
+import type { GuardSession } from "@studio/core/rbac/authorize";
 import { desc, eq } from "drizzle-orm";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import { scheduleSocialPost } from "./approval";
@@ -76,7 +78,7 @@ async function blog(
   return row!.id;
 }
 
-const list = (session: typeof editor, filters = {}) =>
+const list = (session: GuardSession, filters = {}) =>
   listCalendar(fx.publish, session, { ...RANGE, zone: ZONE, ...filters });
 
 describe("calendar items", () => {
@@ -144,6 +146,33 @@ describe("calendar items", () => {
     await blog("stackly", "Stackly blog", "scheduled", new Date("2026-12-23T09:00:00.000Z"));
     const items = await list(editor, { app: "gridora" });
     expect(items.map((i) => i.title).sort()).toEqual(["Gridora blog", "Gridora social"]);
+  });
+
+  it("shows a post on each of its websites, at the date it has there", async () => {
+    const both = await blog("gridora", "On both", "visible", null, "2026-12-10");
+    const later = await blog("gridora", "Out next month there", "visible", null, "2026-12-11");
+    const timed = await blog("gridora", "Timed", "scheduled", new Date("2026-12-24T09:00:00.000Z"));
+    await fx.auth.db.insert(postSites).values([
+      { postId: both, appSlug: "stackly", slug: "both", date: "2026-12-20" },
+      { postId: later, appSlug: "stackly", slug: "later", date: "2027-02-01" },
+      { postId: timed, appSlug: "stackly", slug: "timed", date: "2026-12-02" },
+    ]);
+    const days = (items: { title: string; day: string }[]) => items.map((i) => [i.title, i.day]);
+    expect(days(await list(fx.ownerGuard, { app: "stackly" }))).toEqual([
+      ["On both", "2026-12-20"],
+      ["Timed", "2026-12-24"],
+    ]);
+    const all = await list(fx.ownerGuard);
+    expect(days(all)).toEqual([
+      ["On both", "2026-12-10"],
+      ["Out next month there", "2026-12-11"],
+      ["Timed", "2026-12-24"],
+    ]);
+    expect(all[0]).toMatchObject({ apps: ["gridora", "stackly"], otherSites: 0 });
+
+    const gridoraOnly = await fx.memberWithRole("one-site@example.com", "editor", ["gridora"]);
+    expect(await list(gridoraOnly, { app: "stackly" })).toEqual([]);
+    expect((await list(gridoraOnly))[0]).toMatchObject({ apps: ["gridora"], otherSites: 1 });
   });
 
   it("filters by network (blog posts have none) and by status", async () => {

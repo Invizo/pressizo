@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { apps, posts } from "../db/schema";
+import { apps, posts, postSites } from "../db/schema";
 import type { GuardSession } from "../rbac/authorize";
 import { createAuthFixture, type AuthFixture } from "../testing/auth-fixture";
-import { listPostAuthors, listPosts, type PostSort, type SortDirection } from "./list";
+import { listPostAuthors, listPosts, listPostsAfter, type PostSort, type SortDirection } from "./list";
 
 let fx: AuthFixture;
 const session = (appScope: string[] | null): GuardSession => ({
@@ -88,5 +88,63 @@ describe("listPosts", () => {
     expect(await order("title", "desc")).toEqual(["Cherry", "banana", "Apple"]);
     expect(await order("date", "desc")).toEqual(["Cherry", "Apple", "banana"]);
     expect(await order("date", "asc")).toEqual(["banana", "Apple", "Cherry"]);
+  });
+});
+
+describe("a post on several websites", () => {
+  beforeAll(async () => {
+    await fx.db.insert(apps).values([
+      { slug: "atlas", name: "Atlas", blogEnabled: true },
+      { slug: "birch", name: "Birch", blogEnabled: true },
+      { slug: "cedar", name: "Cedar", blogEnabled: true },
+    ]);
+    const [both] = await fx.db
+      .insert(posts)
+      .values([
+        { appSlug: "atlas", slug: "both", title: "On three", date: "2027-03-01" },
+        { appSlug: "birch", slug: "own", title: "Only Birch", date: "2027-03-02" },
+      ])
+      .returning({ id: posts.id });
+    await fx.db.insert(postSites).values([
+      { postId: both!.id, appSlug: "cedar", slug: "both", date: "2027-03-05" },
+      { postId: both!.id, appSlug: "birch", slug: "both-there", date: "2027-03-04" },
+    ]);
+  });
+  const on = async (app: string, scope: string[] | null = null) =>
+    (await listPosts(fx.db, session(scope), { app, sort: "date", dir: "desc" })).items;
+
+  it("is listed for each of them, with the date it has there", async () => {
+    expect((await on("atlas")).map((p) => [p.title, p.date])).toEqual([["On three", "2027-03-01"]]);
+    expect((await on("birch")).map((p) => [p.title, p.date])).toEqual([
+      ["On three", "2027-03-04"],
+      ["Only Birch", "2027-03-02"],
+    ]);
+    const res = await listPosts(fx.db, session(null), { app: "birch", limit: 1 });
+    expect(res).toMatchObject({ total: 2 });
+    expect(await listPostsAfter(fx.db, session(null), { app: "birch" }, null, 10)).toHaveLength(2);
+  });
+
+  it("is listed once without a filter, with the names of its other websites", async () => {
+    const all = (await listPosts(fx.db, session(null), { search: "On three" })).items;
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      appName: "Atlas",
+      date: "2027-03-01",
+      sites: [
+        { slug: "birch", name: "Birch" },
+        { slug: "cedar", name: "Cedar" },
+      ],
+      otherSites: 0,
+    });
+  });
+
+  it("names the website it is filtered to before the others", async () => {
+    expect((await on("cedar"))[0]!.sites.map((s) => s.name)).toEqual(["Cedar", "Birch"]);
+  });
+
+  it("names no website out of reach, and does not tell through the filter that the post is on it", async () => {
+    const [mine] = await on("atlas", ["atlas", "cedar"]);
+    expect(mine).toMatchObject({ sites: [{ slug: "cedar", name: "Cedar" }], otherSites: 1 });
+    expect(await on("birch", ["atlas", "cedar"])).toEqual([]);
   });
 });

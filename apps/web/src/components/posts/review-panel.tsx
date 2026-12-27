@@ -4,6 +4,7 @@ import { Button, Field, Textarea } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEditorWords } from "./editor-words";
+import { PANEL, PANEL_TITLE } from "./panel";
 
 type Props = {
   postId: string;
@@ -104,12 +105,8 @@ export function ReviewPanel({
   if (!showSend && !showDecision && !waiting && !reviewNote && !result) return null;
 
   return (
-    <section
-      aria-labelledby="review-title"
-      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card"
-      data-testid="review"
-    >
-      <h2 id="review-title" className="text-md font-strong">
+    <section aria-labelledby="review-title" className={PANEL} data-testid="review">
+      <h2 id="review-title" className={PANEL_TITLE}>
         {t.reviewTitle}
       </h2>
       {reviewNote && status === "hidden" ? (
@@ -140,7 +137,6 @@ export function ReviewPanel({
           <div>
             <Button
               type="button"
-              variant="primary"
               disabled={busy !== null}
               aria-disabled={blocked || undefined}
               onClick={() => check() && void call("send")}
@@ -156,12 +152,7 @@ export function ReviewPanel({
           <div className="grid gap-2">
             <p className="text-sm text-text-2">{t.reviewApproveHelp}</p>
             <div>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={busy !== null}
-                onClick={() => void call("approve")}
-              >
+              <Button type="button" disabled={busy !== null} onClick={() => void call("approve")}>
                 {busy === "approve" ? t.reviewApproving : t.reviewApprove}
               </Button>
             </div>

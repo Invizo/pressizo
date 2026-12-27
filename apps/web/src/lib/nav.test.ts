@@ -29,9 +29,8 @@ describe("navigation", () => {
     expect(currentNavItem("/plan/blog")?.label).toBe("Content plan");
   });
 
-  it("marks Drafts on its own page, and Posts on the page of one post", () => {
+  it("marks Posts on its own page and on the page of one post", () => {
     expect(currentNavItem("/posts")?.label).toBe("Posts");
-    expect(currentNavItem("/posts/drafts")?.label).toBe("Drafts");
     expect(currentNavItem("/posts/0b9d7c0e-5a3f-4f0e-9a37-0d5a7a1f2c11")?.label).toBe("Posts");
   });
 
@@ -50,7 +49,6 @@ describe("navigation", () => {
     "/files",
     "/calendar",
     "/posts",
-    "/posts/drafts",
     "/accounts",
     "/queue",
     "/plan",
@@ -71,7 +69,6 @@ describe("navigation", () => {
     expect(navFor("writer")).toEqual([
       "/",
       "/posts",
-      "/posts/drafts",
       "/files",
       "/compose",
       "/calendar",
@@ -85,15 +82,7 @@ describe("navigation", () => {
   });
 
   it("shows a Viewer only what they can read", () => {
-    expect(navFor("viewer")).toEqual([
-      "/",
-      "/posts",
-      "/posts/drafts",
-      "/files",
-      "/calendar",
-      "/api-and-mcp",
-      "/settings",
-    ]);
+    expect(navFor("viewer")).toEqual(["/", "/posts", "/files", "/calendar", "/api-and-mcp", "/settings"]);
   });
 
   it("shows the Owner every page, and an Admin every page but the backups", () => {

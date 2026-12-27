@@ -29,7 +29,8 @@ export type PostTableRow = {
   id: string;
   title: string;
   status: PostStatus;
-  appName: string;
+  /** The websites the post is on, the main one first. */
+  websites: string;
   authorName: string;
   /** When it goes out for a scheduled post, else the date in the post. */
   date: string;
@@ -193,7 +194,7 @@ export function PostTable({
           ))}
         </div>
       ) : null}
-      <Table label={shown.drafts ? t.drafts.title : t.tableLabel}>
+      <Table label={t.tableLabel}>
         <TableHead>
           <tr className={headHeight}>
             {canPublish ? (
@@ -213,7 +214,7 @@ export function PostTable({
               </TableHeaderCell>
             ) : null}
             <TableHeaderCell {...heading("title", t.columns.title)} />
-            {shown.drafts ? null : <TableHeaderCell>{t.columns.status}</TableHeaderCell>}
+            <TableHeaderCell>{t.columns.status}</TableHeaderCell>
             <TableHeaderCell className="@max-2xl:hidden">{t.columns.app}</TableHeaderCell>
             <TableHeaderCell className="@max-4xl:hidden">{t.columns.author}</TableHeaderCell>
             <TableHeaderCell className="@max-2xl:hidden" {...heading("date", t.columns.date)} />
@@ -247,18 +248,18 @@ export function PostTable({
                   {r.title}
                 </Link>
                 <span className="flex flex-wrap gap-x-3 text-xs text-text-2 @4xl:hidden">
-                  <span className="@2xl:hidden">{r.appName}</span>
+                  <span className="@2xl:hidden">{r.websites}</span>
                   <span className="@2xl:hidden">{r.date}</span>
                   <span>{r.authorName}</span>
                   <span>{t.changed(r.updated)}</span>
                 </span>
               </TableCell>
-              {shown.drafts ? null : (
-                <TableCell>
-                  <Badge tone={TONES[r.status]}>{t.statuses[r.status]}</Badge>
-                </TableCell>
-              )}
-              <TableCell className={middleCell}>{r.appName}</TableCell>
+              <TableCell>
+                <Badge tone={TONES[r.status]}>{t.statuses[r.status]}</Badge>
+              </TableCell>
+              <TableCell className="min-w-32 text-text-2 [overflow-wrap:anywhere] @max-2xl:hidden">
+                {r.websites}
+              </TableCell>
               <TableCell className={wideCell}>{r.authorName}</TableCell>
               <TableCell className={cn(middleCell, "tabular-nums")}>{r.date}</TableCell>
               <TableCell className={cn(wideCell, "tabular-nums")}>{r.updated}</TableCell>

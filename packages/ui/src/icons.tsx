@@ -128,14 +128,6 @@ export const PostsIcon = (p: IconProps) => (
     <path d="M12 3.5v3h3M7.5 10.5h5M7.5 13.5h5" />
   </Glyph>
 );
-/** The page of PostsIcon, still being written on. */
-export const DraftsIcon = (p: IconProps) => (
-  <Glyph {...p}>
-    <path d="M15 7.6V6.5l-3-3H5.8a.8.8 0 0 0-.8.8V16a.8.8 0 0 0 .8.8h2" />
-    <path d="M7.5 7.5h2.5M7.5 10.5h2.5" />
-    <path d="m10.4 16.8.5-2.3 4-4a1.27 1.27 0 0 1 1.8 1.8l-4 4z" />
-  </Glyph>
-);
 export const FilesIcon = (p: IconProps) => (
   <Glyph {...p}>
     <rect x="3.5" y="4.5" width="13" height="11" rx="1.6" />
@@ -212,6 +204,12 @@ export const BulletListIcon = (p: IconProps) => (
 export const NumberListIcon = (p: IconProps) => (
   <Glyph {...p}>
     <path d="M9 5.5h7M9 14.5h7M3.5 4.2l1.3-.9v4.4M3.4 12.9c.2-1.3 2.5-1.3 2.5.1 0 1-2.5 1.9-2.5 3.3h2.6" />
+  </Glyph>
+);
+export const TableIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <rect x="3" y="4" width="14" height="12" rx="1.8" />
+    <path d="M3 8h14M3 12h14M8.5 8v8" />
   </Glyph>
 );
 export const TaskListIcon = (p: IconProps) => (

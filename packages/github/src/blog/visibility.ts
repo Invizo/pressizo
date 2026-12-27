@@ -60,7 +60,7 @@ export async function makeVisible(
   if (!needsPublish(session)) return bad(403, "forbidden", FORBIDDEN);
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
-  if (post.status === "visible") return bad(409, "wrong_status", "This post is already visible.");
+  if (post.status === "visible") return bad(409, "wrong_status", "This post is already published.");
   const changed = changedSince(post, read);
   if (changed) return changed;
   const result = await savePost(deps, session, actor, postId, {
@@ -87,7 +87,7 @@ export async function makeVisible(
       message: `${actor.name?.trim() || actor.email || "A member"} published "${post.title}". ${live}`,
       link: `/posts/${post.id}`,
     });
-  return { ok: true, message: `Made visible. ${live}` };
+  return { ok: true, message: `Published. ${live}` };
 }
 
 /** Commits `draft: true` again for a visible post and marks it hidden. */
@@ -100,7 +100,8 @@ export async function makeHidden(
   if (!needsPublish(session)) return bad(403, "forbidden", FORBIDDEN);
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
-  if (post.status !== "visible") return bad(409, "wrong_status", "Only a visible post can be hidden.");
+  if (post.status !== "visible")
+    return bad(409, "wrong_status", "Only a published post can be switched to draft.");
   const result = await savePost(deps, session, actor, postId, {
     statusForFile: "hidden",
     also: { status: "hidden" },
@@ -119,8 +120,8 @@ export async function makeHidden(
   return {
     ok: true,
     message: site?.inStudio
-      ? "Hidden."
-      : `Hidden. The file now says ${fileSays(site, false)}. ${leavesSite(site, branch)}`,
+      ? "Switched to draft."
+      : `Switched to draft. The file now says ${fileSays(site, false)}. ${leavesSite(site, branch)}`,
   };
 }
 
@@ -139,7 +140,7 @@ export async function schedulePost(
   if (!needsPublish(session)) return bad(403, "forbidden", FORBIDDEN);
   const post = await getPost(deps.db, session, postId);
   if (!post) return bad(404, "not_found", "That was not found.");
-  if (post.status === "visible") return bad(409, "wrong_status", "This post is already visible.");
+  if (post.status === "visible") return bad(409, "wrong_status", "This post is already published.");
   const changed = changedSince(post, read);
   if (changed) return changed;
   const when = fromLocalInput(local, deps.timeZone);
@@ -198,7 +199,7 @@ export async function cancelSchedule(
     targetLabel: post.title,
     appSlug: post.appSlug,
   });
-  return { ok: true, message: "The schedule was cancelled. The post is hidden." };
+  return { ok: true, message: "The schedule was cancelled. The post is a draft." };
 }
 
 // Worker side

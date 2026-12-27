@@ -278,7 +278,7 @@ Blog posts of the apps this tool reaches, newest first, without their text. Only
 | --- | --- | --- |
 | `limit` (optional) | number | How many items, at most 100. |
 | `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
-| `app` (optional) | string | Only posts of this app. |
+| `app` (optional) | string | Only posts on this app's website, as their main one or another. |
 | `status` (optional) | `hidden`, `in_review`, `scheduled`, `visible`, `failed` | hidden: a draft. in_review, scheduled, visible: on the site. failed: a planned publish did not work. |
 | `author` (optional) | string | Only posts of this author, by the full name. |
 | `search` (optional) | string | Part of the title or address. |
