@@ -45,6 +45,8 @@ export const IG_FAIL_MARKER = "mock-fail";
 
 let fbPosts: FbPost[] = [];
 let igMedia: IgMedia[] = [];
+/** A video post answers with the id of the video, not of the post. */
+let fbVideos = new Map<string, string>();
 let containers = new Map<string, Container>();
 let photos = new Map<string, { page: string; alt?: string; source: string }>();
 const ids = counter(500000000000000n);
@@ -57,6 +59,7 @@ onReset(() => {
   morePages = [];
   fbPosts = [];
   igMedia = [];
+  fbVideos = new Map();
   containers = new Map();
   photos = new Map();
   ids.reset();
@@ -262,6 +265,7 @@ const table: RouteTable = [
       createFbPost(m[1]!, String(p.description ?? p.title ?? ""), [
         String(p.file_url ?? `upload:${videoId}`),
       ]);
+      fbVideos.set(videoId, m[1]!);
       send(ctx, 200, { id: videoId });
     },
   ],
@@ -415,6 +419,32 @@ const table: RouteTable = [
         igMedia.some((x) => x.id === id);
       if (!known) return notFound(id);
       send(ctx, 200, insightsFor(ctx, id, ctx.query.get("period") ?? "lifetime"));
+    },
+  ],
+  [
+    "POST",
+    /^\/(\d+(?:_\d+)?)\/comments$/,
+    (ctx, m) => {
+      const target = m[1]!;
+      const message = String(params(ctx).message ?? "");
+      const onInstagram = igMedia.some((x) => x.id === target);
+      const page = fbVideos.get(target) ?? fbPosts.find((p) => p.id === target)?.id.split("_")[0];
+      if (onInstagram) accessToken(ctx);
+      else if (page) pageToken(ctx, page);
+      else return notFound(target);
+      if (!message) return fail(S, 400, { message: "(#100) The parameter message is required" });
+      const id = onInstagram ? ids.next() : `${target.split("_").pop()}_${ids.next()}`;
+      recordPosted({
+        id,
+        service: S,
+        network: onInstagram ? "instagram" : "facebook",
+        accountId: onInstagram ? META_IG.id : page!,
+        text: message,
+        mediaIds: [],
+        url: urlOf(id),
+        extra: { replyTo: target },
+      });
+      send(ctx, 200, { id });
     },
   ],
   [

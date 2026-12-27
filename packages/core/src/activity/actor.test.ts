@@ -43,7 +43,9 @@ const STUDIO = words(`
   social.rescheduled social.back_to_drafts social.created social.draft_deleted social.scheduled social.submitted
   social.approved social.sent_back social.publish_now social.delivery_published social.delivery_failed
   social.delivery_missed social.delivery_retried social.delivery_paused
+  social.comment_published social.comment_failed social.comment_retried
   idea.created idea.updated idea.deleted idea.converted
+  autopilot.on autopilot.off autopilot.written
   skill.created skill.updated skill.deleted
   tools.settings_changed tools.token_created tools.token_first_used tools.token_revoked tools.app_connected
   tools.app_first_used tools.app_ended

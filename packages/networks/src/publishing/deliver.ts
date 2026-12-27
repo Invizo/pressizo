@@ -9,12 +9,14 @@ import { ACCOUNT_MESSAGES } from "../accounts/messages";
 import { adapterFor } from "../adapters";
 import { AuthRevokedError, NetworkError, PermanentError, TemporaryError } from "../adapters/errors";
 import type { PostMedia, PublishInput, RemotePost } from "../adapters/types";
+import { NETWORK_LIMITS } from "../adapters/limits";
 import { NETWORK_NAMES } from "../media-limits";
 import { textFor, type Variants } from "./compose";
 import { PUBLISH_MESSAGES as M } from "./messages";
 import { isTooLate, lateText } from "@studio/core/schedule/missed";
+import { shortUrlFor } from "@studio/core/links/short-links";
 import { approversOf } from "./approvers";
-import { nowOf, type PublishDeps } from "./types";
+import { nowOf, staleBefore, type PublishDeps } from "./types";
 
 /** Minutes between attempts after a temporary failure: 1, 5, 15, then every 60. A network's own retry-after wins when longer. */
 export const BACKOFF_MINUTES = [1, 5, 15, 60] as const;
@@ -22,7 +24,6 @@ export const BACKOFF_MINUTES = [1, 5, 15, 60] as const;
 export const MAX_ATTEMPTS = 5;
 /** Posts older than this much before the crashed attempt began are never matched (clock skew, second precision). */
 const MATCH_SLACK_MS = 5 * 60_000;
-const DEFAULT_STALE_SECONDS = 15 * 60;
 
 export type DeliveryOutcome =
   | { done: "published"; remoteId: string; remoteUrl: string | null; recovered: boolean }
@@ -68,7 +69,12 @@ async function postMedia(deps: PublishDeps, rows: MediaRow[]): Promise<PostMedia
   }));
 }
 
-async function inputFor(deps: PublishDeps, post: PostRow, account: AccountRow): Promise<PublishInput> {
+async function inputFor(
+  deps: PublishDeps,
+  d: DeliveryRow,
+  post: PostRow,
+  account: AccountRow,
+): Promise<PublishInput> {
   const variants = post.variants as Variants;
   const files = await mediaByIds(deps.media.db, post.mediaIds);
   const ordered = post.mediaIds.map((id) => files.find((f) => f.id === id)).filter((f): f is MediaRow => !!f);
@@ -83,13 +89,28 @@ async function inputFor(deps: PublishDeps, post: PostRow, account: AccountRow): 
     } catch {
       // keep the address itself as the card title
     }
-    input.link = { url: post.link, title: host };
+    input.link = { url: await linkFor(deps, d, post.link, input.text, post, account), title: host };
   }
   if (account.network === "youtube") {
     input.title = variants.youtube?.title;
     input.privacy = variants.youtube?.privacy ?? "private";
   }
   return input;
+}
+
+/** The link as this account sends it: short when the post asks for it, unless only the original fits the limit. */
+async function linkFor(
+  deps: PublishDeps,
+  d: DeliveryRow,
+  link: string,
+  text: string,
+  post: PostRow,
+  account: AccountRow,
+): Promise<string> {
+  if (!post.shortLinks) return link;
+  const short = await shortUrlFor(deps.media.db, deps.accounts.appUrl, d.id, link);
+  const { max, count } = NETWORK_LIMITS[account.network].text;
+  return count(text, short) <= max ? short : link;
 }
 
 /** Recomputes a post's status from its deliveries. Call after any delivery changes. */
@@ -137,7 +158,6 @@ async function claim(
 > {
   const db = deps.media.db;
   const now = nowOf(deps);
-  const staleBefore = new Date(now.getTime() - (deps.staleSendingSeconds ?? DEFAULT_STALE_SECONDS) * 1000);
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ d: socialDeliveries, p: socialPosts, a: socialAccounts })
@@ -149,7 +169,8 @@ async function claim(
     if (!row) return { skip: "no such delivery" };
     const { d, p, a } = row;
     if (p.status !== "queued" && p.status !== "publishing") return { skip: `post is ${p.status}` };
-    if (d.status === "sending" && d.updatedAt > staleBefore) return { skip: "another worker is sending it" };
+    if (d.status === "sending" && d.updatedAt > staleBefore(deps))
+      return { skip: "another worker is sending it" };
     if (d.status !== "pending" && d.status !== "sending") return { skip: `delivery is ${d.status}` };
     if (d.status === "pending" && a.queuePaused) {
       // A sweep may have queued this job just before the queue was paused: hold it instead of sending.
@@ -312,16 +333,16 @@ export async function deliverOne(deps: PublishDeps, deliveryId: string): Promise
   const target = { externalId: account.externalId, handle: account.handle };
 
   try {
-    const input = await inputFor(deps, post, account);
+    const input = await inputFor(deps, d, post, account);
     if (previousAttempt) {
       // Outcome of the earlier try is unknown: look for the post before sending.
       const taken = new Set(
         (
           await db
-            .select({ remoteId: socialDeliveries.remoteId })
+            .select({ remoteId: socialDeliveries.remoteId, commentId: socialDeliveries.commentRemoteId })
             .from(socialDeliveries)
             .where(and(eq(socialDeliveries.accountId, account.id), isNotNull(socialDeliveries.remoteId)))
-        ).map((r) => r.remoteId!),
+        ).flatMap((r) => [r.remoteId!, r.commentId ?? r.remoteId!]),
       );
       const recent = await adapter.findRecent(
         credentials,
@@ -481,6 +502,9 @@ async function markPublished(
       errorKind: null,
       lastError: null,
       nextAttemptAt: null,
+      ...(post.firstComment && deps.accounts.settings[account.network].comments
+        ? { commentStatus: "waiting" as const, commentAt: now }
+        : {}),
     },
     { action: "social.delivery_published", details: { remoteId, recovered } },
   );
@@ -528,7 +552,6 @@ async function scheduleRetry(
 export async function dueDeliveryIds(deps: PublishDeps, limit = 200): Promise<string[]> {
   const db = deps.media.db;
   const now = nowOf(deps);
-  const staleBefore = new Date(now.getTime() - (deps.staleSendingSeconds ?? DEFAULT_STALE_SECONDS) * 1000);
   const rows = await db
     .select({ id: socialDeliveries.id })
     .from(socialDeliveries)
@@ -541,7 +564,7 @@ export async function dueDeliveryIds(deps: PublishDeps, limit = 200): Promise<st
             eq(socialDeliveries.status, "pending"),
             sql`coalesce(${socialDeliveries.nextAttemptAt}, ${socialPosts.scheduledAt}, ${socialDeliveries.createdAt}) <= ${now.toISOString()}::timestamptz`,
           ),
-          and(eq(socialDeliveries.status, "sending"), lt(socialDeliveries.updatedAt, staleBefore)),
+          and(eq(socialDeliveries.status, "sending"), lt(socialDeliveries.updatedAt, staleBefore(deps))),
         ),
       ),
     )

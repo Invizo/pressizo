@@ -174,7 +174,7 @@ describe("workspace settings", () => {
 });
 
 describe("the address", () => {
-  it("knows which addresses the Claude apps can reach", () => {
+  it("knows which addresses the servers of a tool can reach", () => {
     for (const local of ["http://localhost:3000/mcp", "http://127.0.0.1/mcp", "http://[::1]:3000/mcp"])
       expect(reachOf(local), local).toBe("local");
     expect(reachOf("http://studio.example.com/mcp")).toBe("insecure");

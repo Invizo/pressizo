@@ -1,4 +1,5 @@
 import { record } from "../activity/record";
+import { shortLabel } from "../activity/short-label";
 import { knownApps, lockApp } from "../apps/lock";
 import { todayIn } from "../blog/time";
 import { ideas, members } from "../db/schema";
@@ -6,6 +7,7 @@ import type { Db } from "../db/client";
 import { effectivePermissions, type GuardSession } from "../rbac/authorize";
 import { ideaPlainText } from "./idea-text";
 import { mayPlan, planKinds, planReaches, type PlanKind } from "./access";
+import { IDEA_TEXT_MAX } from "./outline";
 import { isPast, parsePlanned, plannedText, type PlannedFields } from "./periods";
 import { getSkill } from "./skills";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
@@ -32,7 +34,6 @@ export const IDEA_MESSAGES = {
   plannedPast: "That date has passed. Choose this month, a later one, or no date.",
 } as const;
 
-const MAX_TEXT = 2000;
 const MAX_TOPICS = 10;
 const MAX_TOPIC = 40;
 
@@ -103,6 +104,8 @@ export type IdeaInput = {
   skillId?: string | null;
   /** "2027-03" for some time that month, "2027-03-14" for that day, null for no date yet. */
   plannedFor?: string | null;
+  /** Whether Autopilot writes the social post: true, false, or null for what the rule of its app says. */
+  autopilot?: boolean | null;
 };
 
 type SaveOptions = { ip?: string | null };
@@ -124,7 +127,7 @@ function plannedFields(
   return { ok: true, fields: { plannedOn: planned.on, plannedExact: planned.exact } };
 }
 
-const label = (text: string) => ideaPlainText(text).replace(/\s+/g, " ").slice(0, 60);
+const label = (text: string) => shortLabel(ideaPlainText(text));
 
 type Created = Promise<{ ok: true; id: string } | IdeaFailure>;
 export function createIdea(
@@ -142,7 +145,7 @@ export async function createIdea(
 ): Created {
   const text = input.text.trim();
   if (!text) return fail(400, "text_needed", IDEA_MESSAGES.textNeeded);
-  if (text.length > MAX_TEXT) return fail(400, "too_long", IDEA_MESSAGES.tooLong);
+  if (text.length > IDEA_TEXT_MAX) return fail(400, "too_long", IDEA_MESSAGES.tooLong);
   if (!(await appOk(db, session, input.appSlug)))
     return fail(404, "app_not_found", IDEA_MESSAGES.appNotFound);
   const kind = input.kind ?? "both";
@@ -164,7 +167,9 @@ export async function createIdea(
         appSlug: input.appSlug || null,
         topics: cleanTopics(input.topics ?? []),
         ...planned.fields,
+        autopilot: input.autopilot ?? null,
         createdBy: session.member.id,
+        updatedBy: session.member.id,
       })
       .returning({ id: ideas.id });
     await record(tx, {
@@ -214,7 +219,7 @@ export async function updateIdea(
   if (input.text !== undefined) {
     const text = input.text.trim();
     if (!text) return fail(400, "text_needed", IDEA_MESSAGES.textNeeded);
-    if (text.length > MAX_TEXT) return fail(400, "too_long", IDEA_MESSAGES.tooLong);
+    if (text.length > IDEA_TEXT_MAX) return fail(400, "too_long", IDEA_MESSAGES.tooLong);
     patch.text = text;
   }
   if (input.appSlug !== undefined) {
@@ -239,9 +244,26 @@ export async function updateIdea(
     if (!planned.ok) return planned;
     Object.assign(patch, planned.fields);
   }
+  if (input.autopilot !== undefined) patch.autopilot = input.autopilot;
+  // Autopilot publishes without approval what `updatedBy` could publish so. Moving an idea does not vouch for a text
+  // somebody else wrote, but any change by a member whose posts need approval makes this one need it too.
+  const rewritten = (["text", "topics", "skillId", "appSlug", "kind"] as const).some((k) => k in patch);
+  if (rewritten || !effectivePermissions(session).includes("social.schedule"))
+    patch.updatedBy = session.member.id;
+  // A change ends the try that is running and lets a failed one start again. An idea that was written is written
+  // again only when somebody asks for it with `autopilot`.
+  const kept = input.autopilot === undefined ? sql`${ideas.autopilotState} = 'written'` : sql`false`;
+  const restart = {
+    autopilotState: sql`case when ${kept} then ${ideas.autopilotState} end`,
+    autopilotAt: sql`case when ${kept} then ${ideas.autopilotAt} end`,
+    autopilotError: null,
+  };
   const saved = await db.transaction(async (tx) => {
     if (patch.appSlug && !(await lockApp(tx, patch.appSlug))) return false;
-    await tx.update(ideas).set(patch).where(eq(ideas.id, id));
+    await tx
+      .update(ideas)
+      .set({ ...patch, ...restart })
+      .where(eq(ideas.id, id));
     return true;
   });
   if (!saved) return fail(404, "app_not_found", IDEA_MESSAGES.appNotFound);
@@ -278,7 +300,18 @@ export async function deleteIdea(
 
 /** Display names (or emails) of the members who saved ideas, by member id. */
 export async function ideaAuthors(db: Db, rows: readonly IdeaRow[]): Promise<Map<string, string>> {
-  const ids = [...new Set(rows.map((r) => r.createdBy).filter((x): x is string => !!x))];
+  return memberNames(
+    db,
+    rows.map((r) => r.createdBy),
+  );
+}
+
+/** What each member is called, by id. A member who was removed is missing. */
+export async function memberNames(
+  db: Db,
+  memberIds: readonly (string | null)[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(memberIds.filter((x): x is string => !!x))];
   if (ids.length === 0) return new Map();
   const found = await db
     .select({ id: members.id, name: members.name, email: members.email })

@@ -117,6 +117,18 @@ describe("the attention list", () => {
       items.map((i) => i.href),
     );
   });
+
+  it("names a pause among the others", () => {
+    const items = [
+      item(1, "approval"),
+      item(2, "approval"),
+      item(3, "approval"),
+      item(4, "website_paused"),
+      item(5, "queue_paused"),
+    ];
+    render(<AttentionList attention={{ items, next: [] } as Attention} zone="Europe/Berlin" />);
+    expect(screen.getByText("Show 2 more: website access paused, paused queues")).toBeTruthy();
+  });
 });
 
 describe("the grid of cards", () => {

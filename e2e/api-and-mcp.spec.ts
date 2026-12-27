@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { AI_TOOLS } from "../apps/web/src/lib/ai-tools";
 import { connectionsText as c } from "../apps/web/src/lib/connections-text";
 import { toolsText as t } from "../apps/web/src/lib/tools-text";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
@@ -126,6 +127,8 @@ test("the Owner creates connections for two people, step by step, and each gets 
   expect((await request.post(`/mcp/${codes[0]}`, { data: {} })).status()).toBe(401);
   await dialog.getByRole("button", { name: c.done }).click();
   await expect(page.getByRole("list", { name: c.othersHeading }).getByRole("listitem")).toHaveCount(2);
+  // Focus goes back to the button, which scrolls the page. The look at it starts after that.
+  await expect(page.getByRole("button", { name: c.create })).toBeFocused();
   await looksRight(page, `list of others, ${theme}`);
 });
 
@@ -143,17 +146,37 @@ test("a connection for oneself, with the keyboard, then pause, change and end", 
   await expect(dialog.getByRole("heading", { name: c.checkHeading(1) })).toBeFocused();
   await dialog.getByRole("button", { name: c.submit(1) }).focus();
   await page.keyboard.press("Enter");
-  await expect(copyField(page, c.commandLabel)).toHaveValue(new RegExp(`${baseURL}/mcp/[a-z0-9]{16}$`));
-  await dialog.getByRole("tab", { name: c.appsTab }).click();
-  if (new URL(baseURL!).hostname === "localhost")
-    await expect(dialog.getByText(t.localNote(new URL(baseURL!).host))).toBeVisible();
+  await expect(copyField(page, c.commandFor("Claude Code"))).toHaveValue(
+    new RegExp(`${baseURL}/mcp/[a-z0-9]{16}$`),
+  );
+  // The picker works with the keyboard too: type the first letters, then Enter.
+  const picker = dialog.getByRole("combobox", { name: c.toolLabel });
+  await picker.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(AI_TOOLS.length);
+  await page.keyboard.type("Codex");
+  await expect(page.getByRole("option", { name: "Codex", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(picker).toHaveText("Codex");
+  await expect(copyField(page, c.commandFor("Codex"))).toHaveValue(
+    new RegExp(`^codex mcp add pressizo --url ${baseURL}/mcp/[a-z0-9]{16}$`),
+  );
+  if (new URL(baseURL!).hostname === "localhost") {
+    await picker.press("Enter");
+    await page.getByRole("option", { name: "ChatGPT" }).click();
+    await expect(dialog.getByText(t.localNote(new URL(baseURL!).host, "ChatGPT"))).toBeVisible();
+  }
   await page.keyboard.press("Escape");
 
   const row = page.getByRole("list", { name: c.ownHeading }).getByRole("listitem").first();
   await expect(row).toContainText("Claude Code");
   await row.getByRole("button", { name: c.showLabel("Claude Code", null) }).click();
-  await expect(copyField(page, c.commandLabel)).toBeVisible();
-  await looksRight(page, "own, with its code");
+  await expect(copyField(page, c.commandFor("Claude Code"))).toBeVisible();
+  for (const tool of AI_TOOLS) {
+    await row.getByRole("combobox", { name: c.toolLabel }).click();
+    await page.getByRole("option", { name: tool.name, exact: true }).click();
+    await looksRight(page, `own, with its code, ${tool.name}`);
+  }
   await row.getByRole("button", { name: c.pauseLabel("Claude Code", null) }).click();
   await expect(row).toContainText(c.paused);
   await row.getByRole("button", { name: c.changeLabel("Claude Code", null) }).click();

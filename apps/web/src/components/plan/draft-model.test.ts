@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_INSTRUCTION } from "@studio/core/ai/instructions";
-import { draftRequest, draftTargets, skillsFor, textLimit, type DraftIdea } from "./draft-model";
+import { AI_LIMITS, PLAN_INSTRUCTION } from "@studio/core/ai/instructions";
+import { NETWORK_LIMITS, textLimit } from "@studio/networks/adapters/limits";
+import type { NetworkId } from "@studio/networks/media-limits";
+import {
+  draftRequest,
+  draftTargets,
+  suggestionText,
+  ideaListRequest,
+  skillsFor,
+  type DraftIdea,
+} from "./draft-model";
 
 const idea: DraftIdea = {
   text: "Count stock before a sale",
@@ -77,5 +86,68 @@ describe("draftRequest: what is shown is what is sent", () => {
     expect(body.maxChars).toBe(280);
     expect(shown.instruction).toContain("at most 280 characters");
     expect(textLimit([])).toBeUndefined();
+  });
+
+  it.each(Object.keys(NETWORK_LIMITS) as NetworkId[])("asks for a length the Studio accepts for %s", (n) => {
+    const { body } = draftRequest({ idea, target: "social_post", networks: [n] });
+    expect(body.maxChars).toBeLessThanOrEqual(AI_LIMITS.maxCharsCeiling);
+  });
+
+  it("asks for an outline without a length, and leaves an earlier outline out", () => {
+    const kept = { ...idea, text: "Count stock before a sale\n\n**Outline**\n\n- **Old**: gone" };
+    const { body, shown } = draftRequest({
+      idea: kept,
+      target: "social_post",
+      outline: true,
+      networks: ["x"],
+    });
+    expect(body.action).toBe("social_outline");
+    expect(body.maxChars).toBeUndefined();
+    expect(body.text).toBe("Count stock before a sale\n\nApp: Gridora\nTopics: tips, stock");
+    expect(shown.instruction).toBe(PLAN_INSTRUCTION.social_outline);
+    expect(draftRequest({ idea, target: "blog_post", outline: true }).body.action).toBe("blog_outline");
+  });
+
+  it("sends the outline the person corrected with the idea", () => {
+    const { body } = draftRequest({
+      idea,
+      target: "blog_post",
+      points: [{ heading: "Why it matters", note: "A sale empties shelves." }],
+    });
+    expect(body.action).toBe("blog_post");
+    expect(body.text).toBe(
+      "Count stock before a sale\n\n**Outline**\n\n- **Why it matters**: A sale empties shelves.\n\nApp: Gridora\nTopics: tips, stock",
+    );
+  });
+});
+
+describe("ideaListRequest", () => {
+  it("sends the theme with the app and what the ideas are for", () => {
+    const { body, shown } = ideaListRequest({
+      theme: " stock counts ",
+      kind: "blog",
+      app: { slug: "gridora", name: "Gridora" },
+    });
+    expect(body).toEqual({
+      action: "idea_list",
+      app: "gridora",
+      text: "stock counts\n\nApp: Gridora\nWrite them as: Blog post",
+    });
+    expect(shown.instruction).toBe(PLAN_INSTRUCTION.idea_list);
+  });
+
+  it("leaves the app out when there is none", () => {
+    expect(ideaListRequest({ theme: "stock", kind: "both", app: null }).body.text).toBe(
+      "stock\n\nWrite them as: Blog and social post",
+    );
+  });
+});
+
+describe("suggestionText: an answer as a new idea", () => {
+  it("puts the sentence under the title", () => {
+    expect(suggestionText({ title: "Count first", note: "What to count." })).toBe(
+      "Count first\n\nWhat to count.",
+    );
+    expect(suggestionText({ title: "Count first", note: "" })).toBe("Count first");
   });
 });

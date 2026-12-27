@@ -16,6 +16,10 @@ export type DeliveryView = {
   lateBySeconds: number | null;
   errorKind: string | null;
   error: string | null;
+  /** The first comment under this account's post; null when there is none. */
+  comment: { status: "waiting" | "sending" | "published" | "failed"; error: string | null } | null;
+  /** Clicks on the short links this account sent; null when it sent none. */
+  clicks: number | null;
 };
 
 export type PostStatusView = {
@@ -44,6 +48,8 @@ export function statusView(detail: PostDetail): PostStatusView {
       lateBySeconds: d.lateBySeconds,
       errorKind: d.errorKind,
       error: d.lastError,
+      comment: d.commentStatus ? { status: d.commentStatus, error: d.commentError } : null,
+      clicks: detail.clicks.get(d.id) ?? null,
     })),
   };
 }

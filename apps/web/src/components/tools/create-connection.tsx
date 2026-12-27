@@ -1,24 +1,12 @@
 "use client";
 
 import { SCOPE_TEXT, type ToolScope } from "@studio/core/tools/scopes";
-import {
-  Badge,
-  Button,
-  cn,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTrigger,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@studio/ui";
+import { Badge, Button, cn, Dialog, DialogClose, DialogContent, DialogTrigger } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { connectionsText as t } from "../../lib/connections-text";
 import { send } from "./api";
-import { AppsNote, claudeCodeCommand, HowToConnect, reachOf, withCode } from "./connect";
+import { HowToConnect, LINE_LABEL, ReachNote, reachable, ToolPicker, useTool, withCode } from "./connect";
 import {
   bodyOf,
   ConnectionFields,
@@ -432,6 +420,7 @@ function CodesStep({
   address: string;
   asks: readonly string[];
 }) {
+  const [tool, setTool] = useTool();
   const nameFor = (id: string) => {
     const person = [...people, me].find((p) => p.id === id);
     return person ? nameOf(person) : "";
@@ -449,27 +438,20 @@ function CodesStep({
       </>
     );
   }
-  const lines = (what: (own: string) => string) =>
-    made.map((m) => ({ id: m.id, name: nameFor(m.memberId), text: what(withCode(address, m.code)) }));
+  const lines = made.map((m) => ({
+    id: m.id,
+    name: nameFor(m.memberId),
+    text: tool.line(withCode(address, m.code)),
+  }));
   return (
     <>
       <p className="text-text-2">{t.codesMany}</p>
-      <Tabs defaultValue="code">
-        <TabsList aria-label={t.howTabs} className="px-0 pt-0">
-          <TabsTrigger value="code">{t.codeTab}</TabsTrigger>
-          <TabsTrigger value="apps">{t.appsTab}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="code" className="grid gap-3">
-          <CodeList lines={lines(claudeCodeCommand)} label={t.commandFor} rows={2} />
-        </TabsContent>
-        <TabsContent value="apps" className="grid gap-3">
-          {reachOf(address) === "public" ? (
-            <CodeList lines={lines((own) => own)} label={t.addressFor} rows={1} />
-          ) : (
-            <AppsNote address={address} />
-          )}
-        </TabsContent>
-      </Tabs>
+      <ToolPicker tool={tool} onChange={setTool} />
+      <ReachNote tool={tool} address={address} />
+      {reachable(tool, address) ? (
+        // A new list for each tool, so "All copied" never speaks of another one.
+        <CodeList key={tool.id} lines={lines} label={LINE_LABEL[tool.kind]} rows={tool.rows} />
+      ) : null}
     </>
   );
 }

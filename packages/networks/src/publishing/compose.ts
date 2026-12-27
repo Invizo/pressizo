@@ -15,6 +15,9 @@ export type ComposeInput = {
   link: string | null;
   variants: Variants;
   media: readonly MediaFacts[];
+  /** Added under the post by the same account. Checked only for `commentNetworks`; the others get the post alone. */
+  firstComment?: string | null;
+  commentNetworks?: readonly NetworkId[];
 };
 
 export type NetworkCheck = {
@@ -29,6 +32,8 @@ export type NetworkCheck = {
   overflowFrom: number | null;
   /** YouTube only. */
   title: { value: string; count: number; max: number; over: boolean } | null;
+  /** Null when there is no first comment, or this network does not get one. */
+  comment: { count: number; max: number; over: boolean } | null;
   /** Why this network cannot be sent to yet, in words for people. */
   problems: string[];
 };
@@ -110,6 +115,15 @@ export function checkComposition(input: ComposeInput): ComposeCheck {
           `YouTube titles allow ${titleMax} characters. This is ${titleCount.toLocaleString("en-US")}.`,
         );
     }
+    let comment: NetworkCheck["comment"] = null;
+    if (input.firstComment?.trim() && input.commentNetworks?.includes(network)) {
+      const commentCount = limits.comment.count(input.firstComment);
+      comment = { count: commentCount, max: limits.comment.max, over: commentCount > limits.comment.max };
+      if (comment.over)
+        list.push(
+          `${name} allows ${comment.max.toLocaleString("en-US")} characters in a comment. The first comment is ${commentCount.toLocaleString("en-US")}.`,
+        );
+    }
     byNetwork[network] = {
       network,
       text,
@@ -119,6 +133,7 @@ export function checkComposition(input: ComposeInput): ComposeCheck {
       over,
       overflowFrom: overflowIndex(network, text, input.link),
       title,
+      comment,
       problems: list,
     };
     for (const message of list) problems.push({ network, message });

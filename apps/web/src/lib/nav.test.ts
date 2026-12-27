@@ -80,6 +80,7 @@ describe("navigation", () => {
       "/api-and-mcp",
       "/settings",
       "/plan/skills",
+      "/plan/autopilot",
     ]);
   });
 

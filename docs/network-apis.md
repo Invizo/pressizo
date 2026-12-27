@@ -172,3 +172,13 @@ Delete calls (used only by this test): X `DELETE /2/tweets/{id}`, LinkedIn `DELE
 ### Defaults corrected from the docs
 
 `THREADS_API_URL` and `THREADS_AUTH_URL` now default to `graph.threads.com` and `threads.com` (decision 42 said so but the defaults still had `threads.net`), and `META_GRAPH_VERSION` to `v27.0`.
+
+### First comment (read 2026-12-27)
+
+- X: `POST /2/tweets` with `reply.in_reply_to_tweet_id` and the scopes the Studio has. The price list (https://docs.x.com/x-api/getting-started/pricing.md) names $0.015 per created post and $0.200 when it contains an address. That replying to one's own post is allowed comes from another site (https://opentweet.io/how-to/fix-x-api-reply-restriction), not from X.
+- LinkedIn: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api names only `w_member_social_feed` and `w_organization_social_feed`. Whether `w_member_social` is enough is not known. The longest comment is not stated; 1,250 is assumed.
+- Bluesky: a post record with `reply.root` and `reply.parent`. From general knowledge, not read again.
+- Threads: `threads_manage_replies` (https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/create-replies).
+- Instagram: `instagram_manage_comments` (https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments).
+- Facebook: `pages_manage_engagement`, with `pages_read_engagement` and `pages_read_user_engagement` (https://developers.facebook.com/documentation/pages-api/comments-mentions). The Studio asks only for `pages_manage_engagement` in addition; not tried against Facebook.
+- YouTube: `youtube.force-ssl`, 1 to 10,000 characters, 50 quota units (https://developers.google.com/youtube/v3/docs/commentThreads/insert).

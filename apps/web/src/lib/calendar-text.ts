@@ -1,6 +1,7 @@
 /** Words on the Calendar page. One place, so the copy and no-dash checks cover all of it. */
 export const calendarText = {
   title: "Calendar",
+  writePost: "Write a post",
   zone: (zone: string) => `Times in ${zone.replaceAll("_", " ")}.`,
   deniedTitle: "You cannot open the Calendar",
   deniedWhat: "the Calendar page",

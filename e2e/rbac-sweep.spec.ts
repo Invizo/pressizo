@@ -150,6 +150,8 @@ const ROUTES: Record<string, Need> = {
   "PATCH /api/skills/[id]": PLAN_PERMISSIONS,
   "DELETE /api/skills/[id]": PLAN_PERMISSIONS,
   "POST /api/skills": PLAN_PERMISSIONS,
+  "PUT /api/autopilot": "social.draft",
+  "DELETE /api/autopilot": "social.draft",
   "POST /api/social/posts/[id]/approve": "social.approve",
   "POST /api/social/posts/[id]/publish-now": "social.schedule",
   "POST /api/social/posts/[id]/queue": "social.draft",
@@ -183,6 +185,9 @@ const ROUTES: Record<string, Need> = {
   "POST /oauth/token": "public",
   "POST /oauth/revoke": "public",
   "GET /api/v1/openapi.json": "public",
+  // A short link in a published post: anybody may follow it.
+  "GET /l/[code]": "public",
+  "HEAD /l/[code]": "public",
   "GET /api/v1/[[...path]]": "bearer",
   "POST /api/v1/[[...path]]": "bearer",
   "PUT /api/v1/[[...path]]": "bearer",
@@ -428,7 +433,8 @@ test.describe("role by role", () => {
       const pages = allPages().map((i) => ({ path: i.href, anyOf: i.anyOf }));
       pages.push({ path: `/posts/${SESSION_ID}`, anyOf: ["blog.view"] });
       for (const { path, anyOf } of pages) {
-        const res = await context.request.get(path, { failOnStatusCode: false, maxRedirects: 0 });
+        // Followed: the short address of Backup leads to its first tab, and the refusal is on that tab.
+        const res = await context.request.get(path, { failOnStatusCode: false });
         const html = await res.text();
         // The shared denied state: "It needs the "<permission>" permission. An Owner or Admin can change that on the Roles page."
         const denied = /permission\. An Owner or Admin can change that on the Roles page/.test(html);

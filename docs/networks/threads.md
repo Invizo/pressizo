@@ -38,6 +38,7 @@ Meta's App Review applies to Threads permissions as well: accounts that are not 
 
 ## Things to know
 
+- First comment: needs `threads_manage_replies`. Add it to the Threads app, name the network in `FIRST_COMMENT_NETWORKS`, then connect the accounts again. Do it in this order: a permission the app does not have makes connecting fail. Not tried against the real network.
 - Long-lived tokens last 60 days. Studio refreshes them before they expire; a token that has already expired cannot be refreshed and needs a reconnect.
 - Threads has no call to revoke a single token. Disconnecting deletes Studio's copy and tells the member to remove the app in Threads settings.
 - Posts are 500 characters, with emoji counted as their UTF-8 bytes. Studio counts the attached link as part of the text.

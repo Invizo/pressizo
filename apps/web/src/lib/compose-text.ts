@@ -12,6 +12,13 @@ export const composeText = {
   connectAccount: "Connect an account",
   reconnect: "Reconnect needed. Ask someone who manages accounts to reconnect it.",
   reconnectSelf: "Reconnect needed. You can do that on the Accounts page.",
+  queuePaused: "Queue paused. Posts wait until it is resumed.",
+  pausedNote: (accounts: string[]) =>
+    accounts.length === 1
+      ? `The queue of ${accounts[0]} is paused. This post waits there, also with Publish now, until the queue is resumed.`
+      : `The queues of ${accounts.join(", ")} are paused. This post waits there, also with Publish now, until they are resumed.`,
+  pausedLink: "Open the queue",
+  pausedOthers: "Someone who manages accounts can resume a queue on the Queue page.",
   mainLabel: "Post text",
   mainHelp: "Every account you pick gets this text. To change it for one network, use Each network.",
   mainToolbar: "Writing tools",
@@ -53,6 +60,17 @@ export const composeText = {
   linkLabel: "Link",
   linkHelp: "Optional. A web address. X counts it as 23 characters.",
   linkBad: "Use a web address that starts with http:// or https://.",
+  shortLinks: "Shorten the link and count its clicks",
+  shortLinksHelp:
+    "Each account gets its own short address of this Studio, so you see which post brought the clicks. Addresses in the first comment are shortened too. Addresses in the post text stay as you wrote them.",
+  shortLinksOff:
+    "Not available: readers cannot open this Studio's address from the internet, so a short link would lead nowhere.",
+  commentLabel: "First comment",
+  commentHelp: "Optional. The same account adds it under the post right after publishing.",
+  commentToolbar: "Writing tools for the first comment",
+  commentLeftOut: (names: string[]) =>
+    `Not added on ${names.join(", ")}: this Studio is not set up to comment there. The post itself is sent as usual.`,
+  commentCount: "First comment",
   mediaLegend: "Pictures and video",
   mediaNone: "Nothing chosen yet.",
   mediaAdd: "Add pictures or video",
@@ -139,6 +157,15 @@ export const composeText = {
   },
   publishedLate: (late: string) => `Published ${late}.`,
   viewPost: "Open on the network",
+  clicks: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "click" : "clicks"} on the short links`,
+  comment: {
+    waiting: "First comment: waiting to be added",
+    sending: "First comment: being added",
+    published: "First comment: added",
+  },
+  commentFailed: (why: string) => `First comment not added: ${why}`,
+  commentRetry: "Try the comment again",
+  commentRetryFor: (name: string) => `Try the comment again on ${name}`,
   retry: (name: string) => `Retry ${name}`,
   retrying: "Retrying",
   retryHelp: "Only this account is sent again. Accounts that already published are not touched.",

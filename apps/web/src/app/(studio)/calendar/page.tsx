@@ -7,8 +7,9 @@ import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
 import { NETWORK_NAMES, OFFERED_NETWORK_IDS } from "@studio/networks/media-limits";
 import { CALENDAR_STATUSES, listCalendar, type CalendarStatus } from "@studio/networks/publishing/calendar";
-import { Badge, DeniedState, type BadgeTone } from "@studio/ui";
+import { DeniedState, buttonClasses } from "@studio/ui";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CalendarBoard } from "../../../components/calendar/calendar-board";
 import { CalendarToolbar } from "../../../components/calendar/calendar-toolbar";
 import { PageHeader } from "../../../components/page-header";
@@ -21,13 +22,13 @@ export const metadata: Metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
 
 type Search = Promise<{ view?: string; date?: string; app?: string; network?: string; status?: string }>;
-/** The statuses in the order the line above the grid counts them, with the colours of the items in the grid. */
+/** The statuses in the order the line above the grid counts them. Only the two that need someone have a colour. */
 const COUNTED: CalendarStatus[] = ["scheduled", "waiting", "failed", "published"];
-const TONE: Record<CalendarStatus, BadgeTone> = {
-  scheduled: "info",
-  waiting: "warn",
-  failed: "crit",
-  published: "ok",
+const COUNT_CLASS: Record<CalendarStatus, string> = {
+  scheduled: "text-text",
+  waiting: "text-warn",
+  failed: "text-crit",
+  published: "text-text-2",
 };
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -101,7 +102,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
 
   return (
     <>
-      <PageHeader title={t.title} />
+      <PageHeader title={t.title}>
+        {perms.includes("social.draft") ? (
+          <Link href="/compose" className={buttonClasses("primary")}>
+            {t.writePost}
+          </Link>
+        ) : null}
+      </PageHeader>
       <CalendarToolbar
         shown={{ view, date: anchor, ...filters }}
         title={title}
@@ -128,12 +135,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
             role="group"
             aria-label={t.countsLabel}
             data-testid="calendar-counts"
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium tabular-nums"
           >
             {counts.map(({ status, count }) => (
-              <Badge key={status} tone={TONE[status]}>
+              <span key={status} className={COUNT_CLASS[status]}>
                 {count} {t.statuses[status].toLowerCase()}
-              </Badge>
+              </span>
             ))}
           </div>
         )}
@@ -164,7 +171,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           status: i.status,
           statusLabel: i.statusLabel,
           appNames: i.appNames,
-          networkNames: i.networks.map((n) => NETWORK_NAMES[n]),
+          networks: i.networks.map((id) => ({ id, name: NETWORK_NAMES[id] })),
           canMove: i.canMove,
           href: i.href,
         }))}

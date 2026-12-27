@@ -124,6 +124,23 @@ export function createXAdapter(deps: AdapterDeps): NetworkAdapter {
       return { remoteId: id, url: urlFor(target, id) };
     },
 
+    commentRepeatable: true,
+    async comment(creds, _target, remoteId, text, idempotencyKey): Promise<string> {
+      const res = await http.call(
+        `${api}/2/tweets`,
+        {
+          method: "POST",
+          headers: { ...bearerHeader(creds.accessToken), "idempotency-key": idempotencyKey },
+          json: { text, reply: { in_reply_to_tweet_id: remoteId } },
+        },
+        creds,
+      );
+      const id = String(res.body?.data?.id ?? "");
+      if (!id)
+        throw new PermanentError("X accepted the comment but did not return its id", res.status, "rejected");
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       const query = new URLSearchParams({
         max_results: "100",

@@ -4,11 +4,17 @@ import { THEMES, openInTheme, seriousViolations } from "./axe";
 
 // The log is append-only, so rows made here stay: every run uses its own names and dates in a window from 2040.
 const RUN = Date.now().toString(36);
-const ADA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: `Ada ${RUN}` };
+// New ids each run too: the Member filter shows one name for an id, so an id used again keeps an older name.
+const ADA = { id: crypto.randomUUID(), name: `Ada ${RUN}` };
 const BASE = Date.UTC(2040, 0, 1) + (Number.parseInt(RUN, 36) % 3000) * 10 * 86_400_000;
 const day = (n: number) => new Date(BASE + n * 86_400_000).toISOString().slice(0, 10);
 const [D0, D1, D2, D30, D35, D36, D37, D60] = [0, 1, 2, 30, 35, 36, 37, 60].map(day);
-const BEN = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: `Ben ${RUN}` };
+const BEN = { id: crypto.randomUUID(), name: `Ben ${RUN}` };
+
+// The specs that come next expect their own apps in the switcher, so this one is taken out. The log keeps its entries.
+test.afterAll(() =>
+  withDb((sql) => sql`update apps set removed_at = now(), in_site = false where slug = ${`act-${RUN}`}`),
+);
 
 test.beforeAll(async () => {
   await withDb(async (sql) => {

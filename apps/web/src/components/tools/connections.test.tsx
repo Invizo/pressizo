@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@studio/ui";
 import type { ComponentProps, ReactElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AI_TOOLS } from "../../lib/ai-tools";
 import { connectionsText as t } from "../../lib/connections-text";
 import { toolsText } from "../../lib/tools-text";
 import { HowToConnect } from "./connect";
@@ -129,7 +130,7 @@ describe("creating a connection, step by step", () => {
         method: "POST",
         path: "/api/tools/connections/members",
         body: {
-          name: "Claude",
+          name: "AI tools",
           scopes: ["read", "write"],
           apps: ["shop"],
           days: null,
@@ -147,6 +148,10 @@ describe("creating a connection, step by step", () => {
       expect(dialog.getByLabelText<HTMLTextAreaElement>(t.commandFor(name)).value).toBe(
         `claude mcp add --transport http pressizo ${ADDRESS}/${code.repeat(16)}`,
       );
+    await pick(dialog, "ChatGPT");
+    expect(dialog.getByLabelText<HTMLTextAreaElement>(t.addressFor("Test Viewer")).value).toBe(
+      `${ADDRESS}/${"c".repeat(16)}`,
+    );
     expect(router.refresh).toHaveBeenCalled();
     // The connections exist now, so no step leads back to change them.
     expect(dialog.queryByRole("button", { name: t.back })).toBeNull();
@@ -246,20 +251,53 @@ describe("creating a connection, step by step", () => {
   });
 });
 
+async function pick(scope: Pick<typeof screen, "getByRole">, name: string) {
+  await userEvent.click(scope.getByRole("combobox", { name: t.toolLabel }));
+  await userEvent.click(await screen.findByRole("option", { name }));
+}
+
 describe("how to connect", () => {
-  it("on localhost: no steps for the Claude apps, but the reason", async () => {
-    show(<HowToConnect address="http://localhost:3000/mcp" code="aaaaaaaaaaaaaaaa" asks={[]} />);
-    await userEvent.click(screen.getByRole("tab", { name: t.appsTab }));
-    expect(screen.getByText(toolsText.localNote("localhost:3000"))).toBeTruthy();
-    expect(screen.queryByLabelText(t.addressLabel)).toBeNull();
+  const CODE = "aaaaaaaaaaaaaaaa";
+  const copied = () =>
+    [...document.querySelectorAll<HTMLTextAreaElement>("textarea")].map((field) => field.value);
+
+  it("starts with Claude Code", () => {
+    show(<HowToConnect address={ADDRESS} code={CODE} asks={[]} />);
+    expect(screen.getByRole("combobox", { name: t.toolLabel }).textContent).toBe("Claude Code");
+    expect(copied()).toContain(`claude mcp add --transport http pressizo ${ADDRESS}/${CODE}`);
   });
 
-  it("on a public address: the address with the code, for the Claude apps", async () => {
-    show(<HowToConnect address={ADDRESS} code="aaaaaaaaaaaaaaaa" asks={[]} />);
-    await userEvent.click(screen.getByRole("tab", { name: t.appsTab }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>(t.addressLabel).value).toBe(
-      `${ADDRESS}/aaaaaaaaaaaaaaaa`,
-    );
+  it("offers every tool, each with its steps and the address of this connection", async () => {
+    show(<HowToConnect address={ADDRESS} code={CODE} asks={[]} />);
+    for (const tool of AI_TOOLS) {
+      await pick(screen, tool.name);
+      expect(screen.getAllByRole("listitem"), tool.name).toHaveLength(tool.steps.length);
+      expect(copied(), tool.name).toContain(tool.line(`${ADDRESS}/${CODE}`));
+    }
+  });
+
+  it("on localhost: the reason instead of steps for a tool that connects from its maker's servers", async () => {
+    show(<HowToConnect address="http://localhost:3000/mcp" code={CODE} asks={[]} />);
+    for (const name of ["Claude apps", "ChatGPT", "Grok", "Muse"]) {
+      await pick(screen, name);
+      expect(screen.getByText(toolsText.localNote("localhost:3000", name))).toBeTruthy();
+      expect(copied(), name).toEqual([]);
+    }
+    await pick(screen, "Codex");
+    expect(copied()).toEqual([
+      `codex mcp add pressizo --url http://localhost:3000/mcp/${CODE}`,
+      "codex mcp login pressizo",
+    ]);
+    await pick(screen, "Another tool");
+    expect(screen.getByText(toolsText.localOther("localhost:3000"))).toBeTruthy();
+    expect(copied()).toEqual([`http://localhost:3000/mcp/${CODE}`]);
+  });
+
+  it("without https: says what the maker's servers need", async () => {
+    show(<HowToConnect address="http://studio.example.com/mcp" code={CODE} asks={[]} />);
+    await pick(screen, "ChatGPT");
+    expect(screen.getByText(toolsText.insecureNote("studio.example.com", "ChatGPT"))).toBeTruthy();
+    expect(copied()).toEqual([]);
   });
 });
 
@@ -296,7 +334,7 @@ describe("the connections of others", () => {
     const codeButton = screen.getByRole("button", { name: t.showLabel("Claude", "Test Viewer") });
     expect(codeButton.getAttribute("aria-expanded")).toBe("false");
     await userEvent.click(codeButton);
-    expect(screen.getByLabelText<HTMLTextAreaElement>(t.commandLabel).value).toContain(
+    expect(screen.getByLabelText<HTMLTextAreaElement>(t.commandFor("Claude Code")).value).toContain(
       "/mcp/aaaaaaaaaaaaaaaa",
     );
     await userEvent.click(screen.getByRole("button", { name: t.pauseLabel("Claude", "Test Viewer") }));

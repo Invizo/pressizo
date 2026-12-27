@@ -41,11 +41,10 @@ describe("the months of a period", () => {
 });
 
 describe("the view a link asks for", () => {
-  it("is the board unless the link names another one, also for links from before the board", () => {
-    expect(parseView("list")).toBe("list");
-    expect(parseView("year")).toBe("year");
-    for (const other of [undefined, "", "quarter", "month", "nonsense"])
-      expect(parseView(other)).toBe("board");
+  it("is the stages unless the link names another one, and months for links from before the board", () => {
+    for (const view of ["board", "list", "year"]) expect(parseView(view)).toBe(view);
+    for (const old of ["quarter", "month"]) expect(parseView(old)).toBe("board");
+    for (const other of [undefined, "", "nonsense"]) expect(parseView(other)).toBe("stages");
   });
 });
 
@@ -139,5 +138,18 @@ describe("the plan of a period", () => {
     expect(plan.unplanned.map((i) => i.id)).toEqual(["open"]);
     expect(plan.elsewhere).toBe(1);
     expect(plan.count).toBe(1);
+  });
+
+  it("knows the nearest month with an idea before and after the period", () => {
+    const ideas = [
+      idea("long ago", "2026-02-01"),
+      idea("before", "2026-11-14", true),
+      idea("in", "2027-02-01"),
+      idea("later", "2028-01-01"),
+      idea("after", "2027-07-01"),
+    ];
+    expect(arrangePlan(ideas, "board", "2027-01")).toMatchObject({ before: "2026-11", after: "2027-07" });
+    expect(arrangePlan(ideas, "board", "2028-01")).toMatchObject({ before: "2027-07", after: null });
+    expect(arrangePlan([ideas[2]!], "board", "2027-01")).toMatchObject({ before: null, after: null });
   });
 });

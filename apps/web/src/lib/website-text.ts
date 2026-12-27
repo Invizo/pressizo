@@ -9,13 +9,14 @@ export const websiteText = {
   nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the visible ones.",
   siteFirst: "Add your site or product above, with its Blog on. Then you can give your website a key here.",
   readers: (n: number) => `${websites(n)} a key for the visible posts.`,
+  readersPaused: "Website access is paused, so no website gets posts right now.",
   ownerConnects: "An Owner connects a website to these posts.",
   connect: "Connect your website",
   manage: "Manage website access",
 
   // The page
   partsLabel: "Parts of API and MCP",
-  toolsPart: "Claude and scripts",
+  toolsPart: "AI tools and scripts",
   intro: "Let your website show the visible posts of this Studio. It asks for them with a key of its own.",
 
   emptyTitle: "Give your website a key",
@@ -94,22 +95,45 @@ export const websiteText = {
   // The guide
   guideTitle: "Connect it",
   guideIntro: "For whoever builds the website. The examples use the app you choose here.",
-  step1: "1. Keep the key on the server",
-  step1Body:
-    'An Owner makes the key at the top of this page with "Create a key". It is shown once, so copy it then. Put both values into the environment settings of your website. Never write the key into a page, an app or a repository: everyone who opens the page could read it.',
+  onThisPage: "On this page",
+  description: "OpenAPI file",
+  request: "Request",
+  answer: "Answer",
+
+  keyTitle: "The key",
+  keyBody:
+    'An Owner makes the key at the top of this page with "Create a key". It is shown once, so copy it then. Put both values into the environment settings of your website.',
+  keyWarning:
+    "Never write the key into a page, an app or a repository: everyone who opens the page could read it.",
   envLabel: "Environment settings",
-  step2: "2. Ask for the posts",
-  step2Label: "Request",
-  onePost: "One post comes as post, with its text as Markdown and as safe HTML:",
-  onePostLabel: "Address of one post",
-  description: "Description of every field (OpenAPI)",
-  step3: "3. Show what comes back",
-  answerLabel: "Answer",
-  step3Body:
-    "No visible post gives an empty list. A hidden post answers 404, the same as an address that never existed.",
-  step4: "4. Keep a copy",
-  step4Body:
+
+  listTitle: "All posts",
+  listBody: "The visible posts of the app, newest first. No visible post gives an empty list.",
+  listAddress: "Address of all posts",
+  query: "In the address",
+  listFields: "Each post in posts",
+  nextCursor:
+    "nextCursor stands beside posts: send it back as cursor for the next page. It is null on the last one.",
+
+  postTitle: "One post",
+  postBody: "Ask with the slug of a listed post. Its text comes as Markdown and as safe HTML.",
+  postAddress: "Address of one post",
+  postFields: "In post, besides everything above",
+
+  picturesTitle: "Pictures",
+  picturesBody:
+    "Every picture address in an answer is complete, so use it as it is. It needs no key, because visitors' browsers load it, and it works as long as a visible post uses the picture.",
+
+  errorsTitle: "Errors",
+  errorsBody:
+    "Every error has the same shape: a code for your program and a message for you. Both 429 and 503 carry the header Retry-After with the seconds to wait.",
+
+  copyTitle: "Keep a copy",
+  copyBody:
     "Let your website keep each answer for a minute or longer, as in the Next.js example. Visitors then reach your website's copy and not the Studio.",
+  copyMark:
+    "Every answer has an ETag. Send it back as If-None-Match, and an unchanged answer comes as an empty 304.",
+  copyLabel: "Ask only for changes",
 
   leavesTitle: "What leaves the Studio",
   sent: "Sent",
@@ -170,11 +194,15 @@ export const NO_APP = "your-app";
 export const envExample = (host: string): string =>
   `PRESSIZO_URL=${host}\nPRESSIZO_CONTENT_KEY=   # paste the key here`;
 
-export const REQUEST_EXAMPLES = [
-  {
-    id: "next",
-    label: "Next.js",
-    code: (app: string) => `// app/blog/page.tsx, runs on the server only
+export const LANGUAGES = [
+  { id: "next", label: "Next.js" },
+  { id: "astro", label: "Astro" },
+  { id: "curl", label: "curl" },
+] as const;
+export type Language = (typeof LANGUAGES)[number]["id"];
+
+export const listRequest: Record<Language, (app: string) => string> = {
+  next: (app) => `// app/blog/page.tsx, runs on the server only
 const res = await fetch(
   \`\${process.env.PRESSIZO_URL}/api/content/v1/${app}/posts\`,
   {
@@ -183,48 +211,82 @@ const res = await fetch(
   },
 );
 if (!res.ok) throw new Error(\`Posts: \${res.status}\`);
-const { posts } = await res.json();`,
-  },
-  {
-    id: "astro",
-    label: "Astro",
-    code: (app: string) => `---
+const { posts, nextCursor } = await res.json();`,
+  astro: (app) => `---
 // src/pages/blog/index.astro, runs on the server or at build time
 const res = await fetch(
   \`\${import.meta.env.PRESSIZO_URL}/api/content/v1/${app}/posts\`,
   { headers: { Authorization: \`Bearer \${import.meta.env.PRESSIZO_CONTENT_KEY}\` } },
 );
 if (!res.ok) throw new Error(\`Posts: \${res.status}\`);
-const { posts } = await res.json();
+const { posts, nextCursor } = await res.json();
 ---`,
-  },
-  {
-    id: "curl",
-    label: "curl",
-    code: (app: string) => `curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
-  "$PRESSIZO_URL/api/content/v1/${app}/posts"`,
-  },
-] as const;
+  curl: (app) => `curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/posts?limit=20"`,
+};
 
-export const answerExample = (host: string, app: string): string => `{
-  "posts": [
-    {
-      "id": "0f6c2c1e-...",
-      "slug": "sync-stock",
-      "title": "Sync stock",
-      "description": "How stock stays in step.",
-      "date": "2027-01-10",
-      "updatedAt": "2027-01-10T08:00:00.000Z",
-      "cover": {
-        "url": "${host}/api/content/v1/${app}/images/stock-1a2b3c4d.webp",
-        "alt": "Two shelves with the same boxes",
-        "width": 1600,
-        "height": 900
-      },
-      "tags": ["stock"],
-      "seoTitle": null,
-      "canonicalUrl": null
-    }
-  ],
-  "nextCursor": null
-}`;
+export const postRequest: Record<Language, (app: string) => string> = {
+  next: (app) => `// app/blog/[slug]/page.tsx, runs on the server only
+const { slug } = await params;
+const res = await fetch(
+  \`\${process.env.PRESSIZO_URL}/api/content/v1/${app}/posts/\${slug}\`,
+  {
+    headers: { Authorization: \`Bearer \${process.env.PRESSIZO_CONTENT_KEY}\` },
+    next: { revalidate: 60 },
+  },
+);
+if (res.status === 404) notFound(); // from "next/navigation"
+if (!res.ok) throw new Error(\`Post: \${res.status}\`);
+const { post } = await res.json();`,
+  astro: (app) => `---
+// src/pages/blog/[slug].astro, runs on the server
+const { slug } = Astro.params;
+const res = await fetch(
+  \`\${import.meta.env.PRESSIZO_URL}/api/content/v1/${app}/posts/\${slug}\`,
+  { headers: { Authorization: \`Bearer \${import.meta.env.PRESSIZO_CONTENT_KEY}\` } },
+);
+if (res.status === 404) return new Response(null, { status: 404 });
+if (!res.ok) throw new Error(\`Post: \${res.status}\`);
+const { post } = await res.json();
+---`,
+  curl: (app) => `curl -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/posts/sync-stock"`,
+};
+
+export const unchangedRequest = (app: string): string =>
+  `curl -i -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" \\
+  -H "If-None-Match: $ETAG" \\
+  "$PRESSIZO_URL/api/content/v1/${app}/posts"`;
+
+const examplePost = (host: string, app: string) => ({
+  id: "0f6c2c1e-7d1b-4c55-9a43-5b2f6f0f8a11",
+  slug: "sync-stock",
+  title: "Sync stock",
+  description: "How stock stays in step.",
+  date: "2027-01-10",
+  updatedAt: "2027-01-10T08:00:00.000Z",
+  cover: {
+    url: `${host}/api/content/v1/${app}/images/stock-1a2b3c4d.webp`,
+    alt: "Two shelves with the same boxes",
+    width: 1600,
+    height: 900,
+  },
+  tags: ["stock"],
+  seoTitle: null,
+  canonicalUrl: null,
+});
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+
+export const listAnswer = (host: string, app: string): string =>
+  json({ posts: [examplePost(host, app)], nextCursor: null });
+
+export const postAnswer = (host: string, app: string): string =>
+  json({
+    post: {
+      ...examplePost(host, app),
+      markdown: "Count stock **once**, in one place.",
+      html: "<p>Count stock <strong>once</strong>, in one place.</p>",
+    },
+  });
+
+export const errorAnswer = (code: string, message: string): string => json({ error: { code, message } });

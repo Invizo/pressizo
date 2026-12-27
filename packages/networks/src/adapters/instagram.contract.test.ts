@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClassContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, useAdapterFixture } from "./contract-suite";
 import { createInstagramAdapter } from "./instagram";
 import { PermanentError, TemporaryError } from "./errors";
 import { imageMedia, videoMedia } from "./testing";
@@ -118,4 +118,5 @@ describe("Instagram adapter against the mock", () => {
   });
 
   errorClassContract("instagram", fixture, () => photo({ text: "error case" }));
+  commentContract("instagram", fixture, () => photo({ text: "error case" }));
 });

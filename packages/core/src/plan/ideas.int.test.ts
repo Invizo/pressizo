@@ -258,3 +258,33 @@ describe("ideas for the blog, for social posts or for both", () => {
     expect(await updateIdea(fx.db, as("blog.write"), either, { kind: "blog" })).toMatchObject({ ok: true });
   });
 });
+
+describe("Autopilot on an idea", () => {
+  const read = async (id: string) => (await fx.db.select().from(ideas).where(eq(ideas.id, id)))[0]!;
+  const make = async () => {
+    const r = await createIdea(fx.db, session(null), { text: "Stock tips", topics: [] });
+    if (!r.ok) throw new Error(r.code);
+    return r.id;
+  };
+
+  it("follows the settings until somebody chooses on or off", async () => {
+    const id = await make();
+    expect(await read(id)).toMatchObject({ autopilot: null, updatedBy: fx.ownerId });
+    await updateIdea(fx.db, session(null), id, { autopilot: false });
+    expect((await read(id)).autopilot).toBe(false);
+    await updateIdea(fx.db, session(null), id, { text: "Other tips" });
+    expect((await read(id)).autopilot).toBe(false);
+  });
+
+  it("a change clears a failed try; a written post is only written again when asked", async () => {
+    const id = await make();
+    await fx.db.update(ideas).set({ autopilotState: "failed", autopilotError: "No key" });
+    await updateIdea(fx.db, session(null), id, { text: "Other tips" });
+    expect(await read(id)).toMatchObject({ autopilotState: null, autopilotError: null });
+    await fx.db.update(ideas).set({ autopilotState: "written" });
+    await updateIdea(fx.db, session(null), id, { text: "New tips" });
+    expect((await read(id)).autopilotState).toBe("written");
+    await updateIdea(fx.db, session(null), id, { autopilot: true });
+    expect((await read(id)).autopilotState).toBeNull();
+  });
+});

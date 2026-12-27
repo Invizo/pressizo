@@ -19,6 +19,7 @@ interface Container {
   carouselItem: boolean;
   children: string[];
   link?: string;
+  replyTo?: string;
   alt?: string;
   polls: number;
 }
@@ -39,6 +40,7 @@ interface Thread {
   text: string;
   timestamp: string;
   permalink: string;
+  replyTo?: string;
 }
 let containers = new Map<string, Container>();
 let threads: Thread[] = [];
@@ -187,6 +189,8 @@ const api = defineRoutes(S, [
       }
       if (p.link_attachment && type !== "TEXT")
         return fail(S, 400, { message: "link_attachment is only supported for TEXT threads" });
+      if (p.reply_to_id && !threads.some((t) => t.id === String(p.reply_to_id)))
+        return fail(S, 400, { message: "The thread you replied to does not exist" });
       const id = ids.next();
       containers.set(id, {
         id,
@@ -197,6 +201,7 @@ const api = defineRoutes(S, [
         carouselItem,
         children,
         link: p.link_attachment,
+        replyTo: p.reply_to_id === undefined ? undefined : String(p.reply_to_id),
         alt: p.alt_text,
         polls: 0,
       });
@@ -223,6 +228,7 @@ const api = defineRoutes(S, [
           text: c.text,
           timestamp: new Date().toISOString().replace(/\.\d+Z$/, "+0000"),
           permalink,
+          replyTo: c.replyTo,
         });
         recordPosted({
           id: c.publishedId,
@@ -234,7 +240,7 @@ const api = defineRoutes(S, [
             c.children.length > 0
               ? c.children.map((k) => containers.get(k)?.image_url ?? containers.get(k)?.video_url ?? "")
               : [c.image_url ?? c.video_url].filter((x): x is string => !!x),
-          extra: c.link ? { link: c.link } : {},
+          extra: { ...(c.link ? { link: c.link } : {}), ...(c.replyTo ? { replyTo: c.replyTo } : {}) },
           url: permalink,
         });
       }
@@ -250,6 +256,7 @@ const api = defineRoutes(S, [
       const since = Number(ctx.query.get("since") ?? 0);
       const rows = [...threads]
         .reverse()
+        .filter((t) => !t.replyTo)
         .filter((t) => !since || Date.parse(t.timestamp) >= since * 1000)
         .slice(0, Math.min(100, Number(ctx.query.get("limit") ?? 25)));
       send(ctx, 200, {

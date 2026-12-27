@@ -137,6 +137,48 @@ export function createBlueskyAdapter(deps: AdapterDeps): NetworkAdapter & {
     };
   };
 
+  /** Creates one record under a key made from the attempt id, so sending it again never makes a second one. */
+  async function createPost(
+    creds: Credentials,
+    did: string,
+    rkey: string,
+    record: Record<string, unknown>,
+  ): Promise<string> {
+    try {
+      const res = await http.call(
+        `${api}/com.atproto.repo.createRecord`,
+        {
+          method: "POST",
+          headers: bearerHeader(creds.accessToken),
+          json: { repo: did, collection: "app.bsky.feed.post", rkey, record },
+        },
+        creds,
+      );
+      const uri = String(res.body?.uri ?? "");
+      if (!uri)
+        throw new PermanentError(
+          "Bluesky accepted the post but did not return its address",
+          res.status,
+          "rejected",
+        );
+      return uri;
+    } catch (error) {
+      // The record key comes from the attempt id, so "already exists" means an earlier try of this same send worked.
+      if (isNetworkError(error) && error.kind === "permanent" && /already exists/i.test(error.message)) {
+        const uri = `at://${did}/app.bsky.feed.post/${rkey}`;
+        const found = await http
+          .call(
+            `${api}/com.atproto.repo.getRecord?repo=${encodeURIComponent(did)}&collection=app.bsky.feed.post&rkey=${rkey}`,
+            { headers: bearerHeader(creds.accessToken) },
+            creds,
+          )
+          .catch(() => null);
+        if (found?.body?.uri) return uri;
+      }
+      throw error;
+    }
+  }
+
   return {
     network: "bluesky",
     limits: NETWORK_LIMITS.bluesky,
@@ -191,39 +233,32 @@ export function createBlueskyAdapter(deps: AdapterDeps): NetworkAdapter & {
         ...(facets.length ? { facets } : {}),
         ...(embed ? { embed } : {}),
       };
-      try {
-        const res = await http.call(
-          `${api}/com.atproto.repo.createRecord`,
-          {
-            method: "POST",
-            headers: bearerHeader(creds.accessToken),
-            json: { repo: did, collection: "app.bsky.feed.post", rkey, record },
-          },
-          creds,
-        );
-        const uri = String(res.body?.uri ?? "");
-        if (!uri)
-          throw new PermanentError(
-            "Bluesky accepted the post but did not return its address",
-            res.status,
-            "rejected",
-          );
-        return { remoteId: uri, url: webUrl(creds.handle, did, rkey) };
-      } catch (error) {
-        // The record key comes from the attempt id, so "already exists" means an earlier try of this same send worked.
-        if (isNetworkError(error) && error.kind === "permanent" && /already exists/i.test(error.message)) {
-          const uri = `at://${did}/app.bsky.feed.post/${rkey}`;
-          const found = await http
-            .call(
-              `${api}/com.atproto.repo.getRecord?repo=${encodeURIComponent(did)}&collection=app.bsky.feed.post&rkey=${rkey}`,
-              { headers: bearerHeader(creds.accessToken) },
-              creds,
-            )
-            .catch(() => null);
-          if (found?.body?.uri) return { remoteId: uri, url: webUrl(creds.handle, did, rkey) };
-        }
-        throw error;
-      }
+      const uri = await createPost(creds, did, rkey, record);
+      return { remoteId: uri, url: webUrl(creds.handle, did, rkey) };
+    },
+
+    commentRepeatable: true,
+    async comment(creds, target, remoteId, text, idempotencyKey): Promise<string> {
+      const did = creds.did ?? target.externalId;
+      const [, , repo, collection, key] = remoteId.split("/");
+      const post = await http.call(
+        `${api}/com.atproto.repo.getRecord?${new URLSearchParams({
+          repo: repo ?? "",
+          collection: collection ?? "",
+          rkey: key ?? "",
+        })}`,
+        { headers: bearerHeader(creds.accessToken) },
+        creds,
+      );
+      const parent = { uri: remoteId, cid: String(post.body?.cid ?? "") };
+      const facets = buildFacets(text);
+      return createPost(creds, did, rkeyFor(idempotencyKey), {
+        $type: "app.bsky.feed.post",
+        text,
+        createdAt: now().toISOString(),
+        ...(facets.length ? { facets } : {}),
+        reply: { root: parent, parent },
+      });
     },
 
     async findRecent(creds, target, since): Promise<RemotePost[]> {

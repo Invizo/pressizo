@@ -202,6 +202,17 @@ for (const theme of THEMES)
     await page.reload();
     await expect(page.getByRole("heading", { name: "More requests than allowed" })).toBeVisible();
     await check("busy");
+    // The examples: one language for every request, an error's own answer, and links that lead somewhere.
+    const panel = (name: string) => page.getByRole("group", { name, exact: true });
+    await panel("Request: All posts").getByRole("tab", { name: "curl" }).click();
+    await expect(panel("Request: One post").getByRole("tabpanel")).toContainText("curl");
+    await panel("Answer: One post").getByRole("tab", { name: "404" }).click();
+    await expect(panel("Answer: One post").getByRole("tabpanel")).toContainText("not_found");
+    await page.getByRole("link", { name: "Errors", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Errors", exact: true })).toBeInViewport();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await check("busy");
+    await page.setViewportSize({ width: 1280, height: 900 });
     await openInTheme(page, "/integrations", theme);
     await check("integrations");
     await openInTheme(page, "/", theme);

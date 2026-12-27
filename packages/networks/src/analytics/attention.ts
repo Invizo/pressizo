@@ -2,6 +2,7 @@ import { apps, posts, socialDeliveries, socialPosts } from "@studio/core/db/sche
 import { readBackupAlert } from "@studio/core/backup/alerts";
 import { formatInZone } from "@studio/core/blog/time";
 import { websiteAlerts } from "@studio/core/website/alerts";
+import { countWorkingKeys, websiteAccessPaused } from "@studio/core/website/keys";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
 import { scopeCondition } from "@studio/core/rbac/scope";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
@@ -12,11 +13,20 @@ import { listCalendar, type CalendarItem } from "../publishing/calendar";
 import { nowOf, type PublishDeps } from "../publishing/types";
 
 export type AttentionKind =
-  "approval" | "failed" | "backup" | "website_busy" | "website_ends" | "reconnect" | "sent_back" | "due";
+  | "approval"
+  | "failed"
+  | "backup"
+  | "website_busy"
+  | "website_ends"
+  | "website_paused"
+  | "reconnect"
+  | "queue_paused"
+  | "sent_back"
+  | "due";
 
 export type AttentionItem = {
   kind: AttentionKind;
-  /** The post, account or website key the item is about; "backup" for the backups. */
+  /** The post, account or website key the item is about; "backup", "website" or "queues" for those as a whole. */
   id: string;
   title: string;
   /** One plain line: who, which network, why. */
@@ -27,7 +37,7 @@ export type AttentionItem = {
 };
 
 export type Attention = {
-  /** In this order: approvals, failures, backups, websites, reconnects, sent back, due in 24 hours. */
+  /** In this order: approvals, failures, backups, websites, reconnects, paused queues, sent back, due in 24 hours. */
   items: AttentionItem[];
   /** What is scheduled next, so a member with nothing waiting still sees what is coming. Filled only when `items` is empty. */
   next: CalendarItem[];
@@ -140,11 +150,21 @@ export async function attentionList(
         detail: `The key of this website works until ${when(k.expiresAt)}. Make a new one before that`,
         ...page,
       });
+    // Without a key nobody asks for the posts, so the pause changes nothing yet.
+    if ((await websiteAccessPaused(db)) && (await countWorkingKeys(db, now)) > 0)
+      items.push({
+        kind: "website_paused",
+        id: "website",
+        title: "Website access is paused",
+        detail: "Websites get no posts and no pictures until it is resumed",
+        ...page,
+      });
   }
 
-  // Accounts that need reconnecting (only for members who manage accounts).
+  // Accounts that need reconnecting, and queues somebody paused (only for members who manage accounts).
   if (perms.includes("social.accounts")) {
-    for (const a of await listAccounts(deps.accounts, session.member.appScope))
+    const accounts = await listAccounts(deps.accounts, session.member.appScope);
+    for (const a of accounts)
       if (a.status === "reconnect_needed")
         items.push({
           kind: "reconnect",
@@ -154,6 +174,17 @@ export async function attentionList(
           href: "/accounts",
           at: null,
         });
+    const paused = accounts.filter((a) => a.queuePaused && a.status === "connected");
+    const one = paused.length === 1;
+    if (paused.length > 0)
+      items.push({
+        kind: "queue_paused",
+        id: "queues",
+        title: one ? "1 queue is paused" : `${paused.length} queues are paused`,
+        detail: `${paused.map((a) => `${a.name} on ${NETWORK_NAMES[a.network]}`).join(", ")}. Posts wait there until ${one ? "it is" : "they are"} resumed`,
+        href: "/queue",
+        at: null,
+      });
   }
 
   // Posts sent back to this member.

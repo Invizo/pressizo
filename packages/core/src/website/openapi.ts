@@ -29,7 +29,7 @@ const listed = {
     }),
     "Null when the post has none, or its picture is not in the Studio's library.",
   ),
-  tags: { type: "array", items: { type: "string" } },
+  tags: { type: "array", items: { type: "string" }, description: "The post's tags. May be empty." },
   seoTitle: orNull({ type: "string" }, "A title for search engines, null when it is the same."),
   canonicalUrl: orNull({ type: "string" }, "Where the text was published first, null when it was here."),
 };
@@ -111,13 +111,14 @@ export const websiteOpenApi = (appUrl: string) => ({
             name: "limit",
             in: "query",
             required: false,
+            description: "Posts in one answer.",
             schema: { type: "integer", minimum: 1, maximum: MOST_ON_A_PAGE, default: PAGE_SIZE },
           },
           {
             name: "cursor",
             in: "query",
             required: false,
-            description: "nextCursor of the answer before.",
+            description: "nextCursor of the answer before, for the next page.",
             schema: { type: "string" },
           },
           mark,
@@ -142,7 +143,17 @@ export const websiteOpenApi = (appUrl: string) => ({
       get: {
         operationId: "getPost",
         summary: "One visible post with its text",
-        parameters: [app, { name: "slug", in: "path", required: true, schema: { type: "string" } }, mark],
+        parameters: [
+          app,
+          {
+            name: "slug",
+            in: "path",
+            required: true,
+            description: "The slug of a listed post.",
+            schema: { type: "string" },
+          },
+          mark,
+        ],
         responses: {
           "200": { description: "The post.", headers: etag, content: json(object({ post: ref("Post") })) },
           ...keyedAnswers,

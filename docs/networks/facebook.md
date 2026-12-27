@@ -48,6 +48,7 @@ Meta's App Review is required before people who have no role on the app can use 
 
 ## Things to know
 
+- First comment: needs `pages_manage_engagement`. Add it to the Meta app, name the network in `FIRST_COMMENT_NETWORKS`, then connect the accounts again. Do it in this order: a permission the app does not have makes connecting fail. Not tried against the real network.
 - A photo post cannot carry a link preview; Studio puts the link in the caption.
 - Video goes through the direct upload (1 GB, 20 minutes), because the resumable flow needs a user token that Studio does not keep.
 - Meta removes insight metrics over time; a metric that answers error 100 is left out and the rest are kept.

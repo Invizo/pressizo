@@ -1,4 +1,5 @@
 import type { PgBoss, Job, Queue, ScheduleOptions } from "pg-boss";
+import type { AiDeps } from "@studio/core/ai/connection";
 import type { PostDeps } from "@studio/github/blog/save";
 import type { RunnerDeps } from "@studio/core/backup/execute";
 import type { MediaDeps } from "@studio/core/media/service";
@@ -12,6 +13,8 @@ export type JobContext = {
   accounts?: AccountDeps | null;
   /** The media library (bucket) that posts read their files from. Null when storage is not set up: social publishing is then not registered. */
   media?: MediaDeps | null;
+  /** The AI services and the members' keys. Without it Autopilot is not registered. */
+  ai?: AiDeps | null;
   /** What a backup needs. Null when it is not set up: the backup job is then not registered. */
   backup?: RunnerDeps | null;
   /** The workspace time zone, for jobs that work in whole days. */

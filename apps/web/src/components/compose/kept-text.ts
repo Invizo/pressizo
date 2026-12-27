@@ -4,14 +4,18 @@ import type { ComposeInitial } from "./composer";
  * What a member had written when they left Compose to connect an account. It waits in this browser tab only, under the
  * member's id, and is taken out once: by the form it goes back to, or by the next member who opens Compose here.
  */
-export type KeptText = Pick<ComposeInitial, "id" | "mainText" | "link" | "mediaIds" | "variants"> & {
+export type KeptText = Pick<
+  ComposeInitial,
+  "id" | "mainText" | "link" | "mediaIds" | "variants" | "firstComment" | "shortLinks"
+> & {
   at: string;
 };
 
 const PREFIX = "studio.compose.";
 
 export function keepText(memberId: string, text: KeptText): void {
-  if (!text.mainText.trim() && !text.link.trim() && text.mediaIds.length === 0) return;
+  if (!text.mainText.trim() && !text.link.trim() && !text.firstComment?.trim() && text.mediaIds.length === 0)
+    return;
   try {
     sessionStorage.setItem(PREFIX + memberId, JSON.stringify(text));
   } catch {

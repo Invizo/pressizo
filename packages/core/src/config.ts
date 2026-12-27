@@ -150,6 +150,21 @@ export const configSchema = z.object({
     .regex(/^\d{6}$/, "must be YYYYMM")
     .default("202611"),
 
+  /**
+   * Networks, split by commas, where the Studio may also ask for the permission to comment, needed for a first comment:
+   * facebook, instagram, threads, youtube. The developer app must have that permission first, or connecting fails.
+   */
+  FIRST_COMMENT_NETWORKS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((n) => n.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(["facebook", "instagram", "threads", "youtube"]))),
+
   BLUESKY_SERVICE_URL: z.url().default("https://bsky.social"),
   BLUESKY_ENABLED: bool(true),
 

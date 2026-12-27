@@ -206,6 +206,23 @@ describe("a connected account", () => {
     expect(screen.getByTestId("accounts-lead").textContent).toBe("1 account on 1 network. It can post.");
   });
 
+  it("does not claim that an account posts while its queue is paused, and leads to the queue", () => {
+    const lead = () => screen.getByTestId("accounts-lead").textContent;
+    show({ accounts: [account({ queuePaused: true })] });
+    expect(lead()).toBe("1 account on 1 network. Its queue is paused, so posts wait. Open the queue");
+    expect(screen.getByRole("link", { name: "Open the queue" }).getAttribute("href")).toBe("/queue");
+    cleanup();
+    show({ accounts: [account({ queuePaused: true }), account({ id: "a2" })] });
+    expect(lead()).toContain("1 of 2 queues is paused, so posts wait there.");
+    cleanup();
+    show({ accounts: [account({ queuePaused: true }), account({ id: "a2", queuePaused: true })] });
+    expect(lead()).toContain("All queues are paused, so posts wait.");
+    cleanup();
+    show({ accounts: [account({ status: "reconnect_needed" }), account({ id: "a2", queuePaused: true })] });
+    expect(lead()).toContain("needs a new sign-in");
+    expect(lead()).toContain("1 of 2 queues is paused");
+  });
+
   it("saves a tick at once, says so, and Undo puts it back", async () => {
     const fetch = vi.fn(async () => ok());
     vi.stubGlobal("fetch", fetch);

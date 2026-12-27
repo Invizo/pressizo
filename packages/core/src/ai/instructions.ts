@@ -6,15 +6,22 @@
 export const AI_ACTIONS = ["draft", "rewrite", "shorten"] as const;
 export type AiAction = (typeof AI_ACTIONS)[number];
 
-/** Writing a whole post from an idea in the content plan. */
-export const PLAN_ACTIONS = ["blog_post", "social_post"] as const;
+/** Work for the content plan: a whole post or an outline from an idea, and ideas from a theme. */
+export const PLAN_ACTIONS = [
+  "blog_post",
+  "social_post",
+  "blog_outline",
+  "social_outline",
+  "idea_list",
+] as const;
 export type PlanAction = (typeof PLAN_ACTIONS)[number];
 
 export const AI_LIMITS = {
   textChars: 20_000,
   instructionChars: 1_000,
   skillChars: 8_000,
-  maxCharsCeiling: 10_000,
+  /** Above the longest text limit of any network; Facebook takes 63,206. */
+  maxCharsCeiling: 100_000,
   /** Follow-up messages in one chat, and all answers sent back with them. */
   turns: 20,
   turnsChars: 60_000,
@@ -33,17 +40,34 @@ export const FIXED_INSTRUCTION: Record<AiAction, string> = {
     "Reply with the shortened text only: no preamble, no quotation marks.",
 };
 
-/** The same for a post written from an idea. The labels at the top are what parseBlogDraft (plan/blog-draft.ts) reads. */
+/**
+ * The same for the content plan. The labels at the top of a blog post are what parseBlogDraft (plan/blog-draft.ts)
+ * reads; the shape of an outline and of a list of ideas is what plan/outline.ts reads.
+ */
 export const PLAN_INSTRUCTION: Record<PlanAction, string> = {
   blog_post:
     "Write a blog post from the idea the person gives you. " +
     'Start with a line "Title: " and the title, then a line "Description: " and one or two sentences of at most 150 characters, ' +
     "then an empty line, then the post in Markdown with ## headings. No images, tables or HTML. " +
+    "If the idea has an outline, use its headings in its order. " +
     "Do not add facts, names, numbers or quotes the person did not give you.",
   social_post:
     "Write one social media post from the idea the person gives you. " +
     "Reply with the post only, as plain text: no Markdown, no preamble, no quotation marks. " +
+    "If the idea has an outline, make its points in its order, without the headings. " +
     "Do not add facts, names, numbers or quotes the person did not give you.",
+  blog_outline:
+    "Write an outline for a blog post from the idea the person gives you: 4 to 7 headings in the order of the post. " +
+    'Reply with the outline only: each heading on a line that starts with "## ", and under it one sentence of at most 120 characters ' +
+    "that says what to write there. Do not add facts, names, numbers or quotes the person did not give you.",
+  social_outline:
+    "Write an outline for one short social media post from the idea the person gives you: 2 to 4 points, the opening line first. " +
+    'Reply with the outline only: each point on a line that starts with "## ", and under it one sentence of at most 120 characters ' +
+    "that says what to write there. Do not add facts, names, numbers or quotes the person did not give you.",
+  idea_list:
+    "Suggest 6 ideas for posts about the theme the person gives you, each clearly different from the others. " +
+    "Reply with the ideas only, one on each line: a title of at most 80 characters, a colon, and one sentence that says what the post would cover. " +
+    "No colon inside a title. Do not add facts, names, numbers or quotes the person did not give you.",
 };
 
 export const NO_TEXT_NOTE = "There is no existing text. Write new text from the instruction.";
@@ -67,7 +91,7 @@ export type SuggestInput = {
 };
 
 const fixedFor = (action: AiAction | PlanAction): string =>
-  action === "blog_post" || action === "social_post" ? PLAN_INSTRUCTION[action] : FIXED_INSTRUCTION[action];
+  ({ ...FIXED_INSTRUCTION, ...PLAN_INSTRUCTION })[action];
 
 /** What the provider receives: the instruction and the messages. `text` is the first message. */
 export function composeRequest(input: SuggestInput): {

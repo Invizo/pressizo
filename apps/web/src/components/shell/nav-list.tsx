@@ -132,9 +132,9 @@ export function NavList({
                     aria-current={isCurrent ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-9 items-center gap-3 rounded-lg px-3 text-md font-medium text-text-2 no-underline touch:min-h-tap",
+                      "flex min-h-9 items-center gap-3 rounded-md px-3 text-md text-text-2 no-underline touch:min-h-tap",
                       "transition-colors duration-(--motion-fast) hover:bg-hover hover:text-text motion-reduce:transition-none",
-                      isCurrent && "bg-nav-on font-strong text-text",
+                      isCurrent && "bg-nav-on font-medium text-text",
                       collapsed && "justify-center px-0",
                     )}
                   >

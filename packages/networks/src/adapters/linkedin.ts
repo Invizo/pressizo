@@ -187,6 +187,27 @@ export function createLinkedInAdapter(deps: AdapterDeps): NetworkAdapter {
       return { remoteId: id, url: postUrl(id) };
     },
 
+    commentRepeatable: false,
+    async comment(creds, target, remoteId, text): Promise<string> {
+      const res = await http.call(
+        `${api}/rest/socialActions/${encodeURIComponent(remoteId)}/comments`,
+        {
+          method: "POST",
+          headers: headers(creds),
+          json: { actor: target.externalId, object: remoteId, message: { text } },
+        },
+        creds,
+      );
+      const id = res.headers.get("x-restli-id") ?? String(res.body?.id ?? "");
+      if (!id)
+        throw new PermanentError(
+          "LinkedIn accepted the comment but did not return its id",
+          res.status,
+          "rejected",
+        );
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       const res = await http.call(
         `${api}/rest/posts?author=${urnPath(target.externalId)}&q=author&count=50&sortBy=LAST_MODIFIED`,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
 import { escapeCommentary } from "./linkedin";
 import { imageMedia, videoMedia } from "./testing";
 
@@ -116,4 +116,5 @@ describe("LinkedIn adapter against the mock", () => {
 
   removeContract("linkedin", fixture, () => text("remove me"));
   errorClassContract("linkedin", fixture, () => text("error case"));
+  commentContract("linkedin", fixture, () => text("error case"));
 });

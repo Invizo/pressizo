@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { planText as t } from "../../lib/plan-text";
-import { filterBox, filterSelect, switchPart, toolbarLink } from "../toolbar-classes";
+import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
+import { Loading } from "./loading";
 import { planHref, type Shown } from "./plan-link";
 
 const TONE = {
@@ -48,44 +49,57 @@ export function PlanToolbar({
       router.push(planHref(next), { scroll: false });
     });
   const filtered = !!(shown.app || shown.topic || shown.kind);
+  // By stage the plan has no period, so there is nothing to move through.
+  const period = shown.view === "stages" ? null : shown.view;
   const here = periodTitle(shown.view, shown.month) === periodTitle(shown.view, thisMonth);
   const shift = (dir: -1 | 1) => planHref({ ...shown, month: shiftPeriod(shown.view, shown.month, dir) });
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-busy={pending}>
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-2"
+      aria-busy={pending}
+      data-loading={pending || undefined}
+    >
       <div className="flex items-center gap-2">
-        <Link
-          href={shift(-1)}
-          scroll={false}
-          className={buttonClasses("default", "touch:min-w-tap")}
-          aria-label={t.previous(t.viewWords[shown.view])}
-        >
-          <span aria-hidden="true">&lt;</span>
-        </Link>
+        {period ? (
+          <Link
+            href={shift(-1)}
+            scroll={false}
+            className={buttonClasses("default", "touch:min-w-tap")}
+            aria-label={t.previous(t.viewWords[period])}
+          >
+            <span aria-hidden="true">&lt;</span>
+            <Loading />
+          </Link>
+        ) : null}
         <h2
           id={headingId}
           data-testid="plan-title"
           aria-live="polite"
-          className="min-w-[7ch] text-center text-md font-strong"
+          className={`text-md font-strong ${period ? "min-w-[7ch] text-center" : ""}`}
         >
-          {periodTitle(shown.view, shown.month)}
+          {period ? periodTitle(period, shown.month) : t.byStage}
         </h2>
-        <Link
-          href={shift(1)}
-          scroll={false}
-          className={buttonClasses("default", "touch:min-w-tap")}
-          aria-label={t.next(t.viewWords[shown.view])}
-        >
-          <span aria-hidden="true">&gt;</span>
-        </Link>
-        {here ? null : (
+        {period ? (
+          <Link
+            href={shift(1)}
+            scroll={false}
+            className={buttonClasses("default", "touch:min-w-tap")}
+            aria-label={t.next(t.viewWords[period])}
+          >
+            <span aria-hidden="true">&gt;</span>
+            <Loading />
+          </Link>
+        ) : null}
+        {period && !here ? (
           <Link
             href={planHref({ ...shown, month: thisMonth })}
             scroll={false}
             className={buttonClasses("default")}
           >
-            {t.thisPeriod[shown.view]}
+            {t.thisPeriod[period]}
+            <Loading />
           </Link>
-        )}
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 phone:grid phone:w-full phone:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <label className={filterBox}>
@@ -138,22 +152,25 @@ export function PlanToolbar({
           className={toolbarLink}
         >
           {t.clearFilter}
+          <Loading />
         </Link>
       ) : null}
-      <div
-        role="group"
-        aria-label={t.countsLabel}
-        data-testid="plan-counts"
-        className="flex flex-wrap items-center gap-1.5"
-      >
-        <Badge tone="neutral">{t.count(total)}</Badge>
-        {stages.map(({ stage, count }) => (
-          <Badge key={stage} tone={TONE[stage]}>
-            {count} {t.stages[stage].toLowerCase()}
-          </Badge>
-        ))}
-      </div>
-      <div role="group" aria-label={t.viewGroup} className="ml-auto flex phone:ml-0 phone:w-full">
+      {period ? (
+        <div
+          role="group"
+          aria-label={t.countsLabel}
+          data-testid="plan-counts"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          <Badge tone="neutral">{t.count(total)}</Badge>
+          {stages.map(({ stage, count }) => (
+            <Badge key={stage} tone={TONE[stage]}>
+              {count} {t.stages[stage].toLowerCase()}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      <div role="group" aria-label={t.viewGroup} className={`ml-auto phone:ml-0 ${switchTrack}`}>
         {PLAN_VIEWS.map((view) => (
           <Link
             key={view}
@@ -163,6 +180,7 @@ export function PlanToolbar({
             className={switchPart(shown.view === view)}
           >
             {t.views[view]}
+            <Loading />
           </Link>
         ))}
       </div>

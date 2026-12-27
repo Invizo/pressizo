@@ -25,6 +25,7 @@ import { PlainTextField } from "./plain-text-field";
 import { composeText as t } from "../../lib/compose-text";
 import { useReaderTime } from "../../lib/reader-time";
 import type { AiUse } from "@studio/core/ai/catalogue";
+import { NetworkMark } from "../accounts/network-mark";
 import { AiAssist } from "../ai/ai-assist";
 import { useAiChoice, type AiChoice } from "../ai/use-ai-choice";
 import { useTextareaField } from "../ai/use-textarea-field";
@@ -36,6 +37,8 @@ export type ComposeAccount = {
   name: string;
   handle: string | null;
   status: "connected" | "reconnect_needed";
+  /** The queue of this account is stopped: a post is accepted but waits there. */
+  paused?: boolean;
 };
 export type ComposeMedia = {
   id: string;
@@ -53,6 +56,8 @@ export type ComposeInitial = {
   mediaIds: string[];
   variants: Variants;
   accountIds: string[];
+  firstComment?: string;
+  shortLinks?: boolean;
   /** A time to start with, as a datetime-local value (from the calendar). */
   at?: string;
   /** What to tell the person about that time. */
@@ -70,10 +75,16 @@ type Props = {
   /** The member may connect accounts, so an empty list leads them to Accounts instead of to somebody else. */
   canAccounts: boolean;
   timeZone: string;
+  /** The networks that get a first comment in this Studio. */
+  commentNetworks?: readonly NetworkId[];
+  /** Readers can open this Studio's address, so a short link leads somewhere. */
+  shortLinksWork?: boolean;
   initial: ComposeInitial;
   /** null when the member's role lacks "use AI writing help": no AI controls are shown. */
   ai?: AiUse | null;
 };
+
+const NO_NETWORKS: readonly NetworkId[] = [];
 
 type Problem = { network: string; message: string };
 
@@ -153,6 +164,8 @@ export function Composer({
   canSchedule,
   canAccounts,
   timeZone,
+  commentNetworks = NO_NETWORKS,
+  shortLinksWork = false,
   initial,
   ai: aiAtStart = null,
 }: Props) {
@@ -162,6 +175,8 @@ export function Composer({
   const [accountIds, setAccountIds] = useState<string[]>(initial.accountIds);
   const [mainText, setMainText] = useState(initial.mainText);
   const [link, setLink] = useState(initial.link);
+  const [firstComment, setFirstComment] = useState(initial.firstComment ?? "");
+  const [shortLinks, setShortLinks] = useState(initial.shortLinks ?? false);
   const [mediaIds, setMediaIds] = useState<string[]>(initial.mediaIds);
   const [variants, setVariants] = useState<Variants>(initial.variants);
   const [custom, setCustom] = useState<Partial<Record<NetworkId, boolean>>>(() =>
@@ -182,6 +197,8 @@ export function Composer({
     setPostId(kept.id);
     setMainText(kept.mainText);
     setLink(kept.link);
+    setFirstComment(kept.firstComment ?? "");
+    setShortLinks(kept.shortLinks ?? false);
     setMediaIds(kept.mediaIds);
     setVariants(kept.variants);
     setCustom(Object.fromEntries(Object.keys(kept.variants).map((n) => [n, true])));
@@ -190,6 +207,7 @@ export function Composer({
   }, [memberId, initial.id]);
 
   const chosen = accounts.filter((a) => accountIds.includes(a.id));
+  const waitingAt = chosen.filter((a) => a.paused).map((a) => a.name);
   const networks = useMemo(() => [...new Set(chosen.map((a) => a.network))], [chosen]);
   const media = useMemo(() => [...uploaded, ...library], [uploaded, library]);
   // In the order they were chosen, which is the order they are sent in.
@@ -215,9 +233,14 @@ export function Composer({
         link: linkOk && linkTrim ? linkTrim : null,
         variants: effectiveVariants,
         media: chosenMedia.map(factsFromMedia),
+        firstComment,
+        commentNetworks,
       }),
-    [networks, mainText, linkOk, linkTrim, effectiveVariants, chosenMedia],
+    [networks, mainText, linkOk, linkTrim, effectiveVariants, chosenMedia, firstComment, commentNetworks],
   );
+  const noComment = firstComment.trim()
+    ? networks.filter((n) => !commentNetworks.includes(n)).map((n) => NETWORK_NAMES[n])
+    : [];
   const problems: Problem[] = [...(linkOk ? [] : [{ network: "", message: t.linkBad }]), ...check.problems];
   const noAccount = accountIds.length === 0;
   const blocked = noAccount || problems.length > 0;
@@ -265,6 +288,8 @@ export function Composer({
     mediaIds,
     variants: effectiveVariants,
     accountIds,
+    firstComment: firstComment.trim() || null,
+    shortLinks: shortLinks && shortLinksWork,
   });
 
   async function saveDraft(): Promise<string | null> {
@@ -361,6 +386,40 @@ export function Composer({
               onChange={(e) => setLink(e.target.value)}
             />
           </Field>
+          <div className="grid gap-1">
+            <label className="flex min-h-8 items-center gap-2 text-sm has-[:disabled]:text-text-2 touch:min-h-tap">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0"
+                checked={shortLinks && shortLinksWork}
+                disabled={!shortLinksWork}
+                aria-describedby={`${uid}-short`}
+                onChange={() => setShortLinks((on) => !on)}
+              />
+              {t.shortLinks}
+            </label>
+            <p id={`${uid}-short`} className="max-w-[70ch] text-xs text-text-2">
+              {shortLinksWork ? t.shortLinksHelp : t.shortLinksOff}
+            </p>
+          </div>
+          <Field id={`${uid}-comment`} label={t.commentLabel} help={t.commentHelp}>
+            <PlainTextField
+              id={`${uid}-comment`}
+              rows={3}
+              value={firstComment}
+              onChange={setFirstComment}
+              toolbarLabel={t.commentToolbar}
+            />
+          </Field>
+          {noComment.length > 0 ? (
+            <p
+              role="status"
+              className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn"
+              data-testid="comment-left-out"
+            >
+              {t.commentLeftOut(noComment)}
+            </p>
+          ) : null}
         </div>
 
         <aside
@@ -398,7 +457,16 @@ export function Composer({
                           onClick={(e) => {
                             // In another tab this form stays open, so nothing has to be kept.
                             if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                            keepText(memberId, { id: postId, mainText, link, mediaIds, variants, at });
+                            keepText(memberId, {
+                              id: postId,
+                              mainText,
+                              link,
+                              mediaIds,
+                              variants,
+                              firstComment,
+                              shortLinks,
+                              at,
+                            });
                           }}
                         >
                           {t.connectAccount}
@@ -427,14 +495,19 @@ export function Composer({
                             />
                             <span className="min-w-0 text-sm">
                               <span className="block truncate font-medium">{a.name}</span>
-                              <span className="block text-xs text-text-2">
-                                {NETWORK_NAMES[a.network]}
-                                {a.handle ? ` ${a.handle}` : ""}
+                              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-text-2">
+                                <NetworkMark network={a.network} size={14} />
+                                <span className="truncate">
+                                  {NETWORK_NAMES[a.network]}
+                                  {a.handle ? ` ${a.handle}` : ""}
+                                </span>
                               </span>
                               {off ? (
                                 <span className="block text-xs text-crit">
                                   {canAccounts ? t.reconnectSelf : t.reconnect}
                                 </span>
+                              ) : a.paused ? (
+                                <span className="block text-xs text-warn">{t.queuePaused}</span>
                               ) : null}
                             </span>
                           </label>
@@ -477,7 +550,10 @@ export function Composer({
                   >
                     <header className="flex items-start justify-between gap-2">
                       <h3 className="min-w-0 text-sm font-medium text-text">
-                        {name}{" "}
+                        <span className="flex items-center gap-1.5">
+                          <NetworkMark network={n} size={14} />
+                          {name}
+                        </span>{" "}
                         <span className="block font-normal text-text-2">
                           {ids.map((a) => a.name).join(", ")}
                         </span>
@@ -515,6 +591,15 @@ export function Composer({
                       >
                         <span className="mr-1 font-medium text-crit">{t.overLabel}:</span>
                         <WithOverflow text={c.text} from={c.overflowFrom} />
+                      </p>
+                    ) : null}
+
+                    {c.comment ? (
+                      <p
+                        className={`text-xs tabular-nums ${c.comment.over ? "font-medium text-crit" : "text-text-2"}`}
+                        data-testid={`comment-counter-${n}`}
+                      >
+                        {t.commentCount}: {t.counter(c.comment.count, c.comment.max)}
                       </p>
                     ) : null}
 
@@ -637,6 +722,18 @@ export function Composer({
                 </p>
               ) : null}
             </div>
+            {waitingAt.length > 0 ? (
+              <div className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn" data-testid="paused-note">
+                <p className="[overflow-wrap:anywhere]">{t.pausedNote(waitingAt)}</p>
+                {canAccounts ? (
+                  <a href="/queue" className="inline-flex min-h-tap items-center underline">
+                    {t.pausedLink}
+                  </a>
+                ) : (
+                  <p>{t.pausedOthers}</p>
+                )}
+              </div>
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="primary"
@@ -692,6 +789,7 @@ export function Composer({
                   link={linkOk ? linkTrim : ""}
                   media={chosenMedia}
                   title={variants.youtube?.title ?? ""}
+                  comment={check.byNetwork[n]?.comment ? firstComment.trim() : ""}
                 />
               ))}
             </div>

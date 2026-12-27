@@ -1,4 +1,5 @@
 import { record } from "@studio/core/activity/record";
+import { shortLabel } from "@studio/core/activity/short-label";
 import { formatInZone } from "@studio/core/blog/time";
 import { socialDeliveries, socialPosts } from "@studio/core/db/schema";
 import { notify } from "@studio/core/notifications/notify";
@@ -29,15 +30,15 @@ const actorOf = (session: GuardSession, ip?: string | null) => ({
 /**
  * Schedules a draft for a time (null: as soon as possible). A member with "schedule without approval" puts it in
  * the queue; anyone else sends it for approval and the approvers are told in the Studio and by email. Nothing is sent
- * while it waits. A mail server that is down does not stop the request: the notice in the Studio is there.
+ * while it waits. `hold` sends it for approval whoever schedules it. A mail server that is down does not stop the request: the notice in the Studio is there.
  */
 export async function scheduleSocialPost(
   deps: PublishDeps,
   session: GuardSession,
   id: string,
-  options: { at: Date | null; ip?: string | null },
+  options: { at: Date | null; ip?: string | null; hold?: boolean },
 ): Promise<QueueResult> {
-  const direct = has(session, "social.schedule");
+  const direct = !options.hold && has(session, "social.schedule");
   const result = await queueSocialPost(deps, session, id, { ...options, hold: !direct });
   if (!result.ok || direct) return result;
   const found = await loadVisiblePost(deps, session, id);
@@ -60,6 +61,7 @@ export async function scheduleSocialPost(
       .map((a) => ({ network: NETWORK_NAMES[a.network], name: a.name })),
     found.post.scheduledAt ? `${formatInZone(found.post.scheduledAt, zone)} (${zone})` : null,
     found.post.mainText,
+    found.post.firstComment,
     `${deps.accounts.appUrl.replace(/\/$/, "")}/queue`,
   );
   await Promise.allSettled(
@@ -73,6 +75,7 @@ export async function scheduleSocialPost(
 export type WaitingPost = {
   id: string;
   mainText: string;
+  firstComment: string | null;
   authorName: string;
   scheduledAt: Date | null;
   createdAt: Date;
@@ -106,6 +109,7 @@ export async function listWaitingApproval(deps: PublishDeps, session: GuardSessi
     out.push({
       id: p.id,
       mainText: p.mainText,
+      firstComment: p.firstComment,
       authorName: p.authorName,
       scheduledAt: p.scheduledAt,
       createdAt: p.createdAt,
@@ -165,7 +169,7 @@ export async function approveSocialPost(
     action: "social.approved",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { at: due.toISOString(), retimed: options.at ? true : false },
   });
   if (post.authorId && post.authorId !== session.member.id)
@@ -204,7 +208,7 @@ export async function sendBackSocialPost(
     action: "social.sent_back",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { note: note.slice(0, 200) },
   });
   if (post.authorId && post.authorId !== session.member.id)

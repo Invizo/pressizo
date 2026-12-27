@@ -2,7 +2,7 @@
 export const toolsText = {
   title: "API & MCP",
   intro:
-    "Use the Studio from Claude, from another tool or from a script. A tool acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
+    "Use the Studio from Claude, ChatGPT, another tool or a script. A tool acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
 
   // Workspace settings (Owner)
   settingsHeading: "Who may create their own connection",
@@ -44,15 +44,15 @@ export const toolsText = {
   publishingNote:
     "Tools cannot publish in this Studio now. A social post from a tool waits for approval. An Owner can change that on this page.",
 
-  // Connect Claude
-  appsTeams:
-    "On a Team or Enterprise plan, an Owner of that Claude organization adds it first, in its organization settings.",
-  localNote: (host: string) =>
-    `This Studio runs at ${host}, which only this computer can reach. Claude Code on this computer can connect. The Claude apps cannot: Anthropic's servers make the connection, so they need a public https address.`,
-  insecureNote: (host: string) =>
-    `This Studio runs at ${host} without https. The Claude apps need a public https address, because Anthropic's servers make the connection.`,
+  // How to connect: where the Studio's address cannot be reached
+  localNote: (host: string, tool: string) =>
+    `This Studio runs at ${host}, which only this computer can reach. To connect ${tool}, it needs a public https address, because the connection comes from the maker's servers. Tools that run on this computer, such as Claude Code and Codex, can connect.`,
+  insecureNote: (host: string, tool: string) =>
+    `This Studio runs at ${host} without https. To connect ${tool}, it needs a public https address, because the connection comes from the maker's servers.`,
+  localOther: (host: string) =>
+    `This Studio runs at ${host}, which only this computer can reach. A tool that runs on this computer can connect. A tool that connects from its maker's servers cannot.`,
   scriptsHeading: "Scripts and other services",
-  scriptsBody: "They use the REST API with an access token. Claude does not need one: it uses a connection.",
+  scriptsBody: "They use the REST API with an access token. AI tools do not need one: they use a connection.",
   description: "Description of the API (OpenAPI)",
   baseLabel: "Address of the REST API",
 
@@ -99,7 +99,8 @@ export const toolsText = {
   // Create a token
   create: "Create an access token",
   createTitle: "Create an access token",
-  createIntro: "For a script or a service that cannot open a browser to sign in. Claude does not need one.",
+  createIntro:
+    "For a script or a service that cannot open a browser to sign in. AI tools that sign in do not need one.",
   nameLabel: "Name",
   nameHelp: "It appears in the activity log, so name the script or service.",
   scopesLegend: "What it may do",

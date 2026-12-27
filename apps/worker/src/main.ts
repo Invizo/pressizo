@@ -1,3 +1,4 @@
+import { aiDepsFrom } from "@studio/core/ai/deps";
 import { config } from "@studio/core/config";
 import { db } from "@studio/core/db/client";
 import type { RunnerDeps } from "@studio/core/backup/execute";
@@ -91,6 +92,7 @@ async function context(store: CredentialStore): Promise<JobContext> {
     timeZone,
     accounts,
     media,
+    ai: aiDepsFrom(cfg, db(), accounts.box),
     backup,
     blog: await blogDeps(github, mailer, timeZone),
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
 import { PermanentError } from "./errors";
 import { imageMedia, videoMedia } from "./testing";
 
@@ -103,4 +103,5 @@ describe("Facebook adapter against the mock", () => {
 
   removeContract("facebook", fixture, () => text("remove me"));
   errorClassContract("facebook", fixture, () => text("error case"));
+  commentContract("facebook", fixture, () => text("error case"));
 });

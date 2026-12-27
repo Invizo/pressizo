@@ -473,6 +473,36 @@ export const linkedinApi = defineRoutes(S, [
     },
   ],
   [
+    "POST",
+    /^\/rest\/socialActions\/(.+)\/comments$/,
+    (ctx, m) => {
+      rest(ctx);
+      const target = decodeURIComponent(m[1]!);
+      const b = body(ctx);
+      const text = b.message?.text;
+      if (!posts.some((p) => p.id === target))
+        return send(ctx, 404, { status: 404, code: "NOT_FOUND", message: `Not found: ${target}` });
+      if (b.object !== target || typeof b.actor !== "string" || typeof text !== "string" || !text)
+        return send(ctx, 400, {
+          status: 400,
+          code: "MISSING_FIELD",
+          message: "actor, object and message.text are required",
+        });
+      const id = shareIds.next();
+      recordPosted({
+        id,
+        service: S,
+        network: "linkedin",
+        accountId: b.actor,
+        text,
+        mediaIds: [],
+        url: `https://www.linkedin.com/feed/update/${target}/`,
+        extra: { replyTo: target },
+      });
+      send(ctx, 201, { id, object: target }, { "x-restli-id": id });
+    },
+  ],
+  [
     "GET",
     /^\/rest\/socialActions\/(.+)$/,
     (ctx, m) => {

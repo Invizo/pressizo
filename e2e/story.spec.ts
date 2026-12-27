@@ -96,6 +96,8 @@ async function screenIsClean(page: Page) {
   // From the top: a button half under the sticky header counts as too small to axe, wherever the last click scrolled to.
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page).toHaveTitle(/.+/);
+  // From the top: a button scrolled halfway under the fixed header counts as a target that is too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
   expect(await seriousViolations(page)).toEqual([]);
   await noSideways(page);

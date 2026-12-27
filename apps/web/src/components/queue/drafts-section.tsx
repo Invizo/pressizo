@@ -3,6 +3,7 @@
 import { Button } from "@studio/ui";
 import { useRef, useState } from "react";
 import { queueText as t } from "../../lib/queue-text";
+import { PostMeta, type MetaAccount } from "./post-meta";
 import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
 
 export type BoardDraft = {
@@ -11,10 +12,10 @@ export type BoardDraft = {
   text: string;
   author: string;
   changedLabel: string;
-  accounts: string[];
+  accounts: MetaAccount[];
 };
 
-const linkClass = "inline-flex min-h-tap items-center text-sm text-link underline";
+const linkClass = "inline-flex min-h-8 items-center text-sm text-link underline touch:min-h-tap";
 
 /**
  * The drafts a member may open. Its result line sits here and not at the top of the page: the list is below the
@@ -44,7 +45,7 @@ export function DraftsSection({ csrfToken, drafts }: { csrfToken: string; drafts
           </a>
         </div>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="-mb-3 divide-y divide-border border-t border-border">
           {drafts.map((d) => (
             <DraftRow
               key={d.id}
@@ -75,13 +76,13 @@ function DraftRow({
   const [confirming, setConfirming] = useState(false);
   const [asked, setAsked] = useState(false);
   return (
-    <li className="grid gap-2 rounded-md bg-surface-2 p-3" data-testid="draft-item">
-      <p className="text-sm text-text [overflow-wrap:anywhere]">{draft.text || t.noText}</p>
-      <div className="grid gap-0.5 text-xs text-text-2">
-        <p>{draft.accounts.length === 0 ? t.noAccountChosen : draft.accounts.join(", ")}</p>
-        <p>{t.by(draft.author || "unknown")}</p>
-        <p>{t.lastChanged(draft.changedLabel)}</p>
-      </div>
+    <li className="grid gap-1.5 py-3" data-testid="draft-item">
+      <p className="max-w-[75ch] text-md text-text [overflow-wrap:anywhere]">{draft.text || t.noText}</p>
+      <PostMeta
+        accounts={draft.accounts}
+        noAccounts={t.noAccountChosen}
+        facts={[t.by(draft.author || "unknown"), t.lastChanged(draft.changedLabel)]}
+      />
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="basis-full text-sm font-medium text-text">{t.deleteDraftQuestion}</p>

@@ -1,7 +1,10 @@
 import { composeRequest, type PlanAction } from "@studio/core/ai/instructions";
 import type { PlanKind } from "@studio/core/plan/access";
-import { NETWORK_LIMITS } from "@studio/networks/adapters/limits";
+import { ideaBrief } from "@studio/core/plan/brief";
+import { splitOutline, withOutline, type OutlinePoint, type SuggestedIdea } from "@studio/core/plan/outline";
+import { textLimit } from "@studio/networks/adapters/limits";
 import type { NetworkId } from "@studio/networks/media-limits";
+import { planText } from "../../lib/plan-text";
 
 /** The part of an idea that an AI draft is made from. */
 export type DraftIdea = {
@@ -22,9 +25,13 @@ export type SkillOption = {
   appSlug: string | null;
 };
 
+/** The posts AI can write from an idea. */
+export type DraftTarget = "blog_post" | "social_post";
+export type May = { blog: boolean; social: boolean };
+
 /** What can be drafted: what the idea is for and the member may write, unless the post exists already. */
-export function draftTargets(idea: DraftIdea, can: { blog: boolean; social: boolean }): PlanAction[] {
-  const targets: PlanAction[] = [];
+export function draftTargets(idea: DraftIdea, can: May): DraftTarget[] {
+  const targets: DraftTarget[] = [];
   if (can.blog && idea.kind !== "social" && idea.appSlug && !idea.postId) targets.push("blog_post");
   if (can.social && idea.kind !== "blog" && !idea.socialPostId) targets.push("social_post");
   return targets;
@@ -41,31 +48,63 @@ export const skillsFor = <T extends SkillOption>(
       (kind === "both" || s.kind === "both" || s.kind === kind) && (s.appSlug === null || s.appSlug === app),
   );
 
-/** The shortest text limit of the chosen networks, so one text fits all of them. */
-export const textLimit = (networks: readonly NetworkId[]): number | undefined =>
-  networks.length > 0 ? Math.min(...networks.map((n) => NETWORK_LIMITS[n].text.max)) : undefined;
+const OUTLINE_OF = { blog_post: "blog_outline", social_post: "social_outline" } as const;
 
-/** The request for a draft: `body` goes to /api/ai/suggest, `shown` is what the person reads before sending it. */
+type AskBody = {
+  action: PlanAction;
+  app: string | undefined;
+  text: string;
+  skill?: string | undefined;
+  instruction?: string | undefined;
+  maxChars?: number | undefined;
+};
+/** `body` goes to /api/ai/suggest, `shown` is what the person reads before sending it. */
+export type AiRequest = { body: AskBody; shown: ReturnType<typeof composeRequest> };
+const request = (body: AskBody): AiRequest => ({ body, shown: composeRequest(body) });
+const paragraphs = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
+
+/** The request for an outline of the post, or for its text. With `points` the text follows that outline. */
 export function draftRequest(input: {
   idea: DraftIdea;
-  target: PlanAction;
+  target: DraftTarget;
+  outline?: boolean | undefined;
+  points?: readonly OutlinePoint[] | undefined;
   skill?: string | undefined;
   instruction?: string | undefined;
   networks?: readonly NetworkId[] | undefined;
-}) {
-  const { idea } = input;
-  const about = [
-    idea.appName ? `App: ${idea.appName}` : "",
-    idea.topics.length > 0 ? `Topics: ${idea.topics.join(", ")}` : "",
-  ].filter(Boolean);
-  const maxChars = input.target === "social_post" ? textLimit(input.networks ?? []) : undefined;
-  const body = {
-    action: input.target,
+}): AiRequest {
+  const { idea, target, outline, points } = input;
+  const text = outline
+    ? splitOutline(idea.text).idea
+    : points
+      ? withOutline(idea.text, points)
+      : idea.text.trim();
+  return request({
+    action: outline ? OUTLINE_OF[target] : target,
     app: idea.appSlug ?? undefined,
-    text: [idea.text.trim(), about.join("\n")].filter(Boolean).join("\n\n"),
+    text: ideaBrief(text, idea),
     skill: input.skill?.trim() || undefined,
     instruction: input.instruction?.trim() || undefined,
-    maxChars,
-  };
-  return { body, shown: composeRequest(body) };
+    maxChars: target === "social_post" && !outline ? textLimit(input.networks ?? []) : undefined,
+  });
 }
+
+/** The request for a list of ideas about a theme. */
+export const ideaListRequest = (input: {
+  theme: string;
+  kind: PlanKind;
+  app: { slug: string; name: string } | null;
+}): AiRequest =>
+  request({
+    action: "idea_list",
+    app: input.app?.slug,
+    text: paragraphs(
+      input.theme.trim(),
+      [input.app ? `App: ${input.app.name}` : "", `Write them as: ${planText.kinds[input.kind]}`]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+  });
+
+/** The text of a new idea made from a suggestion. */
+export const suggestionText = ({ title, note }: SuggestedIdea): string => paragraphs(title, note);

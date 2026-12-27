@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { notFound, WEBSITE_MESSAGES } from "@studio/core/website/guard";
 import { websiteOpenApi } from "@studio/core/website/openapi";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,7 +8,8 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import YourWebsiteError from "../../app/(studio)/api-and-mcp/website/error";
 import YourWebsiteLoading from "../../app/(studio)/api-and-mcp/website/loading";
-import { answerExample, websiteText as t } from "../../lib/website-text";
+import { websiteReference } from "../../lib/website-reference";
+import { listAnswer, postAnswer, websiteText as t } from "../../lib/website-text";
 import { WebsiteGuide } from "./guide";
 import { WebsiteAccess, WebsiteForMembers, type KeyRow } from "./website-access";
 
@@ -155,11 +157,16 @@ describe("the state of website access", () => {
 
   it("says in the guide where the key comes from", () => {
     render(
-      <WebsiteGuide apps={[]} host="https://studio.test" limits={{ wrongKeys: 1, places: 1, pictures: 1 }} />,
+      <WebsiteGuide
+        apps={[]}
+        host="https://studio.test"
+        limits={{ wrongKeys: 1, places: 1, pictures: 1 }}
+        reference={websiteReference()}
+      />,
     );
-    expect(screen.getByText(t.step1Body)).toBeTruthy();
-    expect(t.step1Body).toContain(`"${t.create}"`);
-    expect(t.step1Body).toMatch(/shown once/);
+    expect(screen.getByText(t.keyBody)).toBeTruthy();
+    expect(t.keyBody).toContain(`"${t.create}"`);
+    expect(t.keyBody).toMatch(/shown once/);
   });
 });
 
@@ -211,14 +218,25 @@ describe("making a key", () => {
 describe("the guide", () => {
   const LIMITS = { wrongKeys: 30, places: 20, pictures: 300 };
   const guide = (apps = APPS) =>
-    render(<WebsiteGuide apps={apps} host="https://studio.example.com" limits={LIMITS} />);
-  const request = () => (screen.getByRole("textbox", { name: t.step2Label }) as HTMLTextAreaElement).value;
+    render(
+      <WebsiteGuide
+        apps={apps}
+        host="https://studio.example.com"
+        limits={LIMITS}
+        reference={websiteReference()}
+      />,
+    );
+  const panel = (name: string) => within(screen.getByRole("group", { name }));
+  const code = (name: string) => panel(name).getByRole("tabpanel").textContent!;
+  const request = () => code("Request: All posts");
 
   it("writes the examples for the chosen app and never a key", async () => {
     guide();
     expect(request()).toContain("/api/content/v1/shop/posts");
-    await userEvent.click(screen.getByRole("tab", { name: "curl" }));
+    await userEvent.click(panel("Request: All posts").getByRole("tab", { name: "curl" }));
     expect(request()).toMatch(/^curl -H "Authorization: Bearer \$PRESSIZO_CONTENT_KEY"/);
+    // One choice of language counts for every request.
+    expect(code("Request: One post")).toMatch(/^curl .*\n.*\/shop\/posts\/sync-stock"$/);
     expect(document.body.innerHTML).not.toContain("ivz_web_");
   });
 
@@ -231,17 +249,57 @@ describe("the guide", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: t.shield }));
   });
 
-  it("shows an answer with exactly the fields that are described", () => {
-    const [post] = (JSON.parse(answerExample("https://studio.example.com", "shop")) as { posts: object[] })
-      .posts;
-    const { ListedPost } = websiteOpenApi("https://studio.example.com").components.schemas as Record<
+  it("shows what an error looks like, in the words the API answers with", async () => {
+    guide();
+    const answer = panel("Answer: One post");
+    await userEvent.click(answer.getByRole("tab", { name: "404" }));
+    expect(JSON.parse(code("Answer: One post"))).toEqual(await notFound().json());
+    await userEvent.click(answer.getByRole("tab", { name: "401" }));
+    expect(JSON.parse(code("Answer: One post"))).toEqual({
+      error: { code: "wrong_key", message: WEBSITE_MESSAGES.key },
+    });
+  });
+
+  it("copies the code that is open, and selects it when the browser refuses", async () => {
+    const user = userEvent.setup();
+    guide();
+    const copy = () => panel("Answer: All posts").getByRole("button", { name: /^Copy/ });
+    await user.click(copy());
+    expect(await navigator.clipboard.readText()).toBe(listAnswer("https://studio.example.com", "shop"));
+    await user.click(panel("Answer: All posts").getByRole("tab", { name: "503" }));
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("no"));
+    await user.click(copy());
+    expect(getSelection()!.toString()).toContain("paused in this Studio");
+  });
+
+  it("leads to every part of the page", () => {
+    guide();
+    const links = within(screen.getByRole("navigation", { name: t.onThisPage })).getAllByRole("link");
+    for (const link of links.slice(0, -1))
+      expect(document.querySelector(link.getAttribute("href")!)?.textContent).toBe(link.textContent);
+    expect(links.at(-1)!.getAttribute("href")).toBe("/api/content/v1/openapi.json");
+  });
+
+  it("names every described field, and its examples hold exactly those", () => {
+    const { listed, text, query, slug } = websiteReference();
+    const names = (rows: { name: string }[]) => rows.map((r) => r.name);
+    const host = "https://studio.example.com";
+    const { posts } = JSON.parse(listAnswer(host, "shop")) as { posts: Record<string, object>[] };
+    const { post } = JSON.parse(postAnswer(host, "shop")) as { post: object };
+    const { ListedPost, Post } = websiteOpenApi(host).components.schemas as Record<
       string,
-      { properties: Record<string, { anyOf?: { properties?: object }[] }> }
+      { properties: object }
     >;
-    expect(Object.keys(post!)).toEqual(Object.keys(ListedPost!.properties));
-    expect(Object.keys((post as { cover: object }).cover)).toEqual(
-      Object.keys(ListedPost!.properties.cover!.anyOf![0]!.properties!),
-    );
+    expect(names(listed)).toEqual(Object.keys(ListedPost!.properties));
+    expect(Object.keys(posts[0]!)).toEqual(names(listed));
+    expect(Object.keys(posts[0]!.cover!)).toEqual(names(listed.find((f) => f.name === "cover")!.fields!));
+    expect(Object.keys(post)).toEqual(Object.keys(Post!.properties));
+    expect(names(text)).toEqual(["markdown", "html"]);
+    expect(query.map((q) => [q.name, q.type, q.rule])).toEqual([
+      ["limit", "integer", "optional, 1 to 100, 20 without it"],
+      ["cursor", "string", "optional"],
+    ]);
+    for (const row of [...listed, ...text, ...query, ...slug]) expect(row.about, row.name).not.toBe("");
   });
 });
 

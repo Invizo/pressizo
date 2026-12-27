@@ -120,6 +120,8 @@ export function AppShell({ context, children }: { context: ShellContext; childre
                   apps={context.apps}
                   selected={selectedApp}
                   onSelect={setSelectedApp}
+                  addApp={context.addApp}
+                  csrfToken={context.csrfToken}
                   collapsed={collapsed}
                 />
                 <nav
@@ -142,17 +144,24 @@ export function AppShell({ context, children }: { context: ShellContext; childre
               </button>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-              <header className="sticky top-0 z-30 flex h-14 flex-none items-center gap-3 border-b border-border bg-bg px-6 phone:gap-2 phone:px-3">
+              <header className="sticky top-0 z-30 flex h-14 flex-none items-center gap-3 border-b border-border bg-bg px-6 phone:gap-2 phone:px-3 phone:max-[374px]:gap-1">
                 <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
                   <SheetTrigger asChild>
-                    <Button className="desktop:hidden">
+                    <Button className="flex-none desktop:hidden max-[374px]:min-w-tap max-[374px]:px-1">
                       <MenuIcon size={18} />
-                      {messages.shell.menu}
+                      {/* The narrowest phones have no room for the word: it used to run out of the button. */}
+                      <span className="max-[374px]:sr-only">{messages.shell.menu}</span>
                     </Button>
                   </SheetTrigger>
                   <SheetContent title={messages.shell.menuTitle} side="left">
                     <div className="grid gap-3 p-2">
-                      <AppSwitcher apps={context.apps} selected={selectedApp} onSelect={setSelectedApp} />
+                      <AppSwitcher
+                        apps={context.apps}
+                        selected={selectedApp}
+                        onSelect={setSelectedApp}
+                        addApp={context.addApp}
+                        csrfToken={context.csrfToken}
+                      />
                       <nav aria-label={messages.shell.studioNav}>
                         <NavList onNavigate={() => setMenuOpen(false)} visibleHrefs={context.visibleHrefs} />
                       </nav>

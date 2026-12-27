@@ -74,6 +74,7 @@ export function NetworkPreview({
   link,
   media,
   title,
+  comment,
 }: {
   network: NetworkId;
   check: NetworkCheck;
@@ -81,6 +82,8 @@ export function NetworkPreview({
   link: string;
   media: ComposeMedia[];
   title: string;
+  /** The first comment this network gets, or "". */
+  comment: string;
 }) {
   const { text, cut } = visibleText(check);
   const name = NETWORK_NAMES[network];
@@ -121,6 +124,12 @@ export function NetworkPreview({
         </div>
       ) : link ? (
         <p className="break-all text-xs text-text-2">{link}</p>
+      ) : null}
+      {comment ? (
+        <div className="border-t border-border pt-2 pl-4" data-testid={`preview-comment-${network}`}>
+          <p className="text-xs text-text-2">{t.commentLabel}</p>
+          <p className="break-words whitespace-pre-wrap text-sm text-text">{comment}</p>
+        </div>
       ) : null}
     </section>
   );

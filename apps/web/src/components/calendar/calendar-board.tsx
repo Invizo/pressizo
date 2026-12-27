@@ -1,11 +1,24 @@
 "use client";
 
-import { Badge, Button, Dialog, DialogContent, PlusIcon, buttonClasses, controlClass } from "@studio/ui";
+import {
+  AlertIcon,
+  Badge,
+  Button,
+  CheckIcon,
+  Dialog,
+  DialogContent,
+  PlusIcon,
+  PostsIcon,
+  buttonClasses,
+  controlClass,
+} from "@studio/ui";
 import { formatInZone } from "@studio/core/blog/time";
+import type { NetworkId } from "@studio/networks/media-limits";
 import { useRouter } from "next/navigation";
 import { useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { calendarText as t } from "../../lib/calendar-text";
 import { useReaderTime } from "../../lib/reader-time";
+import { NetworkMark } from "../accounts/network-mark";
 import { WritePostButton } from "../posts/write-post-button";
 
 export type BoardItem = {
@@ -17,7 +30,7 @@ export type BoardItem = {
   status: "scheduled" | "published" | "waiting" | "failed";
   statusLabel: string;
   appNames: string[];
-  networkNames: string[];
+  networks: { id: NetworkId; name: string }[];
   canMove: boolean;
   href: string;
 };
@@ -44,12 +57,63 @@ type Open =
   | { type: "add"; day: string }
   | null;
 
-const TONE: Record<BoardItem["status"], string> = {
-  scheduled: "bg-info-bg text-info",
-  published: "bg-ok-bg text-ok",
-  waiting: "bg-warn-bg text-warn",
-  failed: "bg-crit-bg text-crit",
-};
+/** A post that failed is the one coloured block in the grid: it is the only one that will not go out by itself. */
+const tile = (item: BoardItem, raisedOn: "surface" | "dim" = "surface") =>
+  item.status === "failed"
+    ? "bg-crit-bg hover:shadow-control"
+    : `${raisedOn === "dim" ? "bg-surface" : "bg-surface-2"} shadow-card hover:bg-hover active:bg-pressed`;
+
+/** Where a post goes, and when. The marks stand in for the names, which a screen reader still gets. */
+function WhereAndWhen({ item, names }: { item: BoardItem; names: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-2">
+      {item.kind === "blog" ? (
+        <>
+          <PostsIcon size={14} />
+          <span className={names || !item.time ? "" : "sr-only"}>{t.blogPost}</span>
+        </>
+      ) : (
+        item.networks.map((n) => (
+          <span key={n.id} className="inline-flex items-center gap-1">
+            <NetworkMark network={n.id} size={13} />
+            <span className={names ? "" : "sr-only"}>{n.name}</span>
+          </span>
+        ))
+      )}{" "}
+      {item.time ? (
+        <span
+          className={`font-medium tabular-nums ${item.status === "published" ? "" : "text-text"} ${
+            // On a narrow day the time takes the second line, so the tick stays beside the marks and not alone.
+            names ? "order-first" : "@max-[7rem]:order-last @max-[7rem]:basis-full"
+          }`}
+        >
+          {item.time}
+        </span>
+      ) : null}
+      {item.status === "published" ? (
+        <span className="ml-auto text-ok">
+          <CheckIcon size={14} />
+          <span className="sr-only">{item.statusLabel}</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** The two states that wait for a person are said in words. */
+function NeedsSomeone({ item }: { item: BoardItem }) {
+  if (item.status === "failed")
+    return (
+      <span className="flex items-center gap-1 text-xs font-medium text-crit">
+        <AlertIcon size={13} />
+        {item.statusLabel}
+      </span>
+    );
+  if (item.status === "waiting")
+    return <span className="text-xs font-medium text-warn">{item.statusLabel}</span>;
+  return null;
+}
+
 const BADGE: Record<BoardItem["status"], "info" | "ok" | "warn" | "crit"> = {
   scheduled: "info",
   published: "ok",
@@ -71,10 +135,13 @@ const shortWeekday = (day: string) =>
   );
 const MAX_IN_MONTH_CELL = 3;
 /**
- * The weeks share the height that is left under the toolbar (about 16rem), so a whole month fits a normal window.
+ * The weeks share the height that is left under the toolbar (about 17rem), so a whole month fits a normal window.
  * A low window keeps 7rem a week and scrolls. On a phone a day is as tall as what is in it.
  */
-const CELL_HEIGHT = "sm:min-h-[max(7rem,calc((100dvh-16rem)/var(--weeks)))]";
+const CELL_HEIGHT = {
+  month: "sm:min-h-[max(7rem,calc((100dvh-17rem)/var(--weeks)))]",
+  week: "sm:min-h-96",
+};
 
 export function CalendarBoard(props: Props) {
   const { csrfToken, view, days, month, today, items, canSocial, blogApp, timeZone } = props;
@@ -145,7 +212,10 @@ export function CalendarBoard(props: Props) {
           onDrop: (e: DragEvent) => onDrop(e, day),
         };
 
-  function chip(item: BoardItem) {
+  function chip(item: BoardItem, onDay: number, dim: boolean) {
+    // A quiet day has room for two lines of the post; a full one keeps to a line each, so the week stays its height.
+    const clamp =
+      view === "week" ? "line-clamp-4" : onDay > 2 ? "line-clamp-2 sm:line-clamp-1" : "line-clamp-2";
     return (
       <button
         key={keyOf(item)}
@@ -164,18 +234,17 @@ export function CalendarBoard(props: Props) {
           setOver(null);
         }}
         onClick={() => setOpen({ type: "item", kind: item.kind, id: item.id })}
-        className={`grid min-h-11 w-full min-w-0 gap-0.5 rounded-md px-2 py-1 text-left text-xs sm:min-h-0 ${TONE[item.status]} ${
+        className={`grid min-h-11 w-full min-w-0 content-start gap-0.5 rounded-md px-2 py-1.5 text-left sm:min-h-0 ${tile(item, dim ? "dim" : "surface")} ${
           item.canMove ? "cursor-grab" : ""
         } ${dragging === keyOf(item) ? "opacity-50" : ""}`}
       >
-        <span className="flex min-w-0 items-center gap-1 font-medium">
-          <span className="shrink-0">{item.time ?? t.blogPost}</span>
-          <span className="truncate">
-            {item.kind === "blog" && item.time ? t.blogPost : item.networkNames.join(", ")}
-          </span>
-        </span>
-        <span className="truncate font-normal text-text">{item.title || t.noText}</span>
-        {item.status !== "scheduled" ? <span className="font-medium">{item.statusLabel}</span> : null}
+        <WhereAndWhen item={item} names={false} />{" "}
+        <span
+          className={`text-xs [overflow-wrap:anywhere] ${clamp} ${item.status === "published" ? "text-text-2" : "text-text"}`}
+        >
+          {item.title || t.noText}
+        </span>{" "}
+        <NeedsSomeone item={item} />
       </button>
     );
   }
@@ -183,7 +252,7 @@ export function CalendarBoard(props: Props) {
   const canAdd = canSocial || blogApp !== null;
 
   return (
-    <div>
+    <div data-wide>
       <p
         role="status"
         aria-label={t.liveRegionLabel}
@@ -231,7 +300,7 @@ export function CalendarBoard(props: Props) {
                 data-day={day}
                 data-testid="calendar-day"
                 aria-current={day === today ? "date" : undefined}
-                className={`${dim ? "hidden sm:grid" : "grid"} min-w-0 content-start gap-1 p-1.5 ${CELL_HEIGHT} ${
+                className={`${dim ? "hidden sm:grid" : "grid"} @container min-w-0 content-start gap-1 p-1.5 ${CELL_HEIGHT[view]} ${
                   over === day
                     ? "bg-hover outline-2 -outline-offset-2 outline-text"
                     : dim || (dragging && past)
@@ -267,7 +336,7 @@ export function CalendarBoard(props: Props) {
                     </button>
                   ) : null}
                 </div>
-                {shown.map(chip)}
+                {shown.map((i) => chip(i, list.length, dim))}
                 {hidden > 0 ? (
                   <button
                     type="button"
@@ -297,13 +366,11 @@ export function CalendarBoard(props: Props) {
                   <button
                     type="button"
                     onClick={() => setOpen({ type: "item", kind: i.kind, id: i.id })}
-                    className={`grid w-full min-h-11 gap-0.5 rounded-md px-3 py-2 text-left text-sm ${TONE[i.status]}`}
+                    className={`grid w-full min-h-11 gap-0.5 rounded-md px-3 py-2 text-left text-sm ${tile(i)}`}
                   >
-                    <span className="font-medium">
-                      {i.time ?? t.allDay}, {i.kind === "blog" ? t.blogPost : i.networkNames.join(", ")},{" "}
-                      {i.statusLabel}
-                    </span>
-                    <span className="text-text [overflow-wrap:anywhere]">{i.title || t.noText}</span>
+                    <WhereAndWhen item={i} names />{" "}
+                    <span className="text-text [overflow-wrap:anywhere]">{i.title || t.noText}</span>{" "}
+                    <NeedsSomeone item={i} />
                   </button>
                 </li>
               ))}
@@ -389,7 +456,15 @@ function ItemPanel({
         </span>
       </div>
       {theirs ? <p className="text-sm text-text-2">{theirs}</p> : null}
-      <p className="text-sm text-text-2">{[...item.appNames, ...item.networkNames].join(", ")}</p>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-2">
+        {item.appNames.length ? <span>{item.appNames.join(", ")}</span> : null}
+        {item.networks.map((n) => (
+          <span key={n.id} className="inline-flex items-center gap-1.5">
+            <NetworkMark network={n.id} />
+            {n.name}
+          </span>
+        ))}
+      </p>
       <p className="text-sm text-text [overflow-wrap:anywhere]">{item.title || t.noText}</p>
       <a href={item.href} className={buttonClasses("default")}>
         {t.itemOpen}

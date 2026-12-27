@@ -47,6 +47,9 @@ export const messages = {
     allApps: "All apps",
     showContentFor: "Show content for",
     noApps: "No apps yet. They appear here after GitHub is connected.",
+    addApp: "Add new app",
+    addAppElsewhere:
+      "Apps can be added by name while posts are stored on your own server. With GitHub they come from your repository: add the app to your site there, then choose Refresh apps and posts on Integrations.",
     accountMenu: (email: string) => `Account: ${email}`,
     accountSettings: "Profile and settings",
     signOut: "Sign out",

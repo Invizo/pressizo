@@ -128,6 +128,23 @@ export function createFacebookAdapter(deps: AdapterDeps): NetworkAdapter {
       return { remoteId: id, url: postUrl(id) };
     },
 
+    commentRepeatable: false,
+    async comment(creds, _target, remoteId, text): Promise<string> {
+      const res = await http.call(
+        url(`/${remoteId}/comments`),
+        { method: "POST", headers: graphHeaders(creds), json: { message: text } },
+        creds,
+      );
+      const id = String(res.body?.id ?? "");
+      if (!id)
+        throw new PermanentError(
+          "Facebook accepted the comment but did not return its id",
+          res.status,
+          "rejected",
+        );
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       const query = new URLSearchParams({
         fields: "id,message,created_time,permalink_url",

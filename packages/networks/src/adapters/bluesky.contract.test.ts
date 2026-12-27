@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFacets, rkeyFor } from "./bluesky";
-import { errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
 import { PermanentError } from "./errors";
 import { imageMedia, videoMedia } from "./testing";
 
@@ -118,4 +118,5 @@ describe("Bluesky adapter against the mock", () => {
 
   removeContract("bluesky", fixture, () => text("remove me"));
   errorClassContract("bluesky", fixture, () => text("error case"));
+  commentContract("bluesky", fixture, () => text("error case"));
 });

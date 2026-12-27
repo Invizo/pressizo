@@ -16,6 +16,9 @@ import { keepWebsitePause } from "../website/keys";
 export const PASSED_MESSAGE =
   "Its time passed between the backup and the import, so it was not sent. It may be online already: look there before you choose a new time.";
 
+const COMMENT_PASSED_MESSAGE =
+  "The first comment was still to be added when the backup was made. It may be there already: look at the post before you try again.";
+
 /**
  * Makes a restored database safe to start with. What it holds is the state of the past, and three things must not come
  * back to life: sessions, access that was ended since, and posts whose time has passed, which may be online already.
@@ -84,6 +87,11 @@ export async function settleRestored(
           : "failed";
     await db.update(socialPosts).set({ status, updatedAt: now }).where(eq(socialPosts.id, postId));
   }
+  // The same for a first comment: the backup cannot tell whether it was added in the meantime.
+  await db
+    .update(socialDeliveries)
+    .set({ commentStatus: "failed", commentAttemptId: null, commentError: COMMENT_PASSED_MESSAGE })
+    .where(inArray(socialDeliveries.commentStatus, ["waiting", "sending"]));
   const blog = await db
     .update(posts)
     .set({ status: "failed", lastError: PASSED_MESSAGE, updatedAt: now })

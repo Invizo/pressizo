@@ -132,7 +132,7 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/api-and-mcp",
         label: "API & MCP",
         icon: "tools",
-        summary: "Connect your website, Claude and scripts to the Studio, and end their access.",
+        summary: "Connect your website, AI tools and scripts to the Studio, and end their access.",
       },
       {
         href: "/team",
@@ -177,6 +177,13 @@ export const INNER_PAGES: InnerPage[] = [
     anyOf: ["social.draft", "blog.write"],
     label: "Writing skills",
     summary: "Saved instructions that AI writing help follows when it drafts a planned post.",
+  },
+  {
+    href: "/plan/autopilot",
+    anyOf: ["social.draft"],
+    label: "Autopilot",
+    summary:
+      "Planned ideas written as social posts by themselves: for which apps, to which accounts, and when.",
   },
 ];
 

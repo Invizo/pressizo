@@ -2,11 +2,12 @@ import { buttonClasses } from "@studio/ui";
 import Link from "next/link";
 import { websiteText as t } from "../../lib/website-text";
 
-export type WebsiteView = { keys: number; canManage: boolean };
+export type WebsiteView = { keys: number; paused?: boolean; canManage: boolean };
 
 /** What comes after choosing the own server: a website that reads the posts. */
 export function YourWebsite({
   keys,
+  paused = false,
   canManage,
   ready,
 }: WebsiteView & {
@@ -32,6 +33,7 @@ export function YourWebsite({
                 ? t.nobodyReads
                 : t.readers(keys)}
         </p>
+        {canManage && keys > 0 && paused ? <p className="text-warn">{t.readersPaused}</p> : null}
       </div>
       {canManage && !siteFirst ? (
         <Link

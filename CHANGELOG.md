@@ -3,6 +3,27 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.4
+
+- **Autopilot.** Switch it on per app, and it writes the ideas in your content plan as social posts some days before their
+  date, with your own AI key. You choose whether the posts wait for approval or go out by themselves.
+- **First comment.** Compose takes a comment that is added once the post is out. X and Bluesky need nothing more. LinkedIn may
+  refuse it with the permission it has. Facebook, Instagram, Threads and YouTube need one more permission in the developer app:
+  add it, name the network in `FIRST_COMMENT_NETWORKS`, then connect the account again.
+- **Short links of your own.** Links added to a post can go through the Studio's own address, which counts the clicks. This
+  needs a public https address. Links typed in the text stay as they are.
+- **Calendar, queue and Home show the post first**, and the dark theme is a neutral near-black.
+- **The content plan opens by stage**, suggests ideas, and writes from an outline.
+- **Sixteen AI tools** have their own steps under API & MCP.
+- **"Your website" is a full reference page**: every field, a request in Next.js, Astro or curl, and the answer beside it, errors
+  included.
+- A paused queue and paused website access are said on every page where they matter.
+- Add a new app from the app switcher.
+- **A database of its own in Coolify**: `compose.coolify-own-database.yaml` runs Pressizo with a Postgres that you made in
+  Coolify. The deploy guide says how to move a running Studio. Nothing changes if you stay with `compose.coolify.yaml`.
+
+To update, back up first, then deploy again. The database gets two additions by itself.
+
 ## 0.1.3
 
 - **Choosing pages is choosing cards.** After you sign in to a network, each page it found is a card with its picture and

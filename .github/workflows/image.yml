@@ -58,7 +58,9 @@ jobs:
           cache-from: type=gha,scope=image-worker
           cache-to: type=gha,scope=image-worker,mode=max
       - name: Start the Studio as on a server and visit it
-        run: tools/ci/try-coolify-file.sh
+        run: |
+          tools/ci/try-coolify-file.sh
+          tools/ci/try-coolify-file.sh compose.coolify-own-database.yaml
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io

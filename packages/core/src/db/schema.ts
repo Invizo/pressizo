@@ -17,6 +17,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   type AnyPgColumn,
@@ -519,6 +520,10 @@ export const socialPosts = pgTable(
     id: id(),
     mainText: text("main_text").notNull().default(""),
     link: text("link"),
+    /** Added under the post by the same account right after it is published, on networks that allow it. */
+    firstComment: text("first_comment"),
+    /** Send the link, and addresses in the first comment, as short links of this Studio that count clicks. */
+    shortLinks: boolean("short_links").notNull().default(false),
     mediaIds: uuid("media_ids")
       .array()
       .notNull()
@@ -549,6 +554,8 @@ export const deliveryStatus = pgEnum("delivery_status", [
   "missed",
 ]);
 
+export const commentStatus = pgEnum("comment_status", ["waiting", "sending", "published", "failed"]);
+
 /** One row per (social post, account): what was sent where. */
 export const socialDeliveries = pgTable(
   "social_deliveries",
@@ -573,13 +580,49 @@ export const socialDeliveries = pgTable(
     lateBySeconds: integer("late_by_seconds"),
     /** The web request that queued this delivery; the worker logs with it, so one ID follows a publish (see logging/context.ts). */
     requestId: text("request_id"),
+    /** The first comment has a course of its own: it never changes the delivery's or the post's status. */
+    commentStatus: commentStatus("comment_status"),
+    commentAttemptId: uuid("comment_attempt_id"),
+    commentAttempts: integer("comment_attempts").notNull().default(0),
+    /** While waiting: when to try. While sending: when the attempt began. */
+    commentAt: at("comment_at"),
+    commentRemoteId: text("comment_remote_id"),
+    commentError: text("comment_error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex("social_deliveries_post_account_key").on(t.socialPostId, t.accountId),
     index("social_deliveries_status_idx").on(t.status),
+    index("social_deliveries_comment_idx").on(t.commentStatus, t.commentAt),
   ],
+);
+
+/** An address of this Studio that leads to one address of one published post, and counts how often it was opened. */
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    id: id(),
+    code: text("code").notNull().unique(),
+    target: text("target").notNull(),
+    /** Null once the post was deleted here: the link stays, because the published post still shows it. */
+    deliveryId: uuid("delivery_id").references(() => socialDeliveries.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("short_links_delivery_target_key").on(t.deliveryId, t.target)],
+);
+
+/** Clicks per short link and hour. Nothing about the visitor is kept. */
+export const shortLinkClicks = pgTable(
+  "short_link_clicks",
+  {
+    linkId: uuid("link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    at: at("at").notNull(),
+    clicks: integer("clicks").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.at] })],
 );
 
 // Content plan
@@ -614,11 +657,50 @@ export const ideas = pgTable("ideas", {
   plannedOn: date("planned_on", { mode: "string" }),
   plannedExact: boolean("planned_exact").notNull().default(false),
   createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+  /** Who wrote it or changed it last. Autopilot publishes without approval only what they could publish so. */
+  updatedBy: uuid("updated_by").references(() => members.id, { onDelete: "set null" }),
   postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
   socialPostId: uuid("social_post_id").references(() => socialPosts.id, { onDelete: "set null" }),
+  /** Whether Autopilot writes its social post; null: as the rule of its app says. */
+  autopilot: boolean("autopilot"),
+  /** null: not tried yet. "written" stays when the post is deleted, so it is not written again by itself. */
+  autopilotState: text("autopilot_state").$type<"writing" | "written" | "failed">(),
+  /** Why the last try failed, in words for the member. */
+  autopilotError: text("autopilot_error"),
+  /** When the state was set. While writing, it names the try that holds the idea. */
+  autopilotAt: at("autopilot_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** How Autopilot turns the ideas of one app into social posts. */
+export const autopilotRules = pgTable(
+  "autopilot_rules",
+  {
+    id: id(),
+    /** null: ideas without an app. */
+    appSlug: text("app_slug").references(() => apps.slug),
+    enabled: boolean("enabled").notNull().default(false),
+    /** true: every idea; false: only ideas it was switched on for. */
+    allIdeas: boolean("all_ideas").notNull().default(true),
+    accountIds: uuid("account_ids").array().notNull(),
+    /** For ideas without a writing skill of their own. */
+    skillId: uuid("skill_id").references(() => writingSkills.id, { onDelete: "set null" }),
+    /** Who saved it last. It writes with their AI key and their permissions. */
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    provider: text("provider").notNull(),
+    /** How many days before the planned day it writes. */
+    leadDays: integer("lead_days").notNull().default(2),
+    /** Publish without approval. Counts only while `memberId` may schedule without approval. */
+    direct: boolean("direct").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("autopilot_rules_app_key").on(t.appSlug).nullsNotDistinct(),
+    check("autopilot_rules_lead_days", sql`${t.leadDays} between 1 and 14`),
+  ],
+);
 
 // Analytics
 

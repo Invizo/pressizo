@@ -67,11 +67,31 @@ export async function setTimeZone(
 
 export type TimeZoneGroup = { region: string; zones: { value: string; label: string }[] };
 
-/** Every zone for a list to choose from, by part of the world: "Dhaka (UTC+6)". `current` is always in it. */
+/** Places the runtime still lists under an older name, and their name today. A zone under either name is the same. */
+const NAMES_TODAY = new Map([
+  ["Asmera", "Asmara"],
+  ["Calcutta", "Kolkata"],
+  ["Enderbury", "Kanton"],
+  ["Faeroe", "Faroe"],
+  ["Godthab", "Nuuk"],
+  ["Katmandu", "Kathmandu"],
+  ["Kiev", "Kyiv"],
+  ["Ponape", "Pohnpei"],
+  ["Rangoon", "Yangon"],
+  ["Saigon", "Ho_Chi_Minh"],
+  ["Truk", "Chuuk"],
+]);
+const today = (value: string) => value.replace(/[^/]+$/, (place) => NAMES_TODAY.get(place) ?? place);
+
+/**
+ * Every zone for a list to choose from, by part of the world: "Dhaka (UTC+6)". `current` is always in it, under the
+ * name it is stored with; another name of the same zone is then left out.
+ */
 export function timeZoneGroups(current: string, now: Date = new Date()): TimeZoneGroup[] {
   const groups = new Map<string, TimeZoneGroup>();
-  for (const value of [...new Set([...Intl.supportedValuesOf("timeZone"), current, "UTC"])].sort()) {
-    const [region, ...place] = value.split("/");
+  const others = Intl.supportedValuesOf("timeZone").filter((value) => today(value) !== today(current));
+  for (const value of [...new Set([...others, current, "UTC"])].sort()) {
+    const [region, ...place] = today(value).split("/");
     const name = place.length > 0 ? region! : "Other";
     const offset = new Intl.DateTimeFormat("en", { timeZone: value, timeZoneName: "shortOffset" })
       .formatToParts(now)
@@ -82,5 +102,6 @@ export function timeZoneGroups(current: string, now: Date = new Date()): TimeZon
     group.zones.push({ value, label: value === "UTC" ? value : `${label} (${offset})` });
     groups.set(name, group);
   }
+  for (const { zones } of groups.values()) zones.sort((a, b) => a.label.localeCompare(b.label, "en"));
   return [...groups.values()];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
 import { PermanentError, TemporaryError } from "./errors";
 import { createThreadsAdapter } from "./threads";
 import { imageMedia, videoMedia } from "./testing";
@@ -111,4 +111,5 @@ describe("Threads adapter against the mock", () => {
 
   removeContract("threads", fixture, () => text("remove me"));
   errorClassContract("threads", fixture, () => text("error case"));
+  commentContract("threads", fixture, () => text("error case"));
 });

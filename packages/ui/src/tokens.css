@@ -10,7 +10,7 @@
   --color-hover: #f0f4f2;
   --color-pressed: #e0eae6;
   --color-border: #dfe5e2;
-  --color-input-border: #5f8076;
+  --color-input-border: #70847c;
   --color-text: #1d3832;
   --color-text-2: #46625a;
   --color-link: #0b6f64;
@@ -79,7 +79,7 @@
   /* Tailwind copies shadow values into its utilities, so the values that change per theme sit behind a variable. */
   --elevation-card: 0 1px 0 rgb(23 51 46 / 0.06), inset 0 0 0 1px rgb(23 51 46 / 0.1);
   --shadow-card: var(--elevation-card);
-  --elevation-control: inset 0 -1px 0 #a9c4bb, inset 0 0 0 1px rgb(23 51 46 / 0.12);
+  --elevation-control: 0 1px 2px rgb(23 51 46 / 0.06), inset 0 0 0 1px rgb(23 51 46 / 0.18);
   --shadow-control: var(--elevation-control);
   --elevation-pop: 0 20px 20px -8px rgb(26 26 26 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.08);
   --shadow-pop: var(--elevation-pop);
@@ -105,15 +105,16 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #101a18;
-  --color-surface: #172421;
-  --color-surface-2: #1c2c28;
-  --color-hover: #213430;
-  --color-pressed: #2a403a;
-  --color-border: #2f4640;
-  --color-input-border: #7f9a91;
-  --color-text: #e3f0ec;
-  --color-text-2: #a9c2ba;
+  /* Neutral near-black, chosen by the owner (decision 267). The teal is the only hue that is not a status. */
+  --color-bg: #0e0e0e;
+  --color-surface: #1a1919;
+  --color-surface-2: #212121;
+  --color-hover: #272626;
+  --color-pressed: #313030;
+  --color-border: #2b2b2b;
+  --color-input-border: #7d7c7c;
+  --color-text: #ffffff;
+  --color-text-2: #a3a3a3;
   --color-link: #7fe0cf;
   --color-focus: #7fe0cf;
   --color-primary: #7fe0cf;
@@ -128,11 +129,11 @@
   --color-info-bg: #0e3140;
   --color-warn: #ffe680;
   --color-warn-bg: #3b3300;
-  --color-neutral-bg: #2a403a;
-  --color-nav: #172421;
-  --color-nav-on: #26403a;
+  --color-neutral-bg: #272626;
+  --color-nav: #1a1919;
+  --color-nav-on: #2c2b2b;
 
-  --tint-sage: #173a2d;
+  --tint-sage: #14231e;
 
   --app-gridora: #3fc1ad;
   --app-odoosync: #b79cf2;
@@ -141,7 +142,7 @@
   --app-none: #9a9a9a;
 
   --chart-blog: #207b54;
-  --chart-x: #e3f0ec;
+  --chart-x: #ffffff;
   --chart-linkedin: #1777b8;
   --chart-facebook: #7c64fe;
   --chart-instagram: #c72da2;
@@ -149,11 +150,11 @@
   --chart-bluesky: #2aa9a9;
   --chart-threads: #bb8b45;
 
-  --elevation-card: inset 0 0 0 1px #2c3f3a;
-  --elevation-control: inset 0 0 0 1px #4b625b;
+  --elevation-card: inset 0 0 0 1px #2b2b2b;
+  --elevation-control: inset 0 0 0 1px #454444;
   --elevation-pop: 0 20px 20px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.1);
-  --elevation-panel: inset 0 0 0 1px #2f4640;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23e3f0ec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+  --elevation-panel: inset 0 0 0 1px #2b2b2b;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
 
   --mark-x: #ffffff;
   --mark-linkedin: #ffffff;

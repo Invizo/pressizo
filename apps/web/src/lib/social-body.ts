@@ -11,5 +11,7 @@ export function postInputFrom(body: Record<string, unknown>): PostInput {
     mediaIds: strings(body.mediaIds),
     variants: (body.variants ?? {}) as PostInput["variants"],
     accountIds: strings(body.accountIds),
+    firstComment: typeof body.firstComment === "string" ? body.firstComment : null,
+    shortLinks: body.shortLinks === true,
   };
 }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { ShellApp } from "./apps";
 import { visibleHrefs } from "./nav";
 import { db } from "@studio/core/db/client";
+import { keptInStudio } from "@studio/core/site/storage";
 import { listAppOptions } from "@studio/core/team/apps";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { currentSession } from "./session";
@@ -20,6 +21,8 @@ export type ShellMember = {
 export type ShellContext = {
   member: ShellMember;
   apps: ShellApp[];
+  /** How this member adds an app: by its name, elsewhere (the repository says which there are), or null for not at all. */
+  addApp: "by-name" | "elsewhere" | null;
   csrfToken: string;
   timeZone: string;
   /** Nobody has chosen the time zone yet, so nothing can be scheduled. */
@@ -42,6 +45,9 @@ export async function findShellContext(): Promise<ShellContext | null> {
   const session = await currentSession();
   if (!session) return null;
   const zone = await workspaceZone();
+  const permissions = effectivePermissions(session);
+  // The same two conditions as POST /api/apps, which checks them again.
+  const mayAddApps = permissions.includes("workspace.apps") && session.member.appScope === null;
   return {
     member: {
       email: session.member.email,
@@ -51,10 +57,11 @@ export async function findShellContext(): Promise<ShellContext | null> {
       picture: ownPictureUrl(session.member.image),
     },
     apps: await listAppOptions(db(), session.member.appScope),
+    addApp: mayAddApps ? ((await keptInStudio(db())) ? "by-name" : "elsewhere") : null,
     csrfToken: csrfTokenFor(session.session.csrfSecret),
     timeZone: zone.zone,
     zoneMissing: !zone.chosen,
-    visibleHrefs: visibleHrefs(effectivePermissions(session)),
+    visibleHrefs: visibleHrefs(permissions),
     previewRoleName: session.preview?.name ?? null,
     canSetUp: !session.preview && session.role.permissions.includes("workspace.setup"),
     canPreview: session.role.permissions.includes("workspace.roles"),

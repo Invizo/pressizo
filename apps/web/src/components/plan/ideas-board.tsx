@@ -2,22 +2,39 @@
 
 import type { AiUse } from "@studio/core/ai/catalogue";
 import type { PlanKind } from "@studio/core/plan/access";
-import { monthName, monthOptions, monthTitle } from "@studio/core/plan/periods";
-import { stageCounts } from "@studio/core/plan/stage";
+import type { SuggestedIdea } from "@studio/core/plan/outline";
+import { monthName, monthOptions, monthTitle, periodTitle, type Plan } from "@studio/core/plan/periods";
+import { stageCounts, type Lane } from "@studio/core/plan/stage";
 import { Button, buttonClasses, EmptyState, Sheet, SheetContent } from "@studio/ui";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type RefObject } from "react";
-import { planText as t } from "../../lib/plan-text";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { autopilotText, planText as t, suggestText } from "../../lib/plan-text";
 import { useAiChoice } from "../ai/use-ai-choice";
 import { PageHeader } from "../page-header";
+import { toolbarLink } from "../toolbar-classes";
+import { AddIdea, ColumnHead } from "./column-parts";
+import { draftTargets, suggestionText } from "./draft-model";
 import type { DraftContext, SavedDraft } from "./draft-with-ai";
 import { IdeaCard } from "./idea-card";
 import type { IdeaEditorHandle } from "./idea-editor";
 import { ideaBody, type IdeaDraft } from "./idea-fields";
-import { ideaElement, NewIdea, OpenIdea, type Call, type Done, type IdeaItem } from "./idea-panel";
+import {
+  blogHref,
+  ideaElement,
+  NewIdea,
+  OpenIdea,
+  socialHref,
+  type Call,
+  type Done,
+  type IdeaItem,
+} from "./idea-panel";
+import { Loading } from "./loading";
 import { planHref, shownWith, type Shown } from "./plan-link";
 import { PlanToolbar } from "./plan-toolbar";
+import { StageLanes } from "./stage-lanes";
+import { SuggestIdeas, type Suggesting } from "./suggest-ideas";
+import { Writer } from "./writer";
 
 type Props = {
   csrfToken: string;
@@ -30,12 +47,9 @@ type Props = {
   /** The current day in the workspace time zone. */
   today: string;
   hasAny: boolean;
-  plan: {
-    months: { month: string; ideas: IdeaItem[] }[];
-    unplanned: IdeaItem[];
-    count: number;
-    elsewhere: number;
-  };
+  plan: Plan<IdeaItem>;
+  /** The same ideas by stage, for the view that shows them so. */
+  lanes: { lane: Lane; ideas: IdeaItem[] }[] | null;
 };
 
 type Notice = { tone: "ok" | "warn" | "error"; text: string } | null;
@@ -45,38 +59,6 @@ const NOTICE_TONE = {
   warn: "bg-warn-bg text-warn",
   error: "bg-crit-bg text-crit",
 };
-
-/**
- * Lets the four columns of the board reach the bottom of the window when they are short, so an empty column still
- * reads as a place to drop a card. The height is measured, never fixed: what lies above the board changes with the
- * filters, a notice and the width. Only the four-column layout gets it, and a full page keeps its own height.
- */
-function useFillWindow(board: RefObject<HTMLDivElement | null>, on: boolean) {
-  useEffect(() => {
-    const el = board.current;
-    if (!el) return;
-    const fit = () => {
-      el.style.minHeight = "";
-      if (!on || getComputedStyle(el).gridTemplateColumns.split(" ").length < 4) return;
-      let below = 0;
-      for (let n: HTMLElement | null = el.parentElement; n && n.tagName !== "BODY"; n = n.parentElement) {
-        const css = getComputedStyle(n);
-        below += parseFloat(css.paddingBottom) + parseFloat(css.borderBottomWidth);
-      }
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.minHeight = `${Math.max(0, Math.floor(window.innerHeight - top - below))}px`;
-    };
-    fit();
-    const watch = new ResizeObserver(fit);
-    if (el.parentElement) watch.observe(el.parentElement);
-    window.addEventListener("resize", fit);
-    return () => {
-      watch.disconnect();
-      window.removeEventListener("resize", fit);
-      el.style.minHeight = "";
-    };
-  }, [board, on]);
-}
 
 export function IdeasBoard({
   csrfToken,
@@ -89,6 +71,7 @@ export function IdeasBoard({
   today,
   hasAny,
   plan,
+  lanes,
 }: Props) {
   const thisMonth = today.slice(0, 7);
   const uid = useId();
@@ -97,10 +80,18 @@ export function IdeasBoard({
   const editor = useRef<IdeaEditorHandle>(null);
   const opener = useRef<HTMLElement | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
-  const boardEl = useRef<HTMLDivElement>(null);
-  useFillWindow(boardEl, shown.view === "board");
-  // The side panel: closed, a new idea, or an idea of the plan opened.
-  const [panel, setPanel] = useState<{ idea: string | null } | null>(null);
+  // The idea being written has its own address, so the browser's Back button returns to the plan.
+  const writeId = useSearchParams().get("write");
+  const [wrote, setWrote] = useState<string | null>(null);
+  // The side panel: closed, a new idea, ideas from AI, or an idea of the plan opened.
+  const [panel, setPanel] = useState<{ idea: string | null } | "suggest" | null>(null);
+  const [asked, setAsked] = useState<Suggesting>({
+    theme: "",
+    app: shown.app,
+    kind: kinds.find((k) => k === (shown.kind || "both")) ?? kinds[0] ?? "both",
+    found: null,
+  });
+  const [adding, setAdding] = useState(false);
   const [edits, setEdits] = useState<Record<string, IdeaDraft>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -116,14 +107,23 @@ export function IdeasBoard({
   const [refreshing, startRefresh] = useTransition();
   const seek = useRef<string | null>(null);
   const showLink = useRef<HTMLAnchorElement>(null);
+  const wasWriting = useRef(writeId);
   useEffect(() => {
+    if (writeId) {
+      wasWriting.current = writeId;
+      return;
+    }
+    if (wasWriting.current) {
+      seek.current ??= wasWriting.current;
+      wasWriting.current = null;
+    }
     if (refreshing || !seek.current) return;
     const idea = document.getElementById(ideaElement(seek.current));
     seek.current = null;
     if (!idea) return showLink.current?.focus();
     idea.focus({ preventScroll: true });
     idea.scrollIntoView({ block: "nearest" });
-  }, [plan, refreshing]);
+  }, [plan, refreshing, writeId]);
   const [draft, setDraft] = useState<IdeaDraft>({
     text: "",
     kind: shown.kind || "both",
@@ -196,11 +196,77 @@ export function IdeasBoard({
     setPanel({ idea: null });
   }
 
+  function suggest() {
+    setNotice(null);
+    setSaved(null);
+    setRefusal("");
+    remember();
+    setPanel("suggest");
+  }
+
+  /** Adds the ticked ideas one by one. What could not be added stays in the list with the reason. */
+  async function addSuggested(ideas: SuggestedIdea[]) {
+    const from: IdeaDraft = {
+      text: "",
+      kind: asked.kind,
+      app: asked.app,
+      month: "",
+      day: "",
+      topics: "",
+      skill: "",
+    };
+    const added: { id: string; title: string }[] = [];
+    let why = "";
+    setAdding(true);
+    setRefusal("");
+    for (const idea of ideas) {
+      const body = ideaBody({ ...from, text: suggestionText(idea) });
+      const answer = await call("suggest", "POST", "/api/ideas", body, (reason) => (why = reason));
+      if (!answer?.id) break;
+      added.push({ id: answer.id, title: idea.title });
+    }
+    setAdding(false);
+    if (added.length > 0) startRefresh(() => router.refresh());
+    if (why) {
+      const gone = new Set(added.map((i) => i.title));
+      setAsked((a) => ({ ...a, found: a.found?.filter((i) => !gone.has(i.title)) ?? null }));
+      return setRefusal(suggestText.someAdded(added.length, why));
+    }
+    const first = added[0];
+    if (!first) return;
+    setNotice({ tone: "ok", text: suggestText.added(added.length) });
+    setSaved({ id: first.id, at: shownWith(shown, from), month: "", word: t.justSaved });
+    seek.current = first.id;
+    setAsked((a) => ({ ...a, theme: "", found: null }));
+    setPanel(null);
+  }
+
   function open(id: string, from: HTMLElement) {
     setNotice(null);
     setSaved(null);
     opener.current = from;
     setPanel({ idea: id });
+  }
+
+  function write(id: string) {
+    setNotice(null);
+    setSaved(null);
+    setPanel(null);
+    setWrote(id);
+    window.history.pushState(null, "", `${planHref(shown)}&write=${id}`);
+    window.scrollTo(0, 0);
+  }
+
+  const leaveWriter = () => window.history.pushState(null, "", planHref(shown));
+
+  /** The next step of an idea: write it, or go to the one post made from it. With two posts the panel lists both. */
+  function nextOf(i: IdeaItem): string | ((from: HTMLElement) => void) {
+    if (i.stage === "idea" && ai?.provider && draftTargets(i, can).length > 0) return () => write(i.id);
+    const posts = [
+      i.postId && can.blog ? blogHref(i.postId) : "",
+      i.socialPostId && can.social ? socialHref(i.socialPostId) : "",
+    ].filter(Boolean);
+    return posts.length === 1 ? posts[0]! : (from) => open(i.id, from);
   }
 
   async function move(i: IdeaItem, to: string | null) {
@@ -254,9 +320,11 @@ export function IdeasBoard({
 
   const nothing = plan.count + plan.unplanned.length + plan.elsewhere === 0;
   const onScreen = [...plan.months.flatMap((m) => m.ideas), ...plan.unplanned];
-  const opened = panel?.idea ? onScreen.find((i) => i.id === panel.idea) : undefined;
+  const opened =
+    panel && panel !== "suggest" && panel.idea ? onScreen.find((i) => i.id === panel.idea) : undefined;
+  const writing = writeId && ai ? onScreen.find((i) => i.id === writeId) : undefined;
   const leftOut = saved && !refreshing && !onScreen.some((i) => i.id === saved.id) ? saved : null;
-  const otherMonth = leftOut?.month && !plan.months.some((m) => m.month === leftOut.month);
+  const otherMonth = leftOut?.month && !lanes && !plan.months.some((m) => m.month === leftOut.month);
   const total = plan.count + plan.unplanned.length;
   const mover = moving && moving.plan === plan ? moving : null;
   const shownAhead = plan.months.map((m) => m.month).filter((m) => m >= thisMonth);
@@ -275,7 +343,8 @@ export function IdeasBoard({
     <IdeaCard
       key={i.id}
       idea={i}
-      row={shown.view !== "board"}
+      shape={lanes ? "lane" : shown.view === "board" ? "card" : "row"}
+      next={nextOf(i)}
       mark={i.id === saved?.id ? saved.word : null}
       months={moveMonths}
       disabled={busy !== null}
@@ -298,52 +367,97 @@ export function IdeasBoard({
 
   const groups: (string | null)[] = [null, ...plan.months.map((m) => m.month)];
   const heading = (month: string | null) => `${uid}-h-${month ?? "none"}`;
-  const isNew = panel?.idea === null;
+  const isSuggest = panel === "suggest";
+  const isNew = panel !== null && !isSuggest && panel.idea === null;
+
+  const noticeBar = (
+    <p
+      role={notice?.tone === "error" ? "alert" : "status"}
+      aria-live="polite"
+      data-testid="plan-notice"
+      className={
+        notice
+          ? `sticky top-16 z-20 rounded-md px-3 py-2 text-sm font-medium shadow-pop ${NOTICE_TONE[notice.tone]}`
+          : "sr-only"
+      }
+    >
+      {notice?.text ?? ""}
+      {notice && leftOut ? (
+        <>
+          {" "}
+          <Link
+            ref={showLink}
+            href={planHref(leftOut.at)}
+            scroll={false}
+            onClick={() => (seek.current = leftOut.id)}
+            className="inline-flex items-center text-link underline touch:min-h-tap"
+          >
+            {otherMonth ? t.showMonth(monthTitle(leftOut.month)) : t.showUnfiltered}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
+
+  if (writing && ai)
+    return (
+      <Writer
+        key={writing.id}
+        idea={writing}
+        can={can}
+        context={{ ...drafting, ai }}
+        back={planHref(shown)}
+        busy={busy !== null}
+        call={call}
+        refused={(text) => setNotice({ tone: "error", text })}
+        notice={noticeBar}
+        onBack={() => {
+          setNotice(null);
+          leaveWriter();
+        }}
+        onDone={(...result) => {
+          leaveWriter();
+          done(writing.id)(...result);
+        }}
+      />
+    );
 
   return (
     <>
       <PageHeader title={t.title}>
-        <Link href="/plan/skills" className={buttonClasses("default")}>
-          {t.skillsLink}
-        </Link>
-        <Button
-          ref={newButton}
-          variant="primary"
-          aria-haspopup="dialog"
-          onClick={() => start({ month: "", day: "" })}
-        >
-          {t.newIdea}
-        </Button>
+        {/* On a phone the buttons take a line of their own, so the title is not squeezed. */}
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Link href="/plan/skills" className={buttonClasses("default")}>
+            {t.skillsLink}
+          </Link>
+          {can.social ? (
+            <Link href="/plan/autopilot" className={buttonClasses("default")}>
+              {autopilotText.link}
+            </Link>
+          ) : null}
+          <Button
+            ref={newButton}
+            variant={ai ? "default" : "primary"}
+            aria-haspopup="dialog"
+            onClick={() => start({ month: "", day: "" })}
+          >
+            {t.newIdea}
+          </Button>
+          {ai ? (
+            <Button variant="primary" aria-haspopup="dialog" onClick={suggest}>
+              {suggestText.open}
+            </Button>
+          ) : null}
+        </div>
       </PageHeader>
       <div data-wide className="@container grid gap-4">
-        <p
-          role={notice?.tone === "error" ? "alert" : "status"}
-          aria-live="polite"
-          data-testid="plan-notice"
-          className={
-            notice
-              ? `sticky top-16 z-20 rounded-md px-3 py-2 text-sm font-medium shadow-pop ${NOTICE_TONE[notice.tone]}`
-              : "sr-only"
-          }
-        >
-          {notice?.text ?? ""}
-          {notice && leftOut ? (
-            <>
-              {" "}
-              <Link
-                ref={showLink}
-                href={planHref(leftOut.at)}
-                scroll={false}
-                onClick={() => (seek.current = leftOut.id)}
-                className="inline-flex items-center text-link underline touch:min-h-tap"
-              >
-                {otherMonth ? t.showMonth(monthTitle(leftOut.month)) : t.showUnfiltered}
-              </Link>
-            </>
-          ) : null}
-        </p>
+        {noticeBar}
 
-        <section aria-labelledby={`${uid}-plan`} className="grid gap-3">
+        {/* Dimmed while another period, view or filter is on its way, so a slow answer does not look like none. */}
+        <section
+          aria-labelledby={`${uid}-plan`}
+          className="grid gap-3 [&:has([data-loading])>*:not(:first-child)]:opacity-60"
+        >
           <PlanToolbar
             shown={shown}
             thisMonth={thisMonth}
@@ -362,12 +476,36 @@ export function IdeasBoard({
             />
           ) : null}
           {plan.elsewhere > 0 ? (
-            <p className="text-sm text-text-2" data-testid="plan-elsewhere">
-              {t.elsewhere(plan.elsewhere)}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="text-sm text-text-2" data-testid="plan-elsewhere">
+                {t.elsewhere(plan.elsewhere)}
+              </p>
+              {[plan.before, plan.after].map((month) =>
+                month ? (
+                  <Link
+                    key={month}
+                    href={planHref({ ...shown, month })}
+                    scroll={false}
+                    className={toolbarLink}
+                  >
+                    {t.showPeriod(periodTitle(shown.view, month))}
+                    <Loading />
+                  </Link>
+                ) : null,
+              )}
+            </div>
           ) : null}
 
-          {shown.view === "year" ? (
+          {lanes ? (
+            nothing ? null : (
+              <StageLanes
+                lanes={lanes}
+                card={card}
+                reveal={saved?.id ?? wrote}
+                onAdd={() => start({ month: "", day: "" })}
+              />
+            )
+          ) : shown.view === "year" ? (
             <>
               <ol data-testid="plan-months" className="grid gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
                 {plan.months.map(({ month, ideas }) => (
@@ -436,9 +574,8 @@ export function IdeasBoard({
             </>
           ) : (
             <div
-              ref={boardEl}
               data-testid="plan-months"
-              className={`grid gap-3 ${shown.view === "board" ? "@2xl:grid-cols-2 @4xl:grid-cols-4" : ""}`}
+              className={`grid items-start gap-3 ${shown.view === "board" ? "@2xl:grid-cols-2 @4xl:grid-cols-4" : ""}`}
             >
               {groups.map((month) => (
                 <Column
@@ -462,7 +599,7 @@ export function IdeasBoard({
       </div>
 
       <Sheet
-        open={panel !== null && (isNew || !!opened)}
+        open={isSuggest || isNew || !!opened}
         onOpenChange={(o) => {
           if (!o) {
             setPanel(null);
@@ -472,9 +609,19 @@ export function IdeasBoard({
       >
         <SheetContent
           side="right"
-          title={isNew ? (draft.month ? t.newIdeaFor(monthTitle(draft.month)) : t.newIdea) : t.panelTitle}
+          title={
+            isSuggest
+              ? suggestText.open
+              : isNew
+                ? draft.month
+                  ? t.newIdeaFor(monthTitle(draft.month))
+                  : t.newIdea
+                : t.panelTitle
+          }
           onEscapeKeyDown={leaveEditorFirst}
           onOpenAutoFocus={(e) => {
+            // The suggestions put the keyboard in their own first field.
+            if (isSuggest) return e.preventDefault();
             if (!isNew) return;
             e.preventDefault();
             editor.current?.focus();
@@ -484,7 +631,21 @@ export function IdeasBoard({
             opener.current?.focus();
           }}
         >
-          {isNew ? (
+          {isSuggest && ai ? (
+            <SuggestIdeas
+              csrfToken={csrfToken}
+              ai={ai}
+              apps={apps}
+              kinds={kinds}
+              asked={asked}
+              change={(patch) => setAsked((a) => ({ ...a, ...patch }))}
+              adding={adding}
+              refusal={refusal}
+              setRefusal={setRefusal}
+              onAdd={(ideas) => void addSuggested(ideas)}
+              onClose={() => setPanel(null)}
+            />
+          ) : isNew ? (
             <NewIdea
               draft={draft}
               set={set}
@@ -512,6 +673,7 @@ export function IdeasBoard({
               setEdit={(d) =>
                 setEdits(({ [opened.id]: _old, ...rest }) => (d ? { ...rest, [opened.id]: d } : rest))
               }
+              onWrite={() => write(opened.id)}
               onDone={done(opened.id)}
             />
           ) : null}
@@ -574,34 +736,18 @@ function Column({
         zone && over === key ? "outline outline-2 outline-focus" : ""
       }`}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 id={headingId} className="text-sm font-strong text-text">
-          {month ? monthName(month) : t.unscheduled}
-          {month === thisMonth ? (
-            <span className="ml-2 text-xs font-medium text-link">{t.currentMonth}</span>
-          ) : null}
-        </h3>
-        <span className="text-xs text-text-2">
-          <span aria-hidden="true">{ideas.length}</span>
-          <span className="sr-only">{t.count(ideas.length)}</span>
-        </span>
-      </div>
+      <ColumnHead id={headingId} count={ideas.length}>
+        {month ? monthName(month) : t.unscheduled}
+        {month === thisMonth ? (
+          <span className="ml-2 text-xs font-medium text-link">{t.currentMonth}</span>
+        ) : null}
+      </ColumnHead>
       {ideas.length > 0 ? (
         <ul className="grid gap-2">{ideas.map(card)}</ul>
       ) : past ? (
         <p className="text-sm text-text-2">{t.nothingPlanned}</p>
       ) : null}
-      {past ? null : (
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label={addLabel}
-          className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-text-2 px-3 text-sm text-text-2 hover:bg-hover hover:text-text active:bg-pressed focus-visible:outline-2 touch:min-h-tap"
-        >
-          <span aria-hidden="true">+</span>
-          {t.addTo}
-        </button>
-      )}
+      {past ? null : <AddIdea label={addLabel} onClick={onAdd} />}
     </section>
   );
 }

@@ -229,6 +229,31 @@ export const youtubeApi = defineRoutes(S, [
     },
   ],
   [
+    "POST",
+    /^\/youtube\/v3\/commentThreads$/,
+    (ctx) => {
+      user(ctx);
+      const snippet = body(ctx).snippet ?? {};
+      const text = snippet.topLevelComment?.snippet?.textOriginal;
+      if (!videos.some((v) => v.id === snippet.videoId))
+        return fail(S, 404, { message: "The video identified by the videoId parameter could not be found." });
+      if (typeof text !== "string" || !text || text.length > 10_000)
+        return fail(S, 400, { message: "The comment text must have between 1 and 10,000 characters." });
+      const id = `mockComment${ids.next()}`;
+      recordPosted({
+        id,
+        service: S,
+        network: "youtube",
+        accountId: YOUTUBE_CHANNEL.id,
+        text,
+        mediaIds: [],
+        url: `https://www.youtube.com/watch?v=${snippet.videoId}&lc=${id}`,
+        extra: { replyTo: snippet.videoId },
+      });
+      send(ctx, 200, { kind: "youtube#commentThread", etag: "mock", id });
+    },
+  ],
+  [
     "DELETE",
     /^\/youtube\/v3\/videos$/,
     (ctx) => {

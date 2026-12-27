@@ -36,10 +36,43 @@ describe("compose.coolify.yaml", () => {
     expect(pinned(coolify)).toEqual(pinned(prod));
   });
 
+  it("hands on the networks that may add a first comment", () => {
+    expect(coolify).toContain("FIRST_COMMENT_NETWORKS: ${FIRST_COMMENT_NETWORKS:-}");
+  });
+
   it("names only settings the Studio knows", () => {
     const env = coolify.split("x-hardening:")[0]!;
     const names = [...env.matchAll(/^ {2}([A-Z][A-Z0-9_]*):/gm)].map((m) => m[1]!);
     expect(names.length).toBeGreaterThan(20);
     expect(names.filter((n) => !(n in configSchema.shape))).toEqual([]);
+  });
+});
+
+describe("compose.coolify-own-database.yaml", () => {
+  const own = read("compose.coolify-own-database.yaml");
+  const lines = (text: string) =>
+    text.split("\n").filter((line) => line.trim() && !line.trimStart().startsWith("#"));
+
+  it("differs from compose.coolify.yaml only in the database", () => {
+    const [bundled, separate] = [lines(coolify), lines(own)];
+    const start = bundled.indexOf("  postgres:");
+    const service = bundled.slice(start, bundled.indexOf("  s3:"));
+    const without = [...bundled.slice(0, start), ...bundled.slice(start + service.length)];
+    expect(without.filter((line) => !separate.includes(line))).toEqual([
+      "  DATABASE_URL: postgres://studio:${SERVICE_PASSWORD_64_POSTGRES}@postgres:5432/studio",
+      "      postgres: { condition: service_healthy }",
+      "  postgres-data:",
+    ]);
+    const added = separate.filter((line) => !bundled.includes(line));
+    expect(added).toEqual([
+      "  DATABASE_URL: ${DATABASE_URL:?Enter the internal address of your Postgres 17 database}",
+      "x-with-database: &with-database [default, coolify]",
+      "    networks: *with-database",
+      "    networks: *with-database",
+      "    networks: *with-database",
+      "networks:",
+      "  coolify:",
+      "    external: true",
+    ]);
   });
 });

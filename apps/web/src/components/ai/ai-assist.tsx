@@ -144,6 +144,10 @@ export function AiAssist({
       aria-label={t.groupHeading}
       aria-describedby={`${uid}-for`}
       data-testid={testId}
+      // Also from the button that opened it, where the focus stays while there is no key to write with.
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape" && !e.defaultPrevented) close();
+      }}
     >
       <span id={`${uid}-for`} className="sr-only">
         {t.appliesTo(fieldLabel)}

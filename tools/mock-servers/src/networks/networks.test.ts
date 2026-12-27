@@ -161,6 +161,23 @@ describe("X", () => {
     expect((await call("DELETE", `/x/2/tweets/${made.json.data.id}`, { headers: auth(t) })).status).toBe(404);
   });
 
+  it("adds a reply to a post and refuses one to a post that does not exist", async () => {
+    const t = (await connect()).json.access_token;
+    const reply = (id: string) =>
+      call("POST", "/x/2/tweets", {
+        headers: auth(t),
+        json: { text: "first comment", reply: { in_reply_to_tweet_id: id } },
+      });
+    const post = await call("POST", "/x/2/tweets", { headers: auth(t), json: { text: "the post" } });
+    const made = await reply(post.json.data.id);
+    expect(made.status).toBe(201);
+    expect(listPosted({ network: "x" }).find((p) => p.id === made.json.data.id)).toMatchObject({
+      text: "first comment",
+      extra: { replyTo: post.json.data.id },
+    });
+    expect((await reply("999")).status).toBe(400);
+  });
+
   it("uploads media in three steps and posts with it", async () => {
     const t = (await connect()).json.access_token;
     const init = await call("POST", "/x/2/media/upload/initialize", {
@@ -416,6 +433,31 @@ describe("LinkedIn", () => {
     expect((await call("DELETE", `/linkedin/rest/posts/${urn}`, { headers: H(t) })).status).toBe(404);
   });
 
+  it("comments on a post, and refuses an unknown post or a comment without text", async () => {
+    const t = (await connect()).json.access_token;
+    const actor = `urn:li:person:${(await call("GET", "/linkedin/v2/me", { headers: auth(t) })).json.id}`;
+    const post = await call("POST", "/linkedin/rest/posts", {
+      headers: H(t),
+      json: { author: actor, commentary: "the post", visibility: "PUBLIC", lifecycleState: "PUBLISHED" },
+    });
+    const urn = post.headers.get("x-restli-id")!;
+    const comment = (object: string, json: object) =>
+      call("POST", `/linkedin/rest/socialActions/${encodeURIComponent(object)}/comments`, {
+        headers: H(t),
+        json: { actor, object, ...json },
+      });
+    const made = await comment(urn, { message: { text: "first comment" } });
+    expect(made.status).toBe(201);
+    expect(made.headers.get("x-restli-id")).toBe(made.json.id);
+    expect(listPosted({ network: "linkedin" }).find((p) => p.id === made.json.id)).toMatchObject({
+      accountId: actor,
+      text: "first comment",
+      extra: { replyTo: urn },
+    });
+    expect((await comment(urn, {})).status).toBe(400);
+    expect((await comment("urn:li:share:1", { message: { text: "x" } })).status).toBe(404);
+  });
+
   it("uploads a video in 4 MiB parts, finalizes with the part ETags and reports PROCESSING then AVAILABLE", async () => {
     const t = (await connect()).json.access_token;
     const me = (await call("GET", "/linkedin/v2/me", { headers: auth(t) })).json.id;
@@ -635,6 +677,28 @@ describe("Bluesky", () => {
     expect(feed.json.feed).toEqual([]);
   });
 
+  it("adds a reply that names its root and parent, and refuses an unknown one", async () => {
+    const s = await session();
+    const create = (record: object) =>
+      call("POST", "/bluesky/xrpc/com.atproto.repo.createRecord", {
+        headers: auth(s.accessJwt),
+        json: {
+          repo: s.did,
+          collection: "app.bsky.feed.post",
+          record: { $type: "app.bsky.feed.post", createdAt: new Date().toISOString(), ...record },
+        },
+      });
+    const post = await create({ text: "the post" });
+    const ref = { uri: post.json.uri, cid: post.json.cid };
+    const made = await create({ text: "first comment", reply: { root: ref, parent: ref } });
+    expect(made.status).toBe(200);
+    expect(listPosted({ network: "bluesky" }).find((p) => p.text === "first comment")).toMatchObject({
+      extra: { replyTo: ref.uri },
+    });
+    const wrong = { ...ref, cid: "other" };
+    expect((await create({ text: "x", reply: { root: ref, parent: wrong } })).status).toBe(400);
+  });
+
   it("refuses a second record under the same key and serves it back with getRecord", async () => {
     const s = await session();
     const make = () =>
@@ -834,6 +898,44 @@ describe("Facebook Pages and Instagram (Graph API)", () => {
       success: true,
     });
     expect((await call("DELETE", `${v}/${feed.json.id}`, { headers: auth(c.pageToken) })).status).toBe(400);
+  });
+
+  it("comments on a Page post with the Page token and on Instagram media", async () => {
+    const c = await connect();
+    const comment = (id: string, token: string, json: object) =>
+      call("POST", `${v}/${id}/comments`, { headers: auth(token), json });
+    const feed = await call("POST", `${v}/${c.page}/feed`, {
+      headers: auth(c.pageToken),
+      json: { message: "the post" },
+    });
+    const onPage = await comment(feed.json.id, c.pageToken, { message: "first comment" });
+    expect(onPage.status).toBe(200);
+    expect(listPosted({ network: "facebook" }).find((p) => p.id === onPage.json.id)).toMatchObject({
+      text: "first comment",
+      extra: { replyTo: feed.json.id },
+    });
+    expect((await comment(feed.json.id, c.user, { message: "x" })).json.error.code).toBe(200);
+    expect((await comment(feed.json.id, c.pageToken, {})).status).toBe(400);
+    expect((await comment("999", c.pageToken, { message: "x" })).status).toBe(400);
+
+    const link = await call("GET", `${v}/${c.page}?fields=instagram_business_account`, {
+      headers: auth(c.pageToken),
+    });
+    const ig = link.json.instagram_business_account.id;
+    const container = await call("POST", `${v}/${ig}/media`, {
+      headers: auth(c.pageToken),
+      json: { image_url: "https://media.example.com/a.jpg", caption: "the post" },
+    });
+    const media = await call("POST", `${v}/${ig}/media_publish`, {
+      headers: auth(c.pageToken),
+      json: { creation_id: container.json.id },
+    });
+    const onMedia = await comment(media.json.id, c.user, { message: "first comment" });
+    expect(onMedia.status).toBe(200);
+    expect(listPosted({ network: "instagram" }).find((p) => p.id === onMedia.json.id)).toMatchObject({
+      text: "first comment",
+      extra: { replyTo: media.json.id },
+    });
   });
 
   it("Facebook: multipart uploads, unpublished photos attached to one feed post, and the since filter", async () => {
@@ -1078,6 +1180,25 @@ describe("Threads", () => {
       deleted_id: p.json.id,
     });
     expect((await call("DELETE", `${v}/${p.json.id}`, { headers: auth(token) })).status).toBe(400);
+  });
+
+  it("publishes a reply to a thread and refuses one to an unknown thread", async () => {
+    const { token, user } = await connect();
+    const container = (json: object) =>
+      call("POST", `${v}/${user}/threads`, { headers: auth(token), json: { media_type: "TEXT", ...json } });
+    const publish = async (json: object) =>
+      call("POST", `${v}/${user}/threads_publish`, {
+        headers: auth(token),
+        json: { creation_id: (await container(json)).json.id },
+      });
+    const post = await publish({ text: "the post" });
+    const made = await publish({ text: "first comment", reply_to_id: post.json.id });
+    expect(made.status).toBe(200);
+    expect(listPosted({ network: "threads" }).find((p) => p.id === made.json.id)).toMatchObject({
+      text: "first comment",
+      extra: { replyTo: post.json.id },
+    });
+    expect((await container({ text: "x", reply_to_id: "999" })).status).toBe(400);
   });
 
   it("videos stay IN_PROGRESS for two polls, carousels need item containers, link_attachment is TEXT only, failed media ends in ERROR", async () => {
@@ -1354,6 +1475,20 @@ describe("YouTube", () => {
       likeCount: expect.any(String),
       commentCount: expect.any(String),
     });
+    const comment = (videoId: string, textOriginal: string) =>
+      call("POST", "/youtube/youtube/v3/commentThreads?part=snippet", {
+        headers: auth(t),
+        json: { snippet: { videoId, topLevelComment: { snippet: { textOriginal } } } },
+      });
+    const made = await comment(last.json.id, "first comment");
+    expect(made.json).toMatchObject({ kind: "youtube#commentThread", id: expect.any(String) });
+    expect(listPosted({ service: "youtube" }).find((p) => p.id === made.json.id)).toMatchObject({
+      text: "first comment",
+      extra: { replyTo: last.json.id },
+    });
+    expect((await comment(last.json.id, "")).status).toBe(400);
+    expect((await comment(last.json.id, "x".repeat(10_001))).status).toBe(400);
+    expect((await comment("unknown", "x")).status).toBe(404);
     const thumb = await call("POST", `/youtube/upload/youtube/v3/thumbnails/set?videoId=${last.json.id}`, {
       headers: { ...auth(t), "content-type": "image/png" },
       raw: Buffer.from([1, 2]),

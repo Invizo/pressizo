@@ -57,15 +57,17 @@ export function DialogContent({
           "fixed left-1/2 z-60 flex max-h-[calc(100dvh-3rem)] -translate-x-1/2 flex-col rounded-lg bg-surface text-text shadow-pop",
         )}
       >
-        <div className="flex items-center justify-between gap-2 rounded-t-lg border-b border-border bg-surface-2 py-2.5 pl-4 pr-3">
-          <RadixDialog.Title className="text-md font-strong">{title}</RadixDialog.Title>
+        <div className="flex items-start justify-between gap-2 pl-4 pr-2 pt-2">
+          <RadixDialog.Title className="py-1.5 text-md font-strong [overflow-wrap:anywhere]">
+            {title}
+          </RadixDialog.Title>
           <RadixDialog.Close asChild>
             <Button variant="plain" size="icon" aria-label="Close dialog">
               <CloseIcon />
             </Button>
           </RadixDialog.Close>
         </div>
-        <div className="grid gap-3 overflow-auto p-4">
+        <div className="grid gap-3 overflow-auto px-4 pb-4 pt-1">
           {description ? (
             <RadixDialog.Description className="text-text-2">{description}</RadixDialog.Description>
           ) : null}

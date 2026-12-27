@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition, type MouseEvent } from "react";
 import { homeText as t } from "../../lib/home-text";
-import { filterBox, filterSelect, switchPart, toolbarLink } from "../toolbar-classes";
+import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
 
 const PERIODS = [7, 30, 90] as const;
 type Shown = { days: (typeof PERIODS)[number]; app: string };
@@ -49,7 +49,7 @@ export function HomeFilters({
       data-home-filters
       className="flex flex-wrap items-center gap-x-3 gap-y-2"
     >
-      <nav aria-label={t.period.label} className="flex phone:w-full">
+      <nav aria-label={t.period.label} className={switchTrack}>
         {PERIODS.map((days) => (
           <Link
             key={days}

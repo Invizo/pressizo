@@ -43,6 +43,28 @@ test("asks where to store post data before it shows anything of GitHub", async (
   await expect(recommended).toHaveCount(0);
 });
 
+test("adds an app from the app switcher, on the desktop and in the phone's menu", async ({ page }) => {
+  await page.goto("/integrations");
+  await own(page).check();
+  await page.getByRole("button", { name: "Store posts on my own server" }).click();
+  await expect(page.getByLabel("Name of the site or product")).toBeVisible();
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "App: All apps" }).click();
+  await shot(page, "switcher");
+  await page.getByRole("menuitem", { name: "Add new app" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add new app" });
+  await expect(dialog.getByLabel("Name of the site or product")).toBeFocused();
+  expect(await seriousViolations(page)).toEqual([]);
+  expect(await fits(page)).toBe(true);
+  await shot(page, "switcher-dialog");
+  await dialog.getByLabel("Name of the site or product").fill("Paper Boat");
+  await dialog.getByRole("button", { name: "Add site or product" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "App: Paper Boat" })).toBeFocused();
+});
+
 test("on the own server: add an app, write, save and publish a post without GitHub", async ({ page }) => {
   await page.goto("/integrations");
   await own(page).check();

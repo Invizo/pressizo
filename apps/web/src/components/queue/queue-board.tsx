@@ -1,10 +1,13 @@
 "use client";
 
-import { Badge, Button, EmptyState, buttonClasses } from "@studio/ui";
+import type { NetworkId } from "@studio/networks/media-limits";
+import { Badge, Button, EmptyState, Input, Textarea, buttonClasses } from "@studio/ui";
 import { useId, useState } from "react";
 import { queueText as t } from "../../lib/queue-text";
 import { useReaderTime } from "../../lib/reader-time";
+import { NetworkMark } from "../accounts/network-mark";
 import { DraftsSection, type BoardDraft } from "./drafts-section";
+import { PostMeta, type MetaAccount } from "./post-meta";
 import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
 
 export type BoardItem = {
@@ -21,6 +24,7 @@ export type BoardItem = {
 };
 export type BoardGroup = {
   id: string;
+  network: NetworkId;
   networkName: string;
   name: string;
   handle: string | null;
@@ -33,11 +37,16 @@ export type BoardGroup = {
 export type BoardWaiting = {
   id: string;
   text: string;
+  /** Approving the post approves this too. */
+  firstComment: string | null;
   author: string;
   atLabel: string | null;
   atInput: string;
-  accounts: string[];
+  accounts: MetaAccount[];
 };
+
+/** Rows of one list, split by a line: a box around each would put a card in a card. */
+const rows = "-mb-3 divide-y divide-border border-t border-border";
 
 type Props = {
   csrfToken: string;
@@ -79,7 +88,7 @@ export function QueueBoard(props: Props) {
             <p className="text-sm text-text-2">{waiting.length === 0 ? t.waitingEmpty : t.waitingHelp}</p>
           </div>
           {waiting.length > 0 ? (
-            <ul className="grid gap-3" data-testid="waiting-list">
+            <ul className={rows} data-testid="waiting-list">
               {waiting.map((w) => (
                 <WaitingCard key={w.id} item={w} timeZone={timeZone} busy={busy} call={call} />
               ))}
@@ -131,31 +140,31 @@ function WaitingCard({
   const [noteError, setNoteError] = useState(false);
   const mine = busy !== null;
   return (
-    <li className="grid gap-2 rounded-md bg-surface-2 p-3" data-testid="waiting-item">
-      <p className="text-sm text-text [overflow-wrap:anywhere]">{item.text || t.noText}</p>
-      <div className="grid gap-0.5 text-xs text-text-2">
-        <p>{t.by(item.author || "unknown")}</p>
-        <p>{item.accounts.join(", ")}</p>
-        <p>{item.atLabel ?? t.noTime}</p>
+    <li className="grid gap-3 py-4" data-testid="waiting-item">
+      <div className="grid gap-1.5">
+        <p className="max-w-[75ch] text-md text-text [overflow-wrap:anywhere]">{item.text || t.noText}</p>
+        {item.firstComment ? (
+          <p className="max-w-[75ch] whitespace-pre-wrap text-sm text-text [overflow-wrap:anywhere]">
+            <span className="text-text-2">{t.firstComment}</span> {item.firstComment}
+          </p>
+        ) : null}
+        <PostMeta
+          accounts={item.accounts}
+          facts={[item.atLabel ?? t.noTime, t.by(item.author || "unknown")]}
+        />
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-1">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="grid gap-1 phone:w-full">
           <label htmlFor={`${uid}-at`} className="text-xs text-text">
             {t.approveTimeLabel(timeZone)}
           </label>
-          <input
+          <Input
             id={`${uid}-at`}
             type="datetime-local"
             value={at}
             onChange={(e) => setAt(e.target.value)}
             aria-describedby={theirTime ? `${uid}-at-theirs` : undefined}
-            className="min-h-11 rounded-md border border-input-border bg-surface px-3 text-sm text-text"
           />
-          {theirTime ? (
-            <p id={`${uid}-at-theirs`} className="text-xs text-text-2">
-              {theirTime}
-            </p>
-          ) : null}
         </div>
         <Button
           variant="primary"
@@ -175,19 +184,23 @@ function WaitingCard({
         <Button disabled={mine} onClick={() => setNoting((v) => !v)} aria-expanded={noting}>
           {t.sendBack}
         </Button>
+        {theirTime ? (
+          <p id={`${uid}-at-theirs`} className="basis-full text-xs text-text-2">
+            {theirTime}
+          </p>
+        ) : null}
       </div>
       {noting ? (
         <div className="grid gap-2">
           <label htmlFor={`${uid}-note`} className="text-xs text-text">
             {t.sendBackNote}
           </label>
-          <textarea
+          <Textarea
             id={`${uid}-note`}
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             aria-invalid={noteError}
-            className="rounded-md border border-input-border bg-surface px-3 py-2 text-sm text-text"
           />
           {noteError ? (
             <p role="alert" className="text-xs font-medium text-crit">
@@ -235,6 +248,8 @@ function GroupSection({
   const [times, setTimes] = useState(g.slots.join(", "));
   const reconnect = g.status === "reconnect_needed";
   const disabled = busy !== null;
+  // One network can have several accounts, so the network's name alone does not say which queue is meant.
+  const who = t.account(g.name, g.networkName);
   return (
     <section
       aria-labelledby={`${uid}-h`}
@@ -242,6 +257,7 @@ function GroupSection({
       data-testid={`queue-${g.networkName.toLowerCase()}`}
     >
       <div className="flex flex-wrap items-center gap-2">
+        <NetworkMark network={g.network} size={18} />
         <h2 id={`${uid}-h`} className="flex-1 text-md font-strong [overflow-wrap:anywhere]">
           {g.networkName}: {g.name}
           {g.handle ? <span className="ml-2 text-sm font-normal text-text-2">{g.handle}</span> : null}
@@ -252,32 +268,34 @@ function GroupSection({
           g.paused ? (
             <Button
               disabled={disabled}
+              aria-label={t.resumeLabel(who)}
               onClick={() =>
                 void call(
                   `resume-${g.id}`,
                   "PATCH",
                   `/api/accounts/${g.id}/queue`,
                   { paused: false },
-                  t.done.resumed(g.networkName),
+                  t.done.resumed(who),
                 )
               }
             >
-              {t.resume(g.networkName)}
+              {t.resume}
             </Button>
           ) : (
             <Button
               disabled={disabled}
+              aria-label={t.pauseLabel(who)}
               onClick={() =>
                 void call(
                   `pause-${g.id}`,
                   "PATCH",
                   `/api/accounts/${g.id}/queue`,
                   { paused: true },
-                  t.done.paused(g.networkName),
+                  t.done.paused(who),
                 )
               }
             >
-              {t.pause(g.networkName)}
+              {t.pause}
             </Button>
           )
         ) : null}
@@ -306,12 +324,11 @@ function GroupSection({
           <label htmlFor={`${uid}-times`} className="text-xs text-text">
             {t.timesLabel}
           </label>
-          <input
+          <Input
             id={`${uid}-times`}
             value={times}
             onChange={(e) => setTimes(e.target.value)}
             aria-describedby={`${uid}-times-help`}
-            className="min-h-11 rounded-md border border-input-border bg-surface px-3 text-sm text-text"
           />
           <p id={`${uid}-times-help`} className="text-xs text-text-2">
             {t.timesHelp}
@@ -357,7 +374,7 @@ function GroupSection({
       {g.items.length === 0 ? (
         <p className="text-sm text-text-2">{t.emptyAccount}</p>
       ) : (
-        <ul className="grid gap-2">
+        <ul className={rows}>
           {g.items.map((i) => (
             <ItemRow
               key={`${i.postId}`}
@@ -399,13 +416,13 @@ function ItemRow({
     if (ok) window.location.assign(`/compose?post=${i.postId}`);
   }
   return (
-    <li className="grid gap-2 rounded-md bg-surface-2 p-3" data-testid="queue-item">
+    <li className="grid gap-2 py-4" data-testid="queue-item">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-text">{i.atLabel ?? t.noTime}</span>
         <Badge tone={tone(i.status)}>{t.statuses[i.status] ?? i.status}</Badge>
         {i.deliveryStatus === "paused" ? <Badge tone="warn">{t.deliveryPaused}</Badge> : null}
       </div>
-      <p className="text-sm text-text [overflow-wrap:anywhere]">{i.text || t.noText}</p>
+      <p className="max-w-[75ch] text-md text-text [overflow-wrap:anywhere]">{i.text || t.noText}</p>
       <p className="text-xs text-text-2">
         {[
           i.author ? t.by(i.author) : "",
@@ -447,31 +464,25 @@ function ItemRow({
         ) : (
           <a
             href={`/compose?post=${i.postId}`}
-            className="inline-flex min-h-7 items-center text-sm text-link underline touch:min-h-tap"
+            className="inline-flex min-h-8 items-center text-sm text-link underline touch:min-h-tap"
           >
             {t.openStatus}
           </a>
         )}
       </div>
       {changing ? (
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="grid gap-1 phone:w-full">
             <label htmlFor={`${uid}-at`} className="text-xs text-text">
               {t.timeLabel(timeZone)}
             </label>
-            <input
+            <Input
               id={`${uid}-at`}
               type="datetime-local"
               value={at}
               onChange={(e) => setAt(e.target.value)}
               aria-describedby={theirTime ? `${uid}-at-theirs` : undefined}
-              className="min-h-11 rounded-md border border-input-border bg-surface px-3 text-sm text-text"
             />
-            {theirTime ? (
-              <p id={`${uid}-at-theirs`} className="text-xs text-text-2">
-                {theirTime}
-              </p>
-            ) : null}
           </div>
           <Button
             variant="primary"
@@ -498,6 +509,11 @@ function ItemRow({
           >
             {t.nextSlot}
           </Button>
+          {theirTime ? (
+            <p id={`${uid}-at-theirs`} className="basis-full text-xs text-text-2">
+              {theirTime}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </li>

@@ -28,9 +28,10 @@ export const PUBLISH_MESSAGES = {
     accounts: { network: string; name: string }[],
     when: string | null,
     text: string,
+    firstComment: string | null,
     link: string,
   ) =>
-    `${author} sent a post for approval.\n\nAccounts: ${accountList(accounts)}\n${when ? `Planned for: ${when}` : "No time was chosen. You choose it when you approve the post."}\n\nThe post:\n${text.slice(0, 500)}\n\nNothing is published until someone approves it. Approve it or send it back in the queue:\n${link}\n`,
+    `${author} sent a post for approval.\n\nAccounts: ${accountList(accounts)}\n${when ? `Planned for: ${when}` : "No time was chosen. You choose it when you approve the post."}\n\nThe post:\n${text.slice(0, 500)}${firstComment ? `\n\nFirst comment:\n${firstComment.slice(0, 500)}` : ""}\n\nNothing is published until someone approves it. Approve it or send it back in the queue:\n${link}\n`,
   approvedNotice: (text: string) => `Your post was approved and is in the queue: ${snippet(text)}`,
   sentBackNotice: (text: string, note: string) =>
     `Your post was sent back: ${snippet(text)}. Note: ${note}`.slice(0, 480),
@@ -43,6 +44,17 @@ export const PUBLISH_MESSAGES = {
     `A post could not be published to ${network} (${account})`,
   failedMailBody: (network: string, account: string, text: string, reason: string, link: string) =>
     `A post could not be published to ${network} (${account}).\n\nReason: ${reason}\n\nThe post:\n${text.slice(0, 500)}\n\nThe post is kept in the Studio. Open it to fix the problem and send it again:\n${link}\n`,
+  noCommentToRetry: "No first comment of this post has failed, so there is nothing to retry.",
+  commentFailedNotice: (network: string, account: string, reason: string) =>
+    `Your post is on ${network} (${account}), but its first comment is not: ${reason}`,
+  commentNeedsReconnect: "The first comment waits until this account is reconnected.",
+  commentDisconnected: "This account was disconnected, so the first comment was not added.",
+  commentTooLate:
+    "The first comment could not be added within 6 hours after the post. Try again if you still want it.",
+  commentUnknown: (network: string) =>
+    `${network} did not confirm the comment, so it may be there already. Look at the post before you try again.`,
+  commentPermission:
+    "If the account was connected before first comments were switched on, reconnect it so the Studio gets the permission to comment.",
   missedReason:
     "Missed: the Studio was not publishing for more than 6 hours after this time. Choose a new time.",
   missedNotice: (network: string, account: string, late: string) =>

@@ -3,7 +3,16 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { record } from "../activity/record";
 import { hasBegun } from "../blog/list";
 import type { Db } from "../db/client";
-import { apps, ideas, media, posts, socialAccountApps, websiteKeys, writingSkills } from "../db/schema";
+import {
+  apps,
+  autopilotRules,
+  ideas,
+  media,
+  posts,
+  socialAccountApps,
+  websiteKeys,
+  writingSkills,
+} from "../db/schema";
 import { keptInStudio } from "../site/storage";
 import type { Holding } from "./holdings";
 import type { SwitchActor } from "./switches";
@@ -91,6 +100,7 @@ export async function removeApp(
         message: `${app.name} still holds something. Move or delete it first, so nothing gets lost.`,
         holds,
       } as const;
+    await tx.delete(autopilotRules).where(eq(autopilotRules.appSlug, slug));
     await tx
       .update(posts)
       .set({ deletedAt: now })

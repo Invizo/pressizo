@@ -107,6 +107,19 @@ export const PAIRS: Pair[] = [
   ...["x", "linkedin", "facebook", "instagram", "youtube", "bluesky", "threads"].flatMap((network) =>
     ["--color-surface", "--color-surface-2"].map((bg) => ui(`--mark-${network}`, bg)),
   ),
+  // The status word on a calendar item and in the count above the grid: the item itself has no colour unless it failed.
+  ...["--color-bg", "--color-surface", "--color-surface-2", "--color-hover"].map((bg) =>
+    text("--color-warn", bg),
+  ),
+  text("--color-crit", "--color-bg"),
+  ...["--color-surface", "--color-surface-2", "--color-hover"].map((bg) => ui("--color-ok", bg)),
+  // The same marks on an item that failed or is under the pointer.
+  ...["x", "linkedin", "facebook", "instagram", "youtube", "bluesky", "threads"].flatMap((network) =>
+    ["--color-crit-bg", "--color-hover"].map((bg) => ui(`--mark-${network}`, bg)),
+  ),
+  // The parts of a view switch that are not shown now, and the line around the one that is.
+  text("--color-text-2", "--color-neutral-bg"),
+  ui("--color-input-border", "--color-neutral-bg"),
   // A switch that is off, in a row under the pointer.
   ui("--color-input-border", "--color-hover"),
   ...APP_COLOURS.flatMap((app) => ["--color-surface", "--color-bg", "--color-nav"].map((bg) => ui(app, bg))),

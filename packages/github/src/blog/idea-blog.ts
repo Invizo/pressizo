@@ -1,4 +1,5 @@
 import { record } from "@studio/core/activity/record";
+import { shortLabel } from "@studio/core/activity/short-label";
 import { ideas, posts } from "@studio/core/db/schema";
 import { ideaPlainText } from "@studio/core/plan/idea-text";
 import { getIdea, IDEA_MESSAGES } from "@studio/core/plan/ideas";
@@ -63,7 +64,7 @@ export async function convertIdeaToBlog(
     action: "idea.converted",
     targetType: "idea",
     targetId: ideaId,
-    targetLabel: ideaPlainText(idea.text).slice(0, 60),
+    targetLabel: shortLabel(ideaPlainText(idea.text)),
     appSlug: idea.appSlug,
     details: { to: "post", id: created.id },
   });

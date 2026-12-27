@@ -4,7 +4,7 @@ import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listWaitingApproval } from "@studio/networks/publishing/approval";
 import { listSocialPosts } from "@studio/networks/publishing/posts";
 import { listQueue } from "@studio/networks/publishing/queue";
-import { NETWORK_NAMES } from "@studio/networks/media-limits";
+import { NETWORK_NAMES, type NetworkId } from "@studio/networks/media-limits";
 import { buttonClasses, DeniedState } from "@studio/ui";
 import type { Metadata } from "next";
 import { PageHeader } from "../../../components/page-header";
@@ -20,6 +20,11 @@ export const dynamic = "force-dynamic";
 
 /** The start of a draft's text, enough to recognize it. */
 const startOf = (text: string) => (text.length > 160 ? `${text.slice(0, 160).trimEnd()}...` : text);
+
+const metaAccount = (a: { network: NetworkId; name: string }) => ({
+  network: a.network,
+  label: `${NETWORK_NAMES[a.network]}: ${a.name}`,
+});
 
 export default async function QueuePage() {
   const guard = await guardPage(
@@ -45,6 +50,7 @@ export default async function QueuePage() {
   const label = (d: Date | null) => (d ? `${formatInZone(d, zone)} ${zone}` : null);
   const boardGroups: BoardGroup[] = groups.map((g) => ({
     id: g.account.id,
+    network: g.account.network,
     networkName: NETWORK_NAMES[g.account.network],
     name: g.account.name,
     handle: g.account.handle,
@@ -68,10 +74,11 @@ export default async function QueuePage() {
   const boardWaiting: BoardWaiting[] = waiting.map((w) => ({
     id: w.id,
     text: w.mainText,
+    firstComment: w.firstComment,
     author: w.authorName,
     atLabel: label(w.scheduledAt),
     atInput: w.scheduledAt ? toLocalInput(w.scheduledAt, zone) : "",
-    accounts: w.accounts.map((a) => `${NETWORK_NAMES[a.network]}: ${a.name}`),
+    accounts: w.accounts.map(metaAccount),
   }));
   const boardDrafts: BoardDraft[] | null =
     drafts &&
@@ -82,7 +89,7 @@ export default async function QueuePage() {
         text: startOf(post.mainText),
         author: post.authorName,
         changedLabel: `${formatInZone(post.updatedAt, zone)} ${zone}`,
-        accounts: accounts.map((a) => `${NETWORK_NAMES[a.network]}: ${a.name}`),
+        accounts: accounts.map(metaAccount),
       }));
   return (
     <>

@@ -64,6 +64,7 @@ The pages read give no processing time, so none is stated here. Check the produc
 
 ## Things to know
 
+- First comment: the Studio tries it with the permission it has. The docs name `w_member_social_feed` and `w_organization_social_feed`, so LinkedIn may refuse it. The post stays published, and Compose shows the reason.
 - With a `profile` app Studio cannot read the member's posts back: `r_member_social` is closed to new requests. When it is unclear after a crash whether a post went out, the check for it is refused, and Studio does not send the post again by itself.
 - Access tokens last 60 days. Most apps get no refresh token, so the member reconnects when the account shows "Reconnect needed". Studio refreshes only when LinkedIn issued a refresh token.
 - Post text is "little text": Studio escapes `\ | { } @ [ ] ( ) < > * _ ~` so the post is not cut short.

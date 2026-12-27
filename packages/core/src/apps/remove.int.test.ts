@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import {
   activityLog,
   apps,
+  autopilotRules,
   ideas,
   media,
   posts,
@@ -40,7 +41,7 @@ beforeAll(async () => {
 });
 afterAll(() => fx.auth.close());
 beforeEach(async () => {
-  for (const table of [posts, media, ideas, writingSkills, socialAccountApps, websiteKeys])
+  for (const table of [posts, media, ideas, autopilotRules, writingSkills, socialAccountApps, websiteKeys])
     await fx.auth.db.delete(table);
   await fx.auth.db
     .update(apps)
@@ -68,6 +69,20 @@ describe("removing an app that holds nothing", () => {
     expect(await remove()).toMatchObject({ ok: false, status: 404 });
     expect(await remove("never-there")).toMatchObject({ ok: false, status: 404 });
     expect(await setAppSwitch(fx.auth.db, actor, "shop", { blog: true })).toMatchObject({ status: 404 });
+  });
+
+  it("ends its Autopilot and leaves the one of other apps", async () => {
+    await fx.auth.db.insert(autopilotRules).values(
+      ["shop", "notes"].map((appSlug) => ({
+        appSlug,
+        enabled: true,
+        memberId: fx.auth.ownerId,
+        accountIds: [],
+        provider: "openai" as const,
+      })),
+    );
+    expect(await remove()).toMatchObject({ ok: true });
+    expect((await fx.auth.db.select().from(autopilotRules)).map((r) => r.appSlug)).toEqual(["notes"]);
   });
 
   it("does not count what is deleted, ended, past its day or of another app", async () => {

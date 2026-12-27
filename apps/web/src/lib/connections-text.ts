@@ -9,7 +9,8 @@ export const connectionsText = {
   ownIntro:
     "A connection is an address with its own code. A tool that uses it signs in as you and stays inside the limits below.",
   ownEmpty: "You have no connection yet.",
-  ownEmptyMay: "Create one to use the Studio from Claude. You choose what it may do first.",
+  ownEmptyMay:
+    "Create one to use the Studio from Claude, ChatGPT, Codex or another tool. You choose what it may do first.",
   ownEmptyMayNot: "When somebody makes one for you, it appears here.",
   othersHeading: "Connections of other members",
   othersIntro: "You manage these. A change applies to the next call of the tool.",
@@ -86,7 +87,7 @@ export const connectionsText = {
   whatHeading: "What may it do?",
   nameLabel: "Name",
   nameHelp: "It appears in the list and in the activity log, so name the tool or what it is for.",
-  nameStart: "Claude",
+  nameStart: "AI tools",
   scopesLegend: "Allowed",
   readHelp: "See posts, the calendar, the plan, files, numbers and activity, as far as the role allows.",
   writingOff: "Has no effect while tools may only read in this Studio.",
@@ -119,6 +120,8 @@ export const connectionsText = {
     "Send each person their own line. A code works only after its person signs in to the Studio. They also find it on their own API & MCP page.",
   commandFor: (name: string) => `Command for ${name}`,
   addressFor: (name: string) => `Address for ${name}`,
+  messageFor: (name: string) => `Message for ${name}`,
+  entryFor: (name: string) => `Entry for ${name}`,
   copyAll: "Copy all",
   copyAllDone: "All copied",
   copyAllFailed: "The browser did not allow copying. Copy the lines one by one.",
@@ -136,18 +139,8 @@ export const connectionsText = {
   saving: "Saving",
 
   // How to connect
-  howTabs: "Where the connection is used",
-  codeTab: "Claude Code",
-  appsTab: "Claude apps",
-  commandLabel: "Command for Claude Code",
+  toolLabel: "Tool to connect",
   addressLabel: "Address with your code",
-  codeStep1: "Run this in a terminal:",
-  codeStep2: "In Claude Code, type /mcp, choose pressizo and sign in to the Studio.",
-  codeExistsAsk: "Claude Code says that pressizo exists already",
-  codeExists: "Run this first. It removes the old entry on this computer. Then run the line above again:",
-  removeCommand: "Command that removes the old entry",
-  appsStep1: "In Claude's settings, open Connectors, add a custom connector and paste this address:",
-  appsStep2: "Choose Connect and sign in to the Studio.",
 } as const;
 
 /** "Ed Ito, Mia Sol and 3 more" */

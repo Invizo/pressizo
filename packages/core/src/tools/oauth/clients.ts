@@ -71,6 +71,16 @@ function describe(
 }
 
 /**
+ * The Studio knows clients by their address and PKCE only, and says so in its metadata. A document may prefer another way
+ * to sign in, as ChatGPT's does with a signed key, as long as it lists "none" among those it can use.
+ */
+function worksWithoutSecret(document: Record<string, unknown>): boolean {
+  const method = document.token_endpoint_auth_method;
+  const others = document.token_endpoint_auth_methods_supported;
+  return method === undefined || method === "none" || (Array.isArray(others) && others.includes("none"));
+}
+
+/**
  * The client behind an ID, or null when there is none that can be used. A metadata address is fetched, so call this
  * only for a signed-in member who may connect tools.
  */
@@ -84,8 +94,7 @@ export async function findClient(deps: OAuthDeps, clientId: string): Promise<OAu
   try {
     const document = await fetchClientDocument(url, deps.fetching);
     if (document.client_id !== clientId) throw new MetadataError("names another client_id");
-    const method = document.token_endpoint_auth_method;
-    if (method !== undefined && method !== "none") throw new MetadataError("is not a public client");
+    if (!worksWithoutSecret(document)) throw new MetadataError("is not a public client");
     const described = describe(document);
     if ("problem" in described) throw new MetadataError(described.why);
     const values = {

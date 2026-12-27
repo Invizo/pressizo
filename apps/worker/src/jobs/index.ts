@@ -1,6 +1,7 @@
 import { PgBoss } from "pg-boss";
 import { accountJobs } from "./accounts";
 import { analyticsJobs } from "./analytics";
+import { autopilotJobs } from "./autopilot";
 import { backupJobs, FORMER_BACKUP } from "./backup";
 import { blogPublishJobs } from "./blog-publish";
 import { socialPublishJobs } from "./social-publish";
@@ -12,6 +13,7 @@ export const allJobs = (): JobModule[] => [
   ...blogPublishJobs(),
   ...accountJobs(),
   ...socialPublishJobs(),
+  ...autopilotJobs(),
   ...analyticsJobs(),
   ...backupJobs(),
   ...toolJobs(),

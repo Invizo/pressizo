@@ -33,7 +33,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 sys
 main{max-width:44ch;padding:24px}
 h1{font-size:20px;line-height:1.3;margin:0 0 8px}
 p{margin:0}
-@media (prefers-color-scheme:dark){body{background:#101a18;color:#e3f0ec}}
+@media (prefers-color-scheme:dark){body{background:#0e0e0e;color:#ffffff}}
 </style>
 </head>
 <body><main><h1>${t.title}</h1><p>${t.body}</p></main></body>

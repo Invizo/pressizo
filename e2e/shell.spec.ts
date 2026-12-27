@@ -3,6 +3,17 @@ import { PAGES, SIDEBAR_PAGES } from "./pages";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) <= 760;
 
+for (const path of ["/settings/backup/no-such-tab", "/no-such-page"]) {
+  test(`an unknown address draws the menu and the header once (${path})`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("h1")).toHaveText("Page not found");
+    await expect(page.locator("header")).toHaveCount(1);
+    await expect(page.locator("main")).toHaveCount(1);
+    if (!isPhone(page)) await expect(page.locator('nav[aria-label="Studio"]:visible')).toHaveCount(1);
+  });
+}
+
 for (const { path, label, heading } of PAGES) {
   test.describe(`${label} (${path})`, () => {
     test("loads with one h1, a unique title, a lang and the landmarks", async ({ page }) => {

@@ -109,6 +109,27 @@ export function createYouTubeAdapter(deps: AdapterDeps): NetworkAdapter {
       }
     },
 
+    commentRepeatable: false,
+    async comment(creds, _target, remoteId, text): Promise<string> {
+      const res = await http.call(
+        `${api}/youtube/v3/commentThreads?part=snippet`,
+        {
+          method: "POST",
+          headers: bearerHeader(creds.accessToken),
+          json: { snippet: { videoId: remoteId, topLevelComment: { snippet: { textOriginal: text } } } },
+        },
+        creds,
+      );
+      const id = String(res.body?.id ?? "");
+      if (!id)
+        throw new PermanentError(
+          "YouTube accepted the comment but did not return its id",
+          res.status,
+          "rejected",
+        );
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       // The uploads playlist id is the channel id with UC replaced by UU.
       const playlist = target.externalId.replace(/^UC/, "UU");

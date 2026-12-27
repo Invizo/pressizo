@@ -97,6 +97,13 @@ test("filter the calendar to Gridora: only its blog posts and social posts on it
   await page.getByLabel("Network:").selectOption({ label: "X" });
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("Gridora social post");
+  // The network is its own mark, with its name for a screen reader.
+  await expect(items.first().locator('svg[data-mark="x"]')).toBeVisible();
+  await expect(items.first()).toHaveAccessibleName(/^X\s+09:00\s+Gridora social post/);
+  await expect(page.getByRole("main").getByRole("link", { name: "Write a post" })).toHaveAttribute(
+    "href",
+    "/compose",
+  );
   await expect(page.getByTestId("calendar-counts")).toHaveText("1 scheduled");
 
   await page.getByRole("link", { name: "Clear filters" }).click();

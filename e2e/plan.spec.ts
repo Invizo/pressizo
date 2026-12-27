@@ -70,9 +70,90 @@ async function overlaps(page: Page, a: string, b: string) {
   );
 }
 
-/** The height of the columns of the board, to see that they are as tall as each other. */
-const heights = (columns: Locator) =>
-  columns.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+/** How far each column reaches below the last thing in it. */
+const roomBelow = (columns: Locator) =>
+  columns.evaluateAll((els) =>
+    els.map((e) =>
+      Math.round(e.getBoundingClientRect().bottom - e.lastElementChild!.getBoundingClientRect().bottom),
+    ),
+  );
+
+const lane = (page: Page, key: string) => page.locator(`section[data-lane="${key}"]`);
+
+/** Gives an idea a social post with this status. */
+const socialPostOf = (idea: string, status: string) =>
+  withDb(async (sql) => {
+    const [post] = await sql`
+      insert into social_posts (main_text, status, author_name) values (${idea}, ${status}, 'Owner') returning id`;
+    await sql`update ideas set social_post_id = ${post!.id} where text = ${idea}`;
+  });
+
+test.describe("the plan by stage", () => {
+  test("the plan opens with a lane for each stage, with counts, whatever month the ideas are for", async ({
+    page,
+  }) => {
+    await planned();
+    await socialPostOf("Summer opening hours", "draft");
+    await socialPostOf("Stackly in spring", "published");
+    await page.goto("/plan");
+    await ready(page);
+    await expect(page.getByTestId("plan-title")).toHaveText("By stage");
+    await expect(views(page).getByRole("link", { name: "Stages" })).toHaveAttribute("aria-current", "page");
+    const lanes = page.getByTestId("plan-stages").locator("> section");
+    await expect(lanes.locator("h3")).toHaveText(["Ideas", "Being written", "Scheduled", "Published"]);
+    for (const [key, count, title] of [
+      ["idea", "3 ideas", "Some day"],
+      ["drafting", "1 idea", "Summer opening hours"],
+      ["published", "1 idea", "Stackly in spring"],
+    ] as const) {
+      await expect(lane(page, key).getByText(count, { exact: true })).toBeAttached();
+      await expect(lane(page, key)).toContainText(title);
+    }
+    await expect(lane(page, "scheduled").getByText("0 ideas", { exact: true })).toBeAttached();
+    await expect(lane(page, "scheduled")).toContainText("No post has a date yet.");
+    // The soonest planned idea comes first and the one without a month last.
+    await expect(lane(page, "idea").getByTestId("idea").first()).toContainText("January audit");
+    await expect(lane(page, "idea").getByTestId("idea").last()).toContainText("Some day");
+    // A lane ends where its content ends.
+    expect(Math.max(...(await roomBelow(lanes)))).toBeLessThanOrEqual(12);
+
+    // Each card has its next step: the draft continues in the composer.
+    await expect(
+      card(page, "Summer opening hours").getByRole("link", { name: "Continue Summer opening hours" }),
+    ).toHaveAttribute("href", /\/compose\?post=/);
+
+    await views(page).getByRole("link", { name: "Months" }).click();
+    await expect(page).toHaveURL(/view=board/);
+    await expect(page.getByTestId("plan-title")).toHaveText(periodTitle("board", thisMonth()));
+    await views(page).getByRole("link", { name: "Stages" }).click();
+    await expect(page.getByTestId("plan-stages")).toBeVisible();
+  });
+
+  test("an idea whose post failed stands first in Scheduled and says Failed", async ({ page }) => {
+    await planned();
+    await socialPostOf("January audit", "queued");
+    await socialPostOf("Summer opening hours", "failed");
+    await page.goto("/plan");
+    await ready(page);
+    const inLane = lane(page, "scheduled").getByTestId("idea");
+    await expect(inLane).toHaveCount(2);
+    await expect(inLane.first()).toContainText("Summer opening hours");
+    await expect(inLane.first().getByText("Failed", { exact: true })).toBeVisible();
+    await expect(inLane.last().getByText("Failed", { exact: true })).toHaveCount(0);
+  });
+
+  test("a long lane starts with eight cards and shows the rest when asked", async ({ page }) => {
+    await withDb(
+      (sql) =>
+        sql`insert into ideas (text, app_slug) select 'Idea number ' || n, 'e2e-gridora' from generate_series(1, 11) n`,
+    );
+    await page.goto("/plan");
+    await ready(page);
+    await expect(cards(page)).toHaveCount(8);
+    await page.getByRole("button", { name: "Show 3 more in Ideas" }).click();
+    await expect(cards(page)).toHaveCount(11);
+  });
+});
 
 test.describe("the plan on screen", () => {
   test("an empty plan says what to do first, and the side panel is closed", async ({ page }) => {
@@ -93,7 +174,7 @@ test.describe("the plan on screen", () => {
     await page.goto(BOARD);
     await ready(page);
     await expect(page.getByTestId("plan-title")).toHaveText("Q1 2028");
-    await expect(views(page).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    await expect(views(page).getByRole("link", { name: "Months" })).toHaveAttribute("aria-current", "page");
     const columns = page.getByTestId("plan-months").locator("> section");
     await expect(columns).toHaveCount(4);
     await expect(columns.locator("h3")).toHaveText(["Unscheduled", "January", "February", "March"]);
@@ -111,21 +192,29 @@ test.describe("the plan on screen", () => {
       "1 more idea is planned outside these dates.",
     );
     await expect(counts(page)).toContainText("4 ideas");
-    if ((page.viewportSize()?.width ?? 0) >= 1024) {
-      const tall = await heights(columns);
-      expect(new Set(tall).size, `columns of one height: ${tall}`).toBe(1);
-      // The columns reach the bottom of the window, and the short page still has no scrollbar.
-      const fit = await page.evaluate(() => {
-        const last = [...document.querySelectorAll('[data-testid="plan-months"] > section')].pop()!;
-        return {
-          bottom: Math.round(last.getBoundingClientRect().bottom),
-          inner: window.innerHeight,
-          scroll: document.documentElement.scrollHeight,
-        };
-      });
-      expect(fit.scroll, "no scrollbar").toBeLessThanOrEqual(fit.inner);
-      expect(fit.bottom, "columns reach the bottom").toBeGreaterThan(fit.inner - 48);
-    }
+    // A column ends where its cards end.
+    expect(Math.max(...(await roomBelow(columns)))).toBeLessThanOrEqual(12);
+  });
+
+  test("the ideas outside the quarter are one link away, and the plan shows that it is loading", async ({
+    page,
+  }) => {
+    await planned();
+    await page.goto(BOARD);
+    await ready(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/plan\?.*_rsc=/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole("link", { name: "Show Q3 2028" }).click();
+    await expect(page.locator("[data-loading]")).toHaveCount(1);
+    await expect(page.getByTestId("plan-months")).toHaveCSS("opacity", "0.6");
+    release();
+    await expect(page.getByTestId("plan-title")).toHaveText("Q3 2028");
+    await expect(page.locator("[data-loading]")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Show Q1 2028" })).toBeVisible();
   });
 
   test("each filter is one box that reads App: All, as tall as the buttons beside it and on one line", async ({
@@ -144,7 +233,7 @@ test.describe("the plan on screen", () => {
     await expect(boxes[2]!).toHaveCount(0);
     for (const box of boxes.slice(0, 2)) {
       const h = (await box.boundingBox())!.height;
-      expect(Math.round(h), "box height").toBe(wide ? 28 : 44);
+      expect(Math.round(h), "box height").toBe(wide ? 32 : 44);
     }
     const middles = await Promise.all(
       [boxes[0]!, boxes[1]!, page.getByRole("link", { name: "Next quarter" }), counts(page)].map(
@@ -210,16 +299,18 @@ test.describe("the plan on screen", () => {
       const rows = await cards(page).evaluateAll((els) =>
         els.map((e) => {
           const r = e.getBoundingClientRect();
-          const at = (s: string) => Math.round(e.querySelector(s)!.getBoundingClientRect().left);
+          const left = (x: Element) => Math.round(x.getBoundingClientRect().left);
           return {
             h: Math.round(r.height),
-            stage: at("div:not(.absolute):not(.static)"),
-            move: at("button[aria-label^='Move']"),
+            stage: left([...e.querySelectorAll("span")].find((s) => s.textContent === "Idea")!),
+            step: left(e.querySelector("[aria-label^='Write']")!),
+            move: left(e.querySelector("button[aria-label^='Move']")!),
           };
         }),
       );
       expect(Math.max(...rows.map((r) => r.h)), "one line each").toBeLessThan(56);
       expect(new Set(rows.map((r) => r.stage)).size, "stage column").toBe(1);
+      expect(new Set(rows.map((r) => r.step)).size, "next step column").toBe(1);
       expect(new Set(rows.map((r) => r.move)).size, "Move column").toBe(1);
     }
 
@@ -430,7 +521,7 @@ test.describe("planning an idea again", () => {
   test("this month and the months after it offer a new idea, and the form begins with today", async ({
     page,
   }) => {
-    await page.goto("/plan");
+    await page.goto("/plan?view=board");
     await ready(page);
     const add = column(page, thisMonth()).getByRole("button", {
       name: `Add idea to ${monthTitle(thisMonth())}`,
@@ -595,7 +686,7 @@ test.describe("the side panel", () => {
 
   test("a saved idea closes the panel and is marked in its month until the next action", async ({ page }) => {
     const month = thisMonth();
-    await page.goto("/plan");
+    await page.goto("/plan?view=board");
     await ready(page);
     await page.getByRole("button", { name: `Add idea to ${monthTitle(month)}` }).click();
     await expect(newIdea(page)).toBeFocused();
@@ -621,7 +712,7 @@ test.describe("the side panel", () => {
   test("an idea saved for a month the plan does not show can be shown from the confirmation", async ({
     page,
   }) => {
-    await page.goto("/plan");
+    await page.goto("/plan?view=board");
     await ready(page);
     await page.getByRole("button", { name: "New idea" }).click();
     await newIdea(page).click();
@@ -686,7 +777,7 @@ test.describe("from an idea to a post", () => {
       .getByLabel(/Topics, separated/)
       .fill("Black Friday, tips");
     await panel(page).getByRole("button", { name: "Save idea" }).click();
-    const saved = column(page, "none").getByTestId("idea");
+    const saved = lane(page, "idea").getByTestId("idea");
     await expect(saved).toContainText("Black Friday stock tips");
     await expect(saved).toContainText("Gridora");
 
@@ -699,7 +790,7 @@ test.describe("from an idea to a post", () => {
 
     await page.goto("/plan");
     await ready(page);
-    await expect(card(page, "Black Friday stock tips").getByText("Drafting", { exact: true })).toBeVisible();
+    await expect(lane(page, "drafting").getByTestId("idea")).toContainText("Black Friday stock tips");
     await card(page, "Black Friday stock tips")
       .getByRole("button", { name: "Black Friday stock tips", exact: true })
       .click();
@@ -812,10 +903,14 @@ for (const theme of THEMES) {
   test.describe(`accessibility in ${theme} mode`, () => {
     test.beforeEach(planned);
 
-    for (const view of ["board", "list", "year"]) {
+    for (const view of ["stages", "board", "list", "year"]) {
       test(`the ${view} has no serious accessibility problems and no sideways scroll`, async ({ page }) => {
         await openInTheme(page, `/plan?view=${view}&month=2028-03`, theme);
         await expect(cards(page).first()).toBeVisible();
+        await page.screenshot({
+          path: `test-results/plan/${test.info().project.name}-${theme}-${view}.png`,
+          fullPage: true,
+        });
         expect(await seriousViolations(page)).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
           true,

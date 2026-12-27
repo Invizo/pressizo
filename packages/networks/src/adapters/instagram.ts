@@ -154,6 +154,23 @@ export function createInstagramAdapter(deps: AdapterDeps): NetworkAdapter {
       return { remoteId: id, url: detail?.body?.permalink ?? null };
     },
 
+    commentRepeatable: false,
+    async comment(creds, _target, remoteId, text): Promise<string> {
+      const res = await http.call(
+        url(`/${remoteId}/comments`),
+        { method: "POST", headers: graphHeaders(creds), json: { message: text } },
+        creds,
+      );
+      const id = String(res.body?.id ?? "");
+      if (!id)
+        throw new PermanentError(
+          "Instagram accepted the comment but did not return its id",
+          res.status,
+          "rejected",
+        );
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       const res = await http.call(
         url(`/${target.externalId}/media?fields=id,caption,timestamp,permalink&limit=25`),

@@ -107,6 +107,16 @@ describe("your website, on Integrations", () => {
     expect(screen.getByText(websiteText.siteFirst)).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
   });
+  it("says that the websites get no posts while access is paused", () => {
+    render(<YourWebsite keys={1} paused canManage ready />);
+    expect(screen.getByText(websiteText.readersPaused)).toBeTruthy();
+    cleanup();
+    render(<YourWebsite keys={0} paused canManage ready />);
+    expect(screen.queryByText(websiteText.readersPaused)).toBeNull();
+    cleanup();
+    render(<YourWebsite keys={1} paused canManage={false} ready />);
+    expect(screen.queryByText(websiteText.readersPaused)).toBeNull();
+  });
   it("tells everybody else who can do it, without a number", () => {
     render(<YourWebsite keys={2} canManage={false} ready />);
     expect(screen.getByText(websiteText.ownerConnects)).toBeTruthy();

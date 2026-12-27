@@ -1,4 +1,5 @@
 import { followerSnapshots, metricSnapshots, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { clicksOf } from "@studio/core/links/short-links";
 import type { GuardSession } from "@studio/core/rbac/authorize";
 import { dayIn } from "@studio/core/schedule/slots";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
@@ -38,6 +39,8 @@ export type TopPost = {
   window: "1h" | "24h" | "7d";
   engagement: number;
   impressions: number | null;
+  /** Clicks on this post's short links; null when it was sent without any. */
+  clicks: number | null;
   /** Every number the network provided, under its own name. */
   rows: { key: string; label: string; value: number }[];
 };
@@ -126,6 +129,10 @@ export async function engagementFor(
               rows.map((r) => r.d.id),
             ),
           );
+  const clicks = await clicksOf(
+    db,
+    rows.map((r) => r.d.id),
+  );
   const latest = new Map<string, (typeof snaps)[number]>();
   for (const s of snaps) {
     const cur = latest.get(s.deliveryId);
@@ -186,6 +193,7 @@ export async function engagementFor(
         window: snap.window,
         engagement: read.engagement,
         impressions: read.impressions,
+        clicks: clicks.get(d.id) ?? null,
         rows: read.rows,
       });
     }

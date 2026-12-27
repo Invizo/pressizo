@@ -3,11 +3,12 @@
 import type { PlanKind } from "@studio/core/plan/access";
 import type { Stage } from "@studio/core/plan/stage";
 import { Badge, Button } from "@studio/ui";
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
-import { draftText, planText as t } from "../../lib/plan-text";
+import { useId, useState, type FormEvent, type RefObject } from "react";
+import { autopilotText, draftText, planText as t } from "../../lib/plan-text";
+import type { AutopilotNote } from "./autopilot-model";
 import { draftTargets } from "./draft-model";
 import type { AiChoice } from "../ai/use-ai-choice";
-import { DraftWithAi, savedNotice, type DraftContext, type SavedDraft } from "./draft-with-ai";
+import type { DraftContext, SavedDraft } from "./draft-with-ai";
 import { IdeaEditor, type IdeaEditorHandle } from "./idea-editor";
 import { ideaBody, IdeaFields, type IdeaDraft } from "./idea-fields";
 
@@ -35,6 +36,8 @@ export type IdeaItem = {
   socialPostId: string | null;
   socialState: string | null;
   skillId: string | null;
+  /** What Autopilot does with it; null where it has no part in it. */
+  autopilot: AutopilotNote | null;
   author: string;
 };
 
@@ -73,6 +76,9 @@ export const draftOf = (i: IdeaItem): IdeaDraft => ({
   topics: i.topics.join(", "),
   skill: i.skillId ?? "",
 });
+
+export const blogHref = (id: string) => `/posts/${id}`;
+export const socialHref = (id: string) => `/compose?post=${id}`;
 
 /** The id of an idea's element on the page. */
 export const ideaElement = (id: string) => `idea-${id}`;
@@ -144,6 +150,7 @@ export function OpenIdea({
   call,
   edit,
   setEdit,
+  onWrite,
   onDone,
 }: {
   idea: IdeaItem;
@@ -158,14 +165,14 @@ export function OpenIdea({
   /** The change being written, kept by the page, so closing the panel loses nothing. */
   edit: IdeaDraft | null;
   setEdit: (draft: IdeaDraft | null) => void;
+  /** Opens the screen that writes the post with AI. */
+  onWrite: () => void;
   onDone: Done;
 }) {
   const uid = useId();
   // The notice of the page is behind the panel, so a refusal is shown here.
   const [refusal, setRefusal] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const aiButton = useRef<HTMLButtonElement>(null);
   const disabled = busy !== null;
 
   if (edit) {
@@ -219,6 +226,11 @@ export function OpenIdea({
     );
   }
 
+  const saveAutopilot = async (value: boolean | null) => {
+    setRefusal("");
+    if (await call(`autopilot-${i.id}`, "PATCH", `/api/ideas/${i.id}`, { autopilot: value }, setRefusal))
+      onDone(value === false ? autopilotText.willNotWrite : autopilotText.willWrite);
+  };
   const targets = drafting.ai ? draftTargets(i, can) : [];
   const forBlog = can.blog && i.kind !== "social";
   const skill = drafting.skills.find((s) => s.id === i.skillId);
@@ -242,14 +254,8 @@ export function OpenIdea({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {i.postId || i.socialPostId ? (
-        <p className="flex flex-wrap gap-x-5 gap-y-1">
-          {i.postId ? <Linked href={`/posts/${i.postId}`} label={t.openBlog} state={i.postState} /> : null}
-          {i.socialPostId ? (
-            <Linked href={`/compose?post=${i.socialPostId}`} label={t.openSocial} state={i.socialState} />
-          ) : null}
-        </p>
-      ) : null}
+      <PostLinks idea={i} />
+      {i.autopilot ? <Autopilot note={i.autopilot} disabled={disabled} save={saveAutopilot} /> : null}
       <Refusal reason={refusal} />
       <div className="flex flex-wrap items-center gap-2">
         {can.social && i.kind !== "blog" && !i.socialPostId ? (
@@ -279,12 +285,7 @@ export function OpenIdea({
           <span className="text-xs text-text-2">{t.blogNeedsApp}</span>
         )}
         {targets.length > 0 ? (
-          <Button
-            ref={aiButton}
-            disabled={disabled}
-            aria-expanded={aiOpen}
-            onClick={() => setAiOpen((open) => !open)}
-          >
+          <Button disabled={disabled} onClick={onWrite}>
             {draftText.open}
           </Button>
         ) : null}
@@ -312,35 +313,58 @@ export function OpenIdea({
           </Button>
         )}
       </div>
-      {aiOpen && drafting.ai && targets.length > 0 ? (
-        <DraftWithAi
-          idea={i}
-          targets={targets}
-          context={{ ...drafting, ai: drafting.ai }}
-          busy={disabled}
-          save={(target, body) =>
-            call(
-              `ai-${i.id}`,
-              "POST",
-              `/api/ideas/${i.id}/${target === "blog_post" ? "to-post" : "to-social"}`,
-              body,
-              setRefusal,
-            )
-          }
-          onSaved={(saved) => {
-            setAiOpen(false);
-            const { tone, text } = savedNotice(saved);
-            onDone(text, tone);
-          }}
-          onClose={() => {
-            setAiOpen(false);
-            aiButton.current?.focus();
-          }}
-        />
-      ) : null}
     </div>
   );
 }
+
+/** What Autopilot does with an idea, and the choice about it. */
+function Autopilot({
+  note,
+  disabled,
+  save,
+}: {
+  note: AutopilotNote;
+  disabled: boolean;
+  save: (value: boolean | null) => void;
+}) {
+  const { action } = note;
+  return (
+    <section
+      aria-label={autopilotText.heading}
+      data-testid="idea-autopilot"
+      className="grid gap-2 border-y border-border py-3"
+    >
+      <p className={`max-w-[75ch] text-sm ${note.tone === "failed" ? "text-crit" : "text-text"}`}>
+        {note.text}
+      </p>
+      {action || note.mayLeaveOut ? (
+        <div className="flex flex-wrap gap-2">
+          {action ? (
+            <Button disabled={disabled} onClick={() => save(action.value)}>
+              {action.word}
+            </Button>
+          ) : null}
+          {note.mayLeaveOut ? (
+            <Button variant="plain" disabled={disabled} onClick={() => save(false)}>
+              {autopilotText.leaveOut}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** The posts already made from an idea. */
+export const PostLinks = ({ idea: i }: { idea: IdeaItem }) =>
+  i.postId || i.socialPostId ? (
+    <p className="flex flex-wrap gap-x-5 gap-y-1">
+      {i.postId ? <Linked href={blogHref(i.postId)} label={t.openBlog} state={i.postState} /> : null}
+      {i.socialPostId ? (
+        <Linked href={socialHref(i.socialPostId)} label={t.openSocial} state={i.socialState} />
+      ) : null}
+    </p>
+  ) : null;
 
 /** The post made from an idea, with where it stands. */
 function Linked({ href, label, state }: { href: string; label: string; state: string | null }) {

@@ -58,6 +58,8 @@ describe("social posts for tools", () => {
       link: "https://example.com/news",
       fileIds: [photo.id],
       versions: { x: { text: "Out now" } },
+      firstComment: "The full list is on our site.",
+      shortLinks: true,
     });
     expect(made).toMatchObject({ status: "draft", scheduledAt: null, problems: [] });
     expect(JSON.stringify(made)).not.toContain("New release");
@@ -74,7 +76,9 @@ describe("social posts for tools", () => {
       text: stored.post.mainText,
       versions: stored.post.variants,
       files: [{ id: photo.id, name: "photo.jpg" }],
-      accounts: [{ id: x, network: "x", status: "pending" }],
+      accounts: [{ id: x, network: "x", status: "pending", firstComment: null, clicks: null }],
+      firstComment: "The full list is on our site.",
+      shortLinks: true,
       revision: made.revision,
     });
 
@@ -86,7 +90,11 @@ describe("social posts for tools", () => {
     });
     expect(changed.revision).not.toBe(read.revision);
     expect((await postById(fx, made.id)).mainText).toBe("It is out");
-    expect((await postById(fx, made.id)).link).toBe("https://example.com/news");
+    expect(await postById(fx, made.id)).toMatchObject({
+      link: "https://example.com/news",
+      firstComment: "The full list is on our site.",
+      shortLinks: true,
+    });
 
     tick();
     const second = await draft(owner, []);

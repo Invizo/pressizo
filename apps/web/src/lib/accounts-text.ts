@@ -16,6 +16,13 @@ export const accountsText = {
   leadCount: (accounts: number, networks: number) =>
     `${accounts === 1 ? "1 account" : `${accounts} accounts`} on ${networks === 1 ? "1 network" : `${networks} networks`}.`,
   leadAllPost: (accounts: number) => (accounts === 1 ? "It can post." : "All of them can post."),
+  leadPaused: (paused: number, accounts: number) =>
+    accounts === 1
+      ? "Its queue is paused, so posts wait."
+      : paused === accounts
+        ? "All queues are paused, so posts wait."
+        : `${paused} of ${accounts} queues ${paused === 1 ? "is" : "are"} paused, so posts wait there.`,
+  openQueue: "Open the queue",
   needsSignIn: (name: string, network: string) => `${name} on ${network} needs a new sign-in`,
   // the list
   tableLabel: "Networks and accounts",

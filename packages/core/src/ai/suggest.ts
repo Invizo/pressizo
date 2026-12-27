@@ -42,6 +42,16 @@ const bodySchema = z.object({
   app: z.string().min(1).max(100).optional(),
 });
 
+const count = (n: number) => n.toLocaleString("en-US");
+/** What the person can do about a request that was refused, by the field that did not fit. */
+const INVALID: Record<string, string> = {
+  text: `The text is too long: AI takes up to ${count(AI_LIMITS.textChars)} characters.`,
+  instruction: `Your message is too long: keep it under ${count(AI_LIMITS.instructionChars)} characters.`,
+  skill: `The writing skill is too long: keep it under ${count(AI_LIMITS.skillChars)} characters.`,
+  turns: "The chat has become too long. Close it and start a new one.",
+  model: "Choose another model in the model menu.",
+};
+
 /**
  * POST /api/ai/suggest, after the route's guard. Reads the action, the person's instruction and the text from
  * the request; adds only the fixed instruction; calls the provider with the signed-in member's own key.
@@ -59,7 +69,7 @@ export async function handleSuggest(
     return refused(
       422,
       "invalid",
-      "This could not be sent. Keep the text under 20,000 characters and a message under 1,000. If the chat has become long, close it and start a new one.",
+      `Nothing was sent. ${INVALID[String(parsed.error.issues[0]?.path[0])] ?? "Reload the page and try again."}`,
     );
   }
   const input = parsed.data;

@@ -382,3 +382,57 @@ test("only the chosen files show, picked from the library in a dialog", async ({
     await forget();
   }
 });
+
+test("a first comment is kept with the draft and shown under the networks that get it", async ({ page }) => {
+  await open(page);
+  await pick(page, "Gridora on X");
+  await pick(page, "Gridora on Instagram");
+  await page.getByLabel("Post text").fill("New opening hours");
+  await page.getByLabel("First comment", { exact: true }).fill("The full list is on our site.");
+  await expect(page.getByTestId("preview-comment-x")).toContainText("The full list is on our site.");
+  await expect(page.getByTestId("comment-left-out")).toContainText("Not added on Instagram");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "First comment" })).toHaveValue(
+    "The full list is on our site.",
+  );
+});
+
+test("a failed first comment is tried again alone, and a short link leads on and counts the click", async ({
+  page,
+  browser,
+}) => {
+  const postId = await withDb(async (sql) => {
+    const [post] = await sql`
+      insert into social_posts (main_text, status, author_name, first_comment, short_links)
+      values ('Release notes are up', 'published', 'Owner', 'Read them here', true) returning id`;
+    const [x] = await sql`select id from social_accounts where external_id = 'e2e-x'`;
+    const [d] = await sql`
+      insert into social_deliveries (social_post_id, account_id, status, remote_id, published_at, comment_status, comment_error)
+      values (${post!.id}, ${x!.id}, 'published', '1', now(), 'failed', 'X refused the comment.') returning id`;
+    await sql`delete from short_links where code = 'e2eCode'`;
+    await sql`insert into short_links (code, target, delivery_id) values ('e2eCode', 'https://example.com/notes', ${d!.id})`;
+    return post!.id as string;
+  });
+  const reader = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const answer = await reader.request.get("/l/e2eCode", {
+    maxRedirects: 0,
+    headers: { "user-agent": "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15" },
+  });
+  expect(answer.status()).toBe(302);
+  expect(answer.headers().location).toBe("https://example.com/notes");
+  await reader.close();
+
+  await open(page, `/compose?post=${postId}`);
+  const x = page.getByTestId("delivery-x");
+  await expect(x).toContainText("1 click on the short links");
+  await expect(x).toContainText("First comment not added: X refused the comment.");
+  expect(await seriousViolations(page)).toEqual([]);
+  await x.getByRole("button", { name: "Try the comment again on Gridora on X" }).click();
+  await expect(x).toContainText("First comment: waiting to be added");
+  const rows = await withDb((sql) => sql`select status, comment_status from social_deliveries`);
+  expect(rows).toEqual([expect.objectContaining({ status: "published", comment_status: "waiting" })]);
+});

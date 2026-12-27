@@ -16,7 +16,7 @@ import type { NetworkId } from "@studio/networks/media-limits";
 import { mockControl } from "../../../../tools/mock-servers/src/client";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import { createBoss, registerJobs } from "./index";
-import { SOCIAL_PUBLISH_SWEEP, socialPublishJobs } from "./social-publish";
+import { SOCIAL_COMMENT, SOCIAL_PUBLISH_SWEEP, socialPublishJobs } from "./social-publish";
 
 let fx: PublishFixture;
 let boss: PgBoss;
@@ -39,13 +39,14 @@ beforeEach(async () => {
   fx.auth.clock.now = new Date();
 });
 
-async function queued(account: string, text: string) {
+async function queued(account: string, text: string, firstComment: string | null = null) {
   const saved = await saveSocialPost(fx.publish, fx.ownerGuard, {
     mainText: text,
     link: null,
     mediaIds: [],
     variants: {},
     accountIds: [account],
+    firstComment,
   });
   if (!saved.ok) throw new Error(saved.message);
   const q = await queueSocialPost(fx.publish, fx.ownerGuard, saved.id, { at: null });
@@ -116,7 +117,7 @@ describe("social publishing jobs on pg-boss", () => {
     const names = await registerJobs(boss, ctx, socialPublishJobs({ sleep: async () => {} }), {
       pollingIntervalSeconds: 1,
     });
-    expect(names).toEqual([SOCIAL_PUBLISH_SWEEP, "social-publish-delivery"]);
+    expect(names).toEqual([SOCIAL_PUBLISH_SWEEP, "social-publish-delivery", SOCIAL_COMMENT]);
     const { delivery } = await queued(x, "Sent by the worker");
     await boss.send(SOCIAL_PUBLISH_SWEEP);
     await boss.send(SOCIAL_PUBLISH_SWEEP);
@@ -128,6 +129,36 @@ describe("social publishing jobs on pg-boss", () => {
     await boss.send(SOCIAL_PUBLISH_SWEEP);
     await new Promise((r) => setTimeout(r, 2500));
     expect(await control.posted()).toHaveLength(1);
+  });
+
+  it("a later sweep adds the first comment once", async () => {
+    const x = await fx.connect("x");
+    const { delivery } = await queued(x, "With a comment", "More in the guide.");
+    await boss.send(SOCIAL_PUBLISH_SWEEP);
+    await until(
+      () => deliveryById(fx, delivery.id),
+      (r) => r.status === "published",
+    );
+    await boss.send(SOCIAL_PUBLISH_SWEEP);
+    const row = await until(
+      () => deliveryById(fx, delivery.id),
+      (r) => r.commentStatus === "published",
+    );
+    expect(row.commentStatus).toBe("published");
+    expect(await control.posted()).toHaveLength(2);
+    const again = await boss.send(SOCIAL_PUBLISH_SWEEP);
+    const sweep = await until(
+      () => boss.getJobById(SOCIAL_PUBLISH_SWEEP, again!),
+      (job) => job?.state === "completed",
+    );
+    expect(sweep?.state).toBe("completed");
+    // Whatever that sweep queued has run too.
+    const open = await until(
+      async () => (await boss.findJobs(SOCIAL_COMMENT)).filter((job) => job.state !== "completed"),
+      (jobs) => jobs.length === 0,
+    );
+    expect(open).toEqual([]);
+    expect(await control.posted()).toHaveLength(2);
   });
 });
 

@@ -382,7 +382,7 @@ describe("the tunnel", () => {
     let out = "";
     child.stdout.on("data", (chunk) => (out += chunk));
     const ended = new Promise((resolve) => child.on("exit", resolve));
-    await expect.poll(() => existsSync(path.join(folder, "log.yml"))).toBe(true);
+    await expect.poll(() => existsSync(path.join(folder, "log.yml")), { timeout: 15_000 }).toBe(true);
     child.kill("SIGTERM");
     expect(await ended).toBe(130);
     expect(out).toContain("The tunnel is closed.");

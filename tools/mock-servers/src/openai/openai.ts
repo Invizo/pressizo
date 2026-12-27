@@ -58,6 +58,13 @@ export function mockCompletion(instructions: string, input: string): string {
     const title = input.trim().split("\n")[0] ?? "";
     return `Title: ${title}\nDescription: Suggestion for: ${title}\n\nSuggestion: ${input.trim()}`;
   }
+  const first = input.trim().split("\n")[0] ?? "";
+  if (instructions.startsWith("Write an outline"))
+    return `## Open with ${first}\nSay why it matters.\n\n## Show how\nGo step by step.\n\n## Close\nSay what to do next.`;
+  if (instructions.startsWith("Suggest 6 ideas"))
+    return ["Start with", "Mistakes in", "A checklist for"]
+      .map((lead, i) => `${i + 1}. ${lead} ${first}: What to write about ${first}.`)
+      .join("\n");
   const words = input.trim().split(/\s+/).filter(Boolean);
   if (/shorter|shorten/i.test(instructions))
     return words.slice(0, Math.max(1, Math.ceil(words.length / 2))).join(" ");

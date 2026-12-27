@@ -3,7 +3,7 @@
 Claude and other tools can read and change what you can read and change in the Studio. There are two ways in with the
 same operations and the same rules:
 
-- **MCP** at `/mcp`, for Claude Code, the Claude apps and other MCP clients.
+- **MCP** at `/mcp`, for Claude, ChatGPT, Codex, Grok, Muse and other MCP clients.
 - **The REST API** at `/api/v1`, for scripts and other services. `/api/v1/openapi.json` describes it for machines.
 
 A website that only shows posts does not use either. It has a key of its own: [docs/website-api.md](website-api.md).
@@ -59,18 +59,39 @@ whatever that setting says, except while it is "Nobody". You can always end it, 
 | Ended   | 401, for good. The code never works again.                                                 |
 | Changed | Less applies to the next call. For more, the tool signs in again and the member allows it. |
 
-## Connect Claude
+## Connect an AI tool
 
-The API & MCP page shows these steps with the address of the connection.
+The API & MCP page shows the steps of each tool with the address of the connection. They are kept in
+`apps/web/src/lib/ai-tools.ts`. `https://studio.example.com/mcp/<code>` stands for that address here.
 
-**Claude Code**
+These run on your computer, so they also work with a Studio on `localhost`:
 
-1. Run `claude mcp add --transport http pressizo https://studio.example.com/mcp/<code>`.
-2. Run `/mcp` in Claude Code, choose pressizo and sign in. The browser opens the Studio, where you choose what Claude
-   may do.
+| Tool        | How                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `claude mcp add --transport http pressizo <address>`, then `/mcp` in Claude Code                              |
+| Codex       | `codex mcp add pressizo --url <address>`. It opens the browser to sign in; if not: `codex mcp login pressizo` |
+| Grok Build  | `grok mcp add --transport http pressizo <address>`, then `grok mcp login pressizo`                            |
+| Gemini CLI  | `gemini mcp add --scope user --transport http pressizo <address>`, then `/mcp auth pressizo` in it            |
+| Cursor      | `{"mcpServers":{"pressizo":{"url":"<address>"}}}` in `~/.cursor/mcp.json`                                     |
+| VS Code     | **MCP: Add Server** in the Command Palette, HTTP, the address                                                 |
+| Antigravity | Plugins, Installed, MCP Servers, **Add MCP Server**, Custom, the address, **Add**, **Authenticate**           |
+| Raycast     | **Install MCP Server**, HTTP, the address. Needs Raycast Pro                                                  |
 
-**Claude on the web, desktop and phone**: add the address as a custom connector and sign in. These apps call the Studio from
-Anthropic's servers, so the Studio needs a public address with https. A Studio on `localhost` works with Claude Code only.
+These connect from their maker's servers, so the Studio needs a public address with https:
+
+| Tool          | How                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| Claude apps   | Settings, Connectors, add a custom connector, the address                                               |
+| ChatGPT       | chatgpt.com/plugins, plus button, **Add custom MCP server**, the address, OAuth, **Create as a plugin** |
+| Grok          | grok.com/connectors, **New Connector**, Custom, the address                                             |
+| Muse          | Ask in a chat: "Help me connect the Pressizo MCP server at `<address>` using OAuth 2.0"                 |
+| Perplexity    | Plugins, **Add custom**, **Add MCP connector**, Remote, the address, OAuth, Streamable HTTP             |
+| Manus         | Settings, Connectors, **Create**, Custom MCP, HTTP, the address                                         |
+| Notion agents | Turn on custom MCP servers in Settings, Connections, Manage. Then add one in the agent's settings       |
+
+**Any other MCP client** can connect with the address when it speaks Streamable HTTP and signs in with OAuth, PKCE (S256)
+and no client secret. It introduces itself with a metadata document or registers at `/oauth/register`. A client whose
+document prefers a signed key, as ChatGPT's does, is accepted when the document also lists `none`.
 
 **What was tried**: on 23 December 2026 Claude Code 2.1.352 was connected to a Studio on `http://localhost:3100` with the
 command of step 1 and nothing else.
@@ -86,7 +107,11 @@ command of step 1 and nothing else.
 That was the address without a code. It still works for tools that were connected with it, and for a member who may create
 their own connection. The page shows such tools as "Apps connected without a code".
 
-The apps of Claude on the web, desktop and phone have not been tried yet, because no Studio has a public address.
+What was tried, on 27 December 2026:
+
+- **Signed in to a Studio on localhost:** Codex 0.180.0 and Grok Build 1.0.116, with their real command line programs. Both came back with a working entry.
+- **Command only, without signing in:** Gemini CLI. It accepts the line and stores the entry.
+- **Not tried with a Studio:** ChatGPT, Grok, Muse, Antigravity, Cursor, Manus, Notion agents, Perplexity, Raycast and VS Code. Their steps follow what the makers publish, and for Muse, Manus, Notion and Raycast what Buffer publishes for its own MCP server. ChatGPT's way of introducing itself is covered by `oauth.int.test.ts`.
 
 ## Scripts
 
@@ -423,6 +448,8 @@ Checks a text with its files against the rules of the chosen accounts' networks:
 | `text` | string | The text. Each network has its own limit: check_social_post. |
 | `accountIds` | list of string | IDs of the social accounts to post to, from list_social_accounts. |
 | `link` (optional) | string or null | A web address to share with the post, or null for none. |
+| `firstComment` (optional) | string or null | A comment each account adds under its own post right after it is published, or null for none. Networks this Studio may not comment on get the post without it. |
+| `shortLinks` (optional) | boolean | Send the link, and addresses in the first comment, as short links of this Studio that count clicks. |
 | `fileIds` (optional) | list of string | IDs of images or a video from Files, in the order they are shown. |
 | `versions` (optional) | object | Own versions per network. A network without one gets the main text. |
 
@@ -437,6 +464,8 @@ Saves a draft. Nothing is sent. The answer names what a network would refuse. Th
 | `text` | string | The text. Each network has its own limit: check_social_post. |
 | `accountIds` (optional) | list of string | IDs of the social accounts to post to, from list_social_accounts. |
 | `link` (optional) | string or null | A web address to share with the post, or null for none. |
+| `firstComment` (optional) | string or null | A comment each account adds under its own post right after it is published, or null for none. Networks this Studio may not comment on get the post without it. |
+| `shortLinks` (optional) | boolean | Send the link, and addresses in the first comment, as short links of this Studio that count clicks. |
 | `fileIds` (optional) | list of string | IDs of images or a video from Files, in the order they are shown. |
 | `versions` (optional) | object | Own versions per network. A network without one gets the main text. |
 
@@ -453,6 +482,8 @@ Changes the given fields of a draft and leaves the others. Only drafts can be ch
 | `text` (optional) | string | The text. Each network has its own limit: check_social_post. |
 | `accountIds` (optional) | list of string | Replaces the chosen accounts. |
 | `link` (optional) | string or null | A web address to share with the post, or null for none. |
+| `firstComment` (optional) | string or null | A comment each account adds under its own post right after it is published, or null for none. Networks this Studio may not comment on get the post without it. |
+| `shortLinks` (optional) | boolean | Send the link, and addresses in the first comment, as short links of this Studio that count clicks. |
 | `fileIds` (optional) | list of string | Replaces the attached files, in this order. |
 | `versions` (optional) | object | Replaces all versions per network. |
 

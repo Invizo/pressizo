@@ -29,6 +29,7 @@ export const MOST_ON_A_PAGE = 100;
 const SENDING_MS = 30_000;
 const DAY_SECONDS = 86_400;
 
+export const LIMIT_MESSAGE = `"limit" has to be a whole number from 1 to ${MOST_ON_A_PAGE}.`;
 const bad = (message: string) => refusal(400, "invalid_input", message);
 const tagOf = (content: string) =>
   `"${createHash("sha256").update(content).digest("base64url").slice(0, 27)}"`;
@@ -94,8 +95,7 @@ export function answerPosts(deps: WebsiteDeps, request: Request, app: string): P
     const query = new URL(request.url).searchParams;
     const wanted = query.get("limit");
     const limit = wanted === null ? PAGE_SIZE : /^\d{1,3}$/.test(wanted) ? Number(wanted) : 0;
-    if (limit < 1 || limit > MOST_ON_A_PAGE)
-      return bad(`"limit" has to be a whole number from 1 to ${MOST_ON_A_PAGE}.`);
+    if (limit < 1 || limit > MOST_ON_A_PAGE) return bad(LIMIT_MESSAGE);
     const sent = query.get("cursor");
     const after = sent === null ? null : readCursor(deps.secret, app, sent);
     if (sent !== null && !after)

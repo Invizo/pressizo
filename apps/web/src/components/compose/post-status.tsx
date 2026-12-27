@@ -42,14 +42,14 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
     return () => clearInterval(timer);
   }, [load]);
 
-  async function retry(accountId: string) {
-    setRetrying(accountId);
+  async function retry(accountId: string, what: "post" | "comment" = "post") {
+    setRetrying(`${what}-${accountId}`);
     setRetryError(null);
     try {
       const res = await fetch(`/api/social/posts/${postId}/retry`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify({ accountId }),
+        body: JSON.stringify(what === "comment" ? { accountId, comment: true } : { accountId }),
         credentials: "same-origin",
       });
       const data = await res.json().catch(() => ({}));
@@ -120,6 +120,30 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
                   {t.viewPost}
                 </a>
               ) : null}
+              {d.clicks !== null ? (
+                <p className="text-sm tabular-nums text-text" data-testid={`clicks-${d.network}`}>
+                  {t.clicks(d.clicks)}
+                </p>
+              ) : null}
+              {d.comment ? (
+                <div className="grid gap-1" data-testid={`comment-${d.network}`}>
+                  {d.comment.status === "failed" ? (
+                    <p className="text-sm text-crit">{t.commentFailed(d.comment.error ?? t.failed)}</p>
+                  ) : (
+                    <p className="text-sm text-text-2">{t.comment[d.comment.status]}</p>
+                  )}
+                  {d.comment.status === "failed" && canRetry ? (
+                    <Button
+                      className="w-fit"
+                      disabled={retrying !== null}
+                      aria-label={t.commentRetryFor(d.accountName)}
+                      onClick={() => void retry(d.accountId, "comment")}
+                    >
+                      {retrying === `comment-${d.accountId}` ? t.retrying : t.commentRetry}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {d.error ? (
                 <p className="text-sm text-crit">{d.status === "failed" ? `Failed: ${d.error}` : d.error}</p>
               ) : null}
@@ -131,7 +155,7 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
                     aria-label={t.retry(d.accountName)}
                     onClick={() => void retry(d.accountId)}
                   >
-                    {retrying === d.accountId ? t.retrying : t.retry(d.accountName)}
+                    {retrying === `post-${d.accountId}` ? t.retrying : t.retry(d.accountName)}
                   </Button>
                   <p className="text-xs text-text-2">{t.retryHelp}</p>
                 </div>

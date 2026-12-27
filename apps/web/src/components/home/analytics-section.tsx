@@ -289,6 +289,7 @@ function networkBlocks(engagement: Engagement, updated: string): Block[] {
                       ? notProvidedBy(p.network) + " for impressions"
                       : `${count(p.impressions)} impressions`}
                     . Reading after {t.readingWindow[p.window]}.{" "}
+                    {p.clicks === null ? "" : `Short link clicks: ${count(p.clicks)}. `}
                     {p.rows.map((r) => `${r.label}: ${r.value}`).join(", ")}
                   </p>
                 </li>
@@ -304,6 +305,7 @@ function networkBlocks(engagement: Engagement, updated: string): Block[] {
               p.accountName,
               p.engagement,
               p.impressions === null ? notProvidedBy(p.network) : p.impressions,
+              p.clicks ?? t.noShortLinks,
               t.readingWindow[p.window],
               p.rows.map((r) => `${r.label} (${r.key}): ${r.value}`).join(", "),
             ]),

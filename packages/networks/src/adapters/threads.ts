@@ -125,6 +125,30 @@ export function createThreadsAdapter(deps: AdapterDeps): NetworkAdapter {
       return { remoteId: id, url: detail?.body?.permalink ?? null };
     },
 
+    commentRepeatable: false,
+    async comment(creds, target, remoteId, text): Promise<string> {
+      const user = target.externalId;
+      const container = await createContainer(creds, user, {
+        media_type: "TEXT",
+        text,
+        reply_to_id: remoteId,
+      });
+      await waitUntilReady(creds, container);
+      const res = await http.call(
+        url(`/${user}/threads_publish`),
+        { method: "POST", headers: graphHeaders(creds), json: { creation_id: container } },
+        creds,
+      );
+      const id = String(res.body?.id ?? "");
+      if (!id)
+        throw new PermanentError(
+          "Threads accepted the comment but did not return its id",
+          res.status,
+          "rejected",
+        );
+      return id;
+    },
+
     async findRecent(creds, target, since): Promise<RemotePost[]> {
       const query = new URLSearchParams({
         fields: "id,text,timestamp,permalink",

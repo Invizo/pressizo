@@ -403,10 +403,37 @@ describe("a client's metadata document", () => {
     ["it has no return address", documentWith({ redirect_uris: [] })],
     ["one return address is a script", documentWith({ redirect_uris: ["javascript:alert(1)"] })],
     ["it wants a secret", documentWith({ token_endpoint_auth_method: "client_secret_basic" })],
+    ["it only signs with a key", documentWith({ token_endpoint_auth_method: "private_key_jwt" })],
+    [
+      "none of its ways to sign in is the Studio's",
+      documentWith({
+        token_endpoint_auth_method: "private_key_jwt",
+        token_endpoint_auth_methods_supported: ["private_key_jwt", "client_secret_basic"],
+      }),
+    ],
+    [
+      "its list of ways to sign in is no list",
+      documentWith({
+        token_endpoint_auth_method: "private_key_jwt",
+        token_endpoint_auth_methods_supported: "none",
+      }),
+    ],
   ])("is refused when %s", async (_what, answer) => {
     site = answer;
     expect(await state()).toBe("unknown_client");
     expect(await fx.db.select().from(oauthClients)).toEqual([]);
+  });
+
+  it("may prefer a signed key, as ChatGPT does, when it also works without one", async () => {
+    site = documentWith({
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+    });
+    const who = await signIn();
+    const v = verifier();
+    const answer = await consent(who, requestOf(v, { client_id: DOCUMENT }));
+    const code = new URL(answer.body.location!).searchParams.get("code")!;
+    expect((await exchange(code, v, { client_id: DOCUMENT })).status).toBe(200);
   });
 
   it("is kept for an hour, then read again; a document that changed for the worse stops the tool", async () => {

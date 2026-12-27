@@ -1,6 +1,6 @@
 # AI writing help
 
-Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. The Studio sends text only when the person presses Send in the writing help, "Send and draft" on an idea in the plan, or "Make picture" for a cover, and it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. An answer is never saved, scheduled or posted by itself.
+Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. Apart from Autopilot (below), the Studio sends text only when the person presses Send in the writing help, "Send and draft" or "Write the text from this outline" on an idea in the plan, "Find ideas" on the plan, or "Make picture" for a cover, and it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. Outside Autopilot, an answer is never saved, scheduled or posted by itself.
 
 ## Provider calls (confirmed against the official reference, task 6.1)
 
@@ -31,6 +31,28 @@ GLM and Command Code answer 401 before they look at the model, so the check asks
 Draft, Rewrite and Shorten open a chat for one field. `POST /api/ai/suggest` takes the action, the text, the first instruction and `turns`: each answer so far with what the person asked next, at most 20 of them and 60,000 characters. Nothing of the chat is stored; it is gone when the page is left.
 
 With `stream: true` the answer has status 200 and one JSON object per line: `{"text"}` for each piece, then `{"done": true}` or `{"error", "message"}`. An empty line every 15 seconds keeps proxies from closing the connection. Whatever goes wrong before the text is sent is an ordinary answer with its own status. Stop, or leaving the page, ends the call to the provider as well. "Draft with AI" on the plan asks without `stream`, because it needs the whole answer to fill the title, the description and the text.
+
+## Ideas and outlines on the plan
+
+Three actions of the same `POST /api/ai/suggest`, with the same permission, limits and own key. Instructions: `packages/core/src/ai/instructions.ts`. Reading the answers: `packages/core/src/plan/outline.ts`.
+
+| Action           | Asked from                                      | The answer becomes                                      |
+| ---------------- | ----------------------------------------------- | ------------------------------------------------------- |
+| `idea_list`      | "Suggest ideas" on the plan, with a theme       | a list to tick; only ticked ideas are saved, one by one |
+| `blog_outline`   | "Draft an outline" on an idea for a blog post   | headings with a note each, to change before any text    |
+| `social_outline` | "Draft an outline" on an idea for a social post | the same, shorter                                       |
+
+An outline kept for later is part of the idea's own text, below the line `**Outline**`, and counts toward the 2,000 characters an idea can hold. Stop ends the request and keeps nothing.
+
+## Autopilot
+
+A member switches Autopilot on for an app under Content plan, Autopilot. From then on the worker sends planned ideas to the AI with the key of the member who saved the settings last, without anybody pressing Send. Code: `packages/networks/src/autopilot/` and `apps/worker/src/jobs/autopilot.ts`.
+
+- Every minute the worker looks for ideas that are due: planned, not past, for social posts, and at most the chosen number of days (1 to 14) before their day. It writes them one after the other.
+- Before the AI is asked, the worker checks the member's permissions, the accounts, the key, the model and that a posting time is free. A text that is too long for a network is shortened once.
+- The post takes the first free posting time of the planned day (or month) and waits for approval. "It goes out without approval" needs the permission "Schedule without approval" for the member who saves it, and the post still waits when the idea was last changed by someone without that permission.
+- Whatever goes wrong, nothing is published. The idea shows the reason, and its author and the member behind the settings get a notice. A failed idea is tried again only when somebody presses Try again, changes the idea or saves the settings.
+- It writes text only. Instagram, YouTube and every other network that needs a picture or video cannot be chosen, and blog posts are not written.
 
 | Provider     | Pieces                                             | End                                                          | Source                                                                   |
 | ------------ | -------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------ |

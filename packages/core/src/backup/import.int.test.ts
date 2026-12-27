@@ -151,6 +151,17 @@ describe("import a backup", () => {
         expiresAt: new Date("2028-01-01"),
       });
     await session();
+    const out = await queued("went out before", accountId, -HOUR);
+    await fx.db.update(socialPosts).set({ status: "published" }).where(eq(socialPosts.id, out.id));
+    await fx.db
+      .update(socialDeliveries)
+      .set({
+        status: "published",
+        publishedAt: fx.clock.now,
+        commentStatus: "waiting",
+        commentAt: fx.clock.now,
+      })
+      .where(eq(socialDeliveries.socialPostId, out.id));
     const yesterday = await backup();
 
     fx.clock.advance(24 * HOUR);
@@ -168,7 +179,12 @@ describe("import a backup", () => {
 
     expect(await doImport(onServer(yesterday.name!))).toMatchObject({ state: "done", message: null });
 
-    expect(await texts()).toEqual(["goes out in an hour", "goes out next week", "was sent early"]);
+    expect(await texts()).toEqual([
+      "goes out in an hour",
+      "goes out next week",
+      "was sent early",
+      "went out before",
+    ]);
     expect(await fx.db.$count(members, eq(members.id, guest))).toBe(0);
     expect(await fx.db.$count(sessions)).toBe(0);
     const status = async (id: string) =>
@@ -178,6 +194,15 @@ describe("import a backup", () => {
       "queued",
       "missed",
     ]);
+    // Its first comment may be there already, so it is not added a second time by itself.
+    expect(await status(out.id)).toBe("published");
+    expect(
+      (await fx.db.select().from(socialDeliveries).where(eq(socialDeliveries.socialPostId, out.id)))[0],
+    ).toMatchObject({
+      status: "published",
+      commentStatus: "failed",
+      commentError: expect.stringContaining("may be there already"),
+    });
     expect((await fx.db.select().from(posts).where(eq(posts.id, blog!.id)))[0]).toMatchObject({
       status: "failed",
       lastError: expect.stringContaining("not sent"),

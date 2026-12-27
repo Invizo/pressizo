@@ -70,6 +70,8 @@ export type AccountItem = {
   connectedByName: string | null;
   /** Queued posts that wait until the account is connected again. */
   paused: number;
+  /** Someone paused the queue of this account by hand. */
+  queuePaused?: boolean;
 };
 export type AppChoice = {
   slug: string;
@@ -130,20 +132,27 @@ function Lead({ accounts, networks }: { accounts: AccountItem[]; networks: Netwo
     return waiting.some((n) => n.canSetup) ? t.leadSetup : t.leadAsk;
   }
   const lost = accounts.filter((a) => a.status === "reconnect_needed");
+  const paused = accounts.filter((a) => a.queuePaused).length;
   return (
     <>
       {t.leadCount(accounts.length, new Set(accounts.map((a) => a.network)).size)}{" "}
-      {lost.length === 0
-        ? t.leadAllPost(accounts.length)
-        : lost.map((a, i) => (
-            <span key={a.id}>
-              {i > 0 ? " " : ""}
-              <a href={`#${reconnectId(a.id)}`} className="font-medium">
-                {t.needsSignIn(a.name, a.networkName)}
-              </a>
-              .
-            </span>
-          ))}
+      {lost.length === 0 && paused === 0 ? t.leadAllPost(accounts.length) : null}
+      {lost.map((a) => (
+        <span key={a.id}>
+          <a href={`#${reconnectId(a.id)}`} className="font-medium">
+            {t.needsSignIn(a.name, a.networkName)}
+          </a>
+          .{" "}
+        </span>
+      ))}
+      {paused > 0 ? (
+        <>
+          {t.leadPaused(paused, accounts.length)}{" "}
+          <a href="/queue" className="font-medium">
+            {t.openQueue}
+          </a>
+        </>
+      ) : null}
     </>
   );
 }

@@ -38,3 +38,25 @@ export const stageCounts = (ideas: readonly { stage: Stage }[]) =>
   STAGES.filter((s) => s !== "idea")
     .map((stage) => ({ stage, count: ideas.filter((i) => i.stage === stage).length }))
     .filter((c) => c.count > 0);
+
+/** The lanes of the plan by stage. A post that failed waits among the scheduled ones, first and marked. */
+export const LANES = ["idea", "drafting", "scheduled", "published"] as const;
+export type Lane = (typeof LANES)[number];
+export const laneOf = (stage: Stage): Lane => (stage === "failed" ? "scheduled" : stage);
+
+/** Ideas in their lanes: the soonest planned first and those without a month last, but the latest published first. */
+export function arrangeStages<T extends { stage: Stage; plannedOn: string | null }>(
+  ideas: readonly T[],
+): { lane: Lane; ideas: T[] }[] {
+  return LANES.map((lane) => ({
+    lane,
+    ideas: ideas
+      .filter((i) => laneOf(i.stage) === lane)
+      .sort((a, b) => {
+        const failed = Number(b.stage === "failed") - Number(a.stage === "failed");
+        if (failed !== 0) return failed;
+        if (!a.plannedOn || !b.plannedOn) return Number(!a.plannedOn) - Number(!b.plannedOn);
+        return a.plannedOn.localeCompare(b.plannedOn) * (lane === "published" ? -1 : 1);
+      }),
+  }));
+}

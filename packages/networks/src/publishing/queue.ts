@@ -1,4 +1,5 @@
 import { record } from "@studio/core/activity/record";
+import { shortLabel } from "@studio/core/activity/short-label";
 import { socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
 import { notify } from "@studio/core/notifications/notify";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
@@ -230,7 +231,7 @@ export async function rescheduleSocialPost(
     action: "social.rescheduled",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { from: post.scheduledAt?.toISOString() ?? null, to: at.toISOString() },
   });
   return { ok: true, status: waiting ? "waiting_approval" : "queued", scheduledAt: at };
@@ -265,7 +266,7 @@ export async function publishNow(
     action: "social.publish_now",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { accounts: found.deliveries.length, at: now.toISOString(), fromQueue: true },
   });
   return { ok: true };
@@ -309,7 +310,7 @@ export async function toDrafts(
     action: "social.back_to_drafts",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { from: post.status },
   });
   if (post.authorId && post.authorId !== session.member.id)

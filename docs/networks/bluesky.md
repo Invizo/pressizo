@@ -33,6 +33,7 @@ No review. There is nothing to apply for.
 
 ## Things to know
 
+- First comment: works with the app password.
 - Posts are limited to 300 graphemes. Studio counts graphemes, not characters.
 - Images are limited to 1,000,000 bytes each and four per post.
 - The record key comes from the delivery's attempt id, so a retry names the same post instead of creating a second one.

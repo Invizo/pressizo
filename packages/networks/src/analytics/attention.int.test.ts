@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ALERT_KEY } from "@studio/core/backup/alerts";
+import { pauseWebsiteAccess } from "@studio/core/website/keys";
 import {
   apps,
   posts,
@@ -168,6 +169,62 @@ describe("attention list", () => {
       expect(items[1]!.detail).toMatch(/works until .*2 Jan|works until .*Jan 2027/);
       expect((await list(editor)).items).toEqual([]);
     } finally {
+      await fx.auth.db.delete(websiteKeys);
+    }
+  });
+
+  it("names the queues somebody paused in one item, only to people who can resume them", async () => {
+    const x = await fx.connect("x", ["gridora"]);
+    const linkedin = await fx.connect("linkedin", ["gridora"]);
+    const pause = (id: string) =>
+      fx.auth.db.update(socialAccounts).set({ queuePaused: true }).where(eq(socialAccounts.id, id));
+    expect((await list(fx.ownerGuard)).items).toEqual([]);
+    await pause(x);
+    const one = (await list(fx.ownerGuard)).items;
+    expect(one.map((i) => [i.kind, i.id, i.title, i.href])).toEqual([
+      ["queue_paused", "queues", "1 queue is paused", "/queue"],
+    ]);
+    expect(one[0]!.detail).toMatch(/on X\. Posts wait there until it is resumed$/);
+    await pause(linkedin);
+    const both = (await list(fx.ownerGuard)).items;
+    expect(both).toHaveLength(1);
+    expect(both[0]!.title).toBe("2 queues are paused");
+    expect((await list(viewer)).items).toEqual([]);
+    // A lost sign-in is the thing to fix first; the pause of that account is not named beside it.
+    await fx.auth.db
+      .update(socialAccounts)
+      .set({ status: "reconnect_needed" })
+      .where(eq(socialAccounts.id, x));
+    expect((await list(fx.ownerGuard)).items.map((i) => [i.kind, i.title])).toEqual([
+      ["reconnect", expect.any(String)],
+      ["queue_paused", "1 queue is paused"],
+    ]);
+  });
+
+  it("says that website access is paused, when a website has a key", async () => {
+    const actor = {
+      memberId: fx.ownerGuard.member.id,
+      email: "owner@example.com",
+      name: "Owner",
+      ip: null,
+    };
+    await pauseWebsiteAccess(fx.auth.db, actor, true);
+    try {
+      expect((await list(fx.ownerGuard)).items).toEqual([]);
+      await fx.auth.db.insert(websiteKeys).values({
+        name: "Shop",
+        appSlug: "gridora",
+        keyHash: "paused-test",
+        lastFour: "7Qm2",
+        perMinute: 60,
+        expiresAt: new Date(fx.auth.clock.now.getTime() + 300 * 86_400_000),
+      });
+      expect((await list(fx.ownerGuard)).items.map((i) => [i.kind, i.id, i.href])).toEqual([
+        ["website_paused", "website", "/api-and-mcp/website"],
+      ]);
+      expect((await list(editor)).items).toEqual([]);
+    } finally {
+      await pauseWebsiteAccess(fx.auth.db, actor, false);
       await fx.auth.db.delete(websiteKeys);
     }
   });

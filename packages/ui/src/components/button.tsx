@@ -4,17 +4,18 @@ import { cn } from "./cn";
 export type ButtonVariant = "default" | "primary" | "critical" | "plain";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1 min-h-7 text-xs font-medium " +
-  "leading-4 whitespace-nowrap select-none no-underline touch:min-h-tap " +
+  "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1 min-h-8 text-sm font-medium " +
+  "whitespace-nowrap select-none no-underline touch:min-h-tap " +
   "transition-colors duration-(--motion-fast) motion-reduce:transition-none " +
-  "disabled:cursor-not-allowed disabled:bg-pressed disabled:text-text-2 disabled:shadow-none disabled:opacity-70 " +
+  // Not opacity: the words stay readable, and the missing outline says it cannot be pressed.
+  "disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-2 disabled:shadow-none " +
   // Blocked, but still pressable: the press explains what is missing.
-  "aria-disabled:bg-pressed aria-disabled:text-text-2 aria-disabled:shadow-none";
+  "aria-disabled:bg-surface-2 aria-disabled:text-text-2 aria-disabled:shadow-none";
 
 const variants: Record<ButtonVariant, string> = {
   default: "bg-surface text-text shadow-control hover:bg-hover active:bg-pressed",
-  primary: "bg-primary text-on-primary shadow-control hover:bg-primary-hover active:brightness-90",
-  critical: "bg-crit-fill text-white shadow-control hover:brightness-90 active:brightness-75",
+  primary: "bg-primary text-on-primary hover:bg-primary-hover active:brightness-90",
+  critical: "bg-crit-fill text-white hover:brightness-90 active:brightness-75",
   plain: "bg-transparent text-link px-1 shadow-none hover:underline",
 };
 
@@ -39,7 +40,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(base, variants[variant], size === "icon" && "min-w-7 px-1 touch:min-w-tap", className)}
+      className={cn(base, variants[variant], size === "icon" && "min-w-8 px-1 touch:min-w-tap", className)}
       {...props}
     />
   );

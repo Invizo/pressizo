@@ -1,10 +1,10 @@
 /** The content plan works in calendar months, written "yyyy-MM". Arithmetic on them never touches a time zone. */
-export type PlanView = "board" | "list" | "year";
-export const PLAN_VIEWS: readonly PlanView[] = ["board", "list", "year"];
+export type PlanView = "stages" | "board" | "list" | "year";
+export const PLAN_VIEWS: readonly PlanView[] = ["stages", "board", "list", "year"];
 
-/** The view a link asks for. The board is the standard one, also for links to the old quarter and month views. */
+/** The view a link asks for. The stages are the standard one; links to the old quarter and month views get months. */
 export const parseView = (value: string | null | undefined): PlanView =>
-  PLAN_VIEWS.find((v) => v === value) ?? "board";
+  PLAN_VIEWS.find((v) => v === value) ?? (value === "quarter" || value === "month" ? "board" : "stages");
 
 const MONTH = /^(20\d{2})-(0[1-9]|1[0-2])$/;
 const DAY = /^(20\d{2})-(0[1-9]|1[0-2])-(\d{2})$/;
@@ -17,8 +17,8 @@ export function parseMonth(value: string | null | undefined): string | null {
 const toIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
 const fromIndex = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
-/** The board and the list show a quarter. */
-const LENGTH: Record<PlanView, number> = { board: 3, list: 3, year: 12 };
+/** The months and the list show a quarter. The stages show every idea, and keep a quarter for the way back. */
+const LENGTH: Record<PlanView, number> = { stages: 3, board: 3, list: 3, year: 12 };
 
 /** Every month of the quarter or year that `anchor` is in, first to last. */
 export function periodMonths(view: PlanView, anchor: string): string[] {
@@ -109,6 +109,9 @@ export type Plan<T> = {
   count: number;
   /** Ideas planned for a month outside this period. */
   elsewhere: number;
+  /** The nearest month with such an idea, before and after this period. */
+  before: string | null;
+  after: string | null;
 };
 
 /** Sorts ideas into the months of a period. In a month: fixed days in order, then ideas with no fixed day. */
@@ -120,15 +123,18 @@ export function arrangePlan<T extends PlannedFields>(
   const months = periodMonths(view, anchor).map((month) => ({ month, ideas: [] as T[] }));
   const byMonth = new Map(months.map((m) => [m.month, m.ideas]));
   const unplanned: T[] = [];
-  let elsewhere = 0;
+  const outside: string[] = [];
   for (const idea of ideas) {
     if (!idea.plannedOn) unplanned.push(idea);
     else {
-      const list = byMonth.get(idea.plannedOn.slice(0, 7));
+      const month = idea.plannedOn.slice(0, 7);
+      const list = byMonth.get(month);
       if (list) list.push(idea);
-      else elsewhere += 1;
+      else outside.push(month);
     }
   }
+  outside.sort();
+  const first = months[0]!.month;
   for (const m of months)
     m.ideas.sort((a, b) =>
       a.plannedExact !== b.plannedExact
@@ -139,5 +145,12 @@ export function arrangePlan<T extends PlannedFields>(
           ? a.plannedOn!.localeCompare(b.plannedOn!)
           : 0,
     );
-  return { months, unplanned, count: ideas.length - unplanned.length - elsewhere, elsewhere };
+  return {
+    months,
+    unplanned,
+    count: ideas.length - unplanned.length - outside.length,
+    elsewhere: outside.length,
+    before: outside.findLast((month) => month < first) ?? null,
+    after: outside.find((month) => month > first) ?? null,
+  };
 }

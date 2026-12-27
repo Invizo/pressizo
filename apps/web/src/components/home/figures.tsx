@@ -1,5 +1,5 @@
 import type { PublishingNumbers } from "@studio/networks/analytics/numbers";
-import { buttonClasses, cn, TrendDownIcon, TrendUpIcon } from "@studio/ui";
+import { cn, TrendDownIcon, TrendUpIcon } from "@studio/ui";
 import Link from "next/link";
 import { homeText as t } from "../../lib/home-text";
 
@@ -70,7 +70,10 @@ export function Figures({ numbers, pages }: { numbers: PublishingNumbers; pages:
                 {f.value.toLocaleString("en-GB")}
               </p>
               {f.value > 0 && pages.includes(f.href.split("?")[0]!) ? (
-                <Link href={f.href} className={buttonClasses()}>
+                <Link
+                  href={f.href}
+                  className="inline-flex min-h-8 items-center text-link underline touch:min-h-tap"
+                >
                   {f.action}
                 </Link>
               ) : null}

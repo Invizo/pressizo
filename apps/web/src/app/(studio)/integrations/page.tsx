@@ -1,7 +1,7 @@
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { appHoldings } from "@studio/core/apps/remove";
 import { db } from "@studio/core/db/client";
-import { countWorkingKeys } from "@studio/core/website/keys";
+import { countWorkingKeys, websiteAccessPaused } from "@studio/core/website/keys";
 import { apps as appsTable } from "@studio/core/db/schema";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { fixedSiteUrl, getSiteProfile } from "@studio/core/site/store";
@@ -111,9 +111,10 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const now = new Date();
   // With posts on GitHub the repository says which apps there are, so only one that left it can go.
   const removable = rows.filter((a) => canApps && (chosen === "studio" || !a.inSite)).map((a) => a.slug);
-  const [holdings, keys] = await Promise.all([
+  const [holdings, keys, paused] = await Promise.all([
     appHoldings(database, removable, now),
     chosen === "studio" ? countWorkingKeys(database, now) : 0,
+    chosen === "studio" ? websiteAccessPaused(database) : false,
   ]);
 
   return (
@@ -150,7 +151,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         }))}
         skipped={importStatus?.skipped ?? []}
         storage={{ chosen, repository: connection?.repository ?? null, postsOnGithub }}
-        website={chosen === "studio" ? { keys, canManage: canSetup } : null}
+        website={chosen === "studio" ? { keys, paused, canManage: canSetup } : null}
         canAddApps={canApps && scope === null}
         site={
           canGithub && row && row.status !== "disconnected"

@@ -5,7 +5,9 @@ import { formatInZone, toLocalInput } from "@studio/core/blog/time";
 import { listMedia } from "@studio/core/media/service";
 import { aiUse } from "@studio/core/ai/connection";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
+import { shortLinksWork } from "@studio/core/links/short-links";
 import { listAccounts } from "@studio/networks/accounts/accounts";
+import { commentNetworks } from "@studio/networks/accounts/config";
 import type { Variants } from "@studio/networks/publishing/compose";
 import { firstFreeSlotOnDayFor } from "@studio/networks/schedule/slots";
 import { loadVisiblePost } from "@studio/networks/publishing/posts";
@@ -74,6 +76,7 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
       name: a.name,
       handle: a.handle,
       status: a.status,
+      paused: a.queuePaused,
     }));
     // Opened from an empty day on the calendar, or from an idea planned for a day: start at that day's first free
     // posting time.
@@ -124,11 +127,15 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
           canSchedule={canSchedule}
           canAccounts={effectivePermissions(session).includes("social.accounts")}
           timeZone={zone}
+          commentNetworks={commentNetworks(deps.accounts.settings)}
+          shortLinksWork={shortLinksWork(deps.accounts.appUrl)}
           ai={ai}
           initial={{
             id: detail?.post.id ?? null,
             mainText: detail?.post.mainText ?? "",
             link: detail?.post.link ?? "",
+            firstComment: detail?.post.firstComment ?? "",
+            shortLinks: detail?.post.shortLinks ?? false,
             mediaIds: detail?.post.mediaIds ?? [],
             variants: (detail?.post.variants ?? {}) as Variants,
             // "Write a post" on Accounts names one account. It counts only when this member can see it.

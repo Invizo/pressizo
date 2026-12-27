@@ -1,11 +1,14 @@
 import { record } from "@studio/core/activity/record";
+import { shortLabel } from "@studio/core/activity/short-label";
 import { currentRequestId } from "@studio/core/logging/context";
 import { logger } from "@studio/core/logging/logger";
 import { members, socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import { clicksOf } from "@studio/core/links/short-links";
 import { mediaByIds, mediaInScope, type MediaRow } from "@studio/core/media/service";
 import type { GuardSession } from "@studio/core/rbac/authorize";
-import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { listAccounts } from "../accounts/accounts";
+import { commentNetworks } from "../accounts/config";
 import { ACCOUNT_MESSAGES } from "../accounts/messages";
 import { factsFromMedia } from "../media-check";
 import type { NetworkId } from "../media-limits";
@@ -22,6 +25,10 @@ export type PostInput = {
   mediaIds: string[];
   variants: Variants;
   accountIds: string[];
+  /** Added under the post by each account whose network allows it. Left out means none. */
+  firstComment?: string | null;
+  /** Send the link, and addresses in the first comment, as short links that count clicks. Left out means no. */
+  shortLinks?: boolean;
 };
 
 const MAX_TEXT = 70_000;
@@ -91,25 +98,34 @@ async function resolve(
 }
 
 /** The composer's checks, run again on the server from the stored facts of the files. */
-export function checkFor(resolved: Resolved, input: PostInput): ComposeCheck {
+export function checkFor(deps: PublishDeps, resolved: Resolved, input: PostInput): ComposeCheck {
   return checkComposition({
     networks: resolved.accounts.map((a) => a.network),
     mainText: input.mainText,
     link: input.link,
     variants: input.variants,
     media: resolved.media.map(factsFromMedia),
+    firstComment: input.firstComment,
+    commentNetworks: commentNetworks(deps.accounts.settings),
   });
 }
 
 /** The input as it would be stored, with its accounts and files looked up and the composer's checks run. */
 async function prepare(deps: PublishDeps, session: GuardSession, input: PostInput) {
-  if (input.mainText.length > MAX_TEXT) return failure(400, "too_long", "That text is far too long to post.");
+  const firstComment = input.firstComment?.trim() || null;
+  if (input.mainText.length > MAX_TEXT || (firstComment?.length ?? 0) > MAX_TEXT)
+    return failure(400, "too_long", "That text is far too long to post.");
   const link = cleanLink(input.link);
   if (!link.ok) return failure(400, "bad_link", M.badLink);
-  const clean: PostInput = { ...input, link: link.url, variants: cleanVariants(input.variants) };
+  const clean: PostInput = {
+    ...input,
+    link: link.url,
+    variants: cleanVariants(input.variants),
+    firstComment,
+  };
   const resolved = await resolve(deps, session, clean);
   if ("ok" in resolved) return resolved;
-  return { ok: true, clean, resolved, check: checkFor(resolved, clean) } as const;
+  return { ok: true, clean, resolved, check: checkFor(deps, resolved, clean) } as const;
 }
 
 /** The composer's checks for a post that is not saved: the same lookups and rules as saving it, and nothing is stored. */
@@ -143,6 +159,8 @@ export async function saveSocialPost(
   const values = {
     mainText: clean.mainText,
     link: clean.link,
+    firstComment: clean.firstComment ?? null,
+    shortLinks: clean.shortLinks === true,
     mediaIds: resolved.media.map((m) => m.id),
     variants: clean.variants,
     updatedAt: nowOf(deps),
@@ -167,7 +185,7 @@ export async function saveSocialPost(
       action: "social.created",
       targetType: "social_post",
       targetId: id,
-      targetLabel: clean.mainText.slice(0, 60),
+      targetLabel: shortLabel(clean.mainText),
     });
   }
   // Accounts: add the new ones, drop the ones no longer chosen. A draft's rows have not been sent anywhere.
@@ -207,7 +225,7 @@ export async function deleteSocialDraft(
     action: "social.draft_deleted",
     targetType: "social_post",
     targetId: id,
-    targetLabel: deleted.mainText.slice(0, 60),
+    targetLabel: shortLabel(deleted.mainText),
   });
   return { ok: true };
 }
@@ -216,6 +234,8 @@ export type PostDetail = {
   post: SocialPostRow;
   deliveries: (DeliveryRow & { network: NetworkId; accountName: string; accountHandle: string | null })[];
   media: MediaRow[];
+  /** Clicks per delivery that sent short links; a delivery without any is absent. */
+  clicks: Map<string, number>;
 };
 
 /** A post with its per-account records, or null when it does not exist or touches an account outside the scope. */
@@ -257,6 +277,10 @@ export async function loadVisiblePost(
       accountHandle: r.handle,
     })),
     media: await mediaByIds(db, post.mediaIds),
+    clicks: await clicksOf(
+      db,
+      rows.map((r) => r.d.id),
+    ),
   };
 }
 
@@ -336,6 +360,7 @@ export async function checkBeforeQueue(
   const input = {
     mainText: post.mainText,
     link: post.link,
+    firstComment: post.firstComment,
     mediaIds: post.mediaIds,
     variants: post.variants as Variants,
     accountIds,
@@ -344,7 +369,7 @@ export async function checkBeforeQueue(
   if ("ok" in resolved) return resolved;
   for (const a of resolved.accounts)
     if (a.status !== "connected") return failure(409, "needs_reconnect", M.accountNeedsReconnect(a.name));
-  const check = checkFor(resolved, input);
+  const check = checkFor(deps, resolved, input);
   if (!check.ok) return { ...failure(422, "problems", M.problems), problems: check.problems };
   return null;
 }
@@ -429,7 +454,7 @@ export async function queueSocialPost(
     action: hold ? "social.submitted" : options.at ? "social.scheduled" : "social.publish_now",
     targetType: "social_post",
     targetId: id,
-    targetLabel: post.mainText.slice(0, 60),
+    targetLabel: shortLabel(post.mainText),
     details: { accounts: deliveries.length, at: due ? due.toISOString() : null },
   });
   logger().info(
@@ -496,4 +521,41 @@ export async function retryFailedDeliveries(
     .set({ status: "publishing", updatedAt: now })
     .where(and(eq(socialPosts.id, postId), inArray(socialPosts.status, ["partly_failed", "failed"])));
   return { ok: true, retried: failed.length };
+}
+
+/** A member asks to send a comment that failed once more. Only the comment: the published post is not touched. */
+export async function retryFailedComments(
+  deps: PublishDeps,
+  session: GuardSession,
+  postId: string,
+  options: { accountId?: string | null; ip?: string | null } = {},
+): Promise<RetryResult> {
+  const db = deps.media.db;
+  const found = await loadVisiblePost(deps, session, postId);
+  if (!found) return failure(404, "not_found", M.notFound);
+  let retried = 0;
+  for (const d of found.deliveries) {
+    if (options.accountId && d.accountId !== options.accountId) continue;
+    const [changed] = await db
+      .update(socialDeliveries)
+      .set({ commentStatus: "waiting", commentAttempts: 0, commentAt: nowOf(deps), commentError: null })
+      .where(
+        and(
+          eq(socialDeliveries.id, d.id),
+          eq(socialDeliveries.commentStatus, "failed"),
+          isNotNull(socialDeliveries.remoteId),
+        ),
+      )
+      .returning({ id: socialDeliveries.id });
+    if (!changed) continue;
+    retried++;
+    await record(db, {
+      ...actorOf(session, options.ip),
+      action: "social.comment_retried",
+      targetType: "social_post",
+      targetId: postId,
+      targetLabel: `${d.network}: ${d.accountName}`,
+    });
+  }
+  return retried > 0 ? { ok: true, retried } : failure(409, "nothing_to_retry", M.noCommentToRetry);
 }

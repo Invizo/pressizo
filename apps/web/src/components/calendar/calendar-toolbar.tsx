@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { calendarText as t } from "../../lib/calendar-text";
-import { filterBox, filterSelect, switchPart, toolbarLink } from "../toolbar-classes";
+import { filterBox, filterSelect, switchPart, switchTrack, toolbarLink } from "../toolbar-classes";
 
 /** What the calendar on screen shows: its period and its filters. */
 export type CalendarShown = {
@@ -135,7 +135,7 @@ export function CalendarToolbar({
         </Link>
       ) : null}
 
-      <div role="group" aria-label={t.viewGroup} className="ml-auto flex phone:ml-0 phone:w-full">
+      <div role="group" aria-label={t.viewGroup} className={`ml-auto phone:ml-0 ${switchTrack}`}>
         <Link
           href={calendarHref({ ...shown, view: "month", date: dates.month })}
           scroll={false}

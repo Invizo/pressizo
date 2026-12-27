@@ -113,3 +113,34 @@ export function removeContract(network: NetworkId, fixture: () => Fixture, post:
     });
   });
 }
+
+export function commentContract(network: NetworkId, fixture: () => Fixture, post: () => PublishInput) {
+  describe(`${network} first comment`, () => {
+    it("adds the comment under its own post and returns its id", async () => {
+      const { c, control } = fixture();
+      const made = await c.adapter.publish(c.credentials, c.target, post(), "key-comment-post");
+      const text = "Read more: https://example.com/blog/first-post";
+      const id = await c.adapter.comment(c.credentials, c.target, made.remoteId, text, "key-comment");
+      const comments = (await control.posted({ network })).filter((p) => p.extra.replyTo);
+      expect(comments).toMatchObject([{ id, text, extra: { replyTo: made.remoteId } }]);
+    });
+
+    it("sends the same comment twice only where the network takes a key", async () => {
+      const { c, control } = fixture();
+      const made = await c.adapter.publish(c.credentials, c.target, post(), "key-twice-post");
+      for (let i = 0; i < 2; i++)
+        await c.adapter.comment(c.credentials, c.target, made.remoteId, "Again", "key-twice");
+      const comments = (await control.posted({ network })).filter((p) => p.extra.replyTo);
+      expect(comments).toHaveLength(c.adapter.commentRepeatable ? 1 : 2);
+    });
+
+    it("says why a comment without the permission was refused", async () => {
+      const { c, control } = fixture();
+      const made = await c.adapter.publish(c.credentials, c.target, post(), "key-refused-post");
+      await control.fail({ service: MOCK_SERVICE[network], status: 403, times: 1, method: "POST" });
+      await expect(
+        c.adapter.comment(c.credentials, c.target, made.remoteId, "Hello", "key-refused"),
+      ).rejects.toMatchObject({ kind: "permanent", status: 403 });
+    });
+  });
+}

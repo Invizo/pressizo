@@ -207,6 +207,16 @@ export const blueskyApi = defineRoutes(S, [
           return send(ctx, 400, { error: "InvalidRequest", message: "Facet byte range is outside the text" });
         }
       }
+      const parent = record.reply?.parent;
+      if (record.reply) {
+        const root = record.reply.root;
+        for (const ref of [root, parent])
+          if (!posts.some((p) => p.uri === ref?.uri && p.cid === ref?.cid))
+            return send(ctx, 400, {
+              error: "InvalidRequest",
+              message: "Record/reply must name the uri and cid of an existing post",
+            });
+      }
       const rkey = b.rkey ?? `${Date.now().toString(32)}${revs.next()}`.replace(/[^a-z0-9]/g, "");
       const uri = `at://${BLUESKY_ACCOUNT.did}/app.bsky.feed.post/${rkey}`;
       if (posts.some((p) => p.uri === uri))
@@ -229,7 +239,7 @@ export const blueskyApi = defineRoutes(S, [
         text: record.text,
         mediaIds: images,
         url: `https://bsky.app/profile/${BLUESKY_ACCOUNT.handle}/post/${rkey}`,
-        extra: { facets: record.facets ?? [] },
+        extra: { facets: record.facets ?? [], ...(parent ? { replyTo: parent.uri } : {}) },
       });
       send(ctx, 200, {
         uri,
@@ -275,6 +285,7 @@ export const blueskyApi = defineRoutes(S, [
       send(ctx, 200, {
         feed: [...posts]
           .reverse()
+          .filter((p) => ctx.query.get("filter") !== "posts_no_replies" || !p.record.reply)
           .slice(0, limit)
           .map((p) => ({ post: postView(p) })),
       });

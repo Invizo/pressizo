@@ -71,6 +71,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Sea
     apps: a.apps,
     connectedByName: a.connectedByName || null,
     paused: paused.get(a.id) ?? 0,
+    queuePaused: a.queuePaused,
   }));
   // An app that lost its social posting keeps its column while an account is still linked to it: no link is hidden.
   const linked = new Set(accounts.flatMap((a) => a.apps));

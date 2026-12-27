@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
+import { commentContract, errorClassContract, removeContract, useAdapterFixture } from "./contract-suite";
 import { PermanentError } from "./errors";
 import { imageMedia, videoMedia } from "./testing";
 import { titleFor } from "./youtube";
@@ -112,4 +112,5 @@ describe("YouTube adapter against the mock", () => {
 
   removeContract("youtube", fixture, () => video({ text: "remove me" }));
   errorClassContract("youtube", fixture, () => video({ text: "error case" }));
+  commentContract("youtube", fixture, () => video({ text: "error case" }));
 });

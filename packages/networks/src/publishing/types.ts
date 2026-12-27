@@ -19,6 +19,10 @@ export type PublishDeps = {
   staleSendingSeconds?: number;
 };
 
+/** A row that has been `sending` since before this moment was left behind by a worker that died. */
+export const staleBefore = (deps: PublishDeps): Date =>
+  new Date(nowOf(deps).getTime() - (deps.staleSendingSeconds ?? 15 * 60) * 1000);
+
 export type Failure = {
   ok: false;
   status: number;

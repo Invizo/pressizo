@@ -4,7 +4,7 @@ import { useToast } from "@studio/ui";
 import { useState } from "react";
 import { toolsText as t } from "../../lib/tools-text";
 
-/** A question to ask Claude. The whole row copies it. */
+/** A question to ask a connected tool. The whole row copies it. */
 export function Ask({ text }: { text: string }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);

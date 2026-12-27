@@ -43,6 +43,7 @@ Two reviews can apply, and neither has a processing time in the pages read, so n
 
 ## Things to know
 
+- First comment: needs `https://www.googleapis.com/auth/youtube.force-ssl`. Add it to the consent screen, name the network in `FIRST_COMMENT_NETWORKS`, then connect the accounts again. Do it in this order: a permission the app does not have makes connecting fail. Not tried against the real network. Each comment costs 50 quota units.
 - The privacy status is always sent; the composer chooses it and the default is private.
 - Quota is counted per Google Cloud project per day. A `quotaExceeded` answer is permanent for the day: Studio does not retry and tells the member to try again tomorrow.
 - Title is up to 100 characters and the description up to 5,000.

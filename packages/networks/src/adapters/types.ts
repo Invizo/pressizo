@@ -17,6 +17,8 @@ export type NetworkLimits = {
   title?: { max: number };
   description?: { max: number };
   media: NetworkMediaLimits;
+  /** The first comment under a post. */
+  comment: { max: number; count(text: string): number };
 };
 
 export type PostMedia = {
@@ -73,6 +75,19 @@ export interface NetworkAdapter {
     post: PublishInput,
     idempotencyKey: string,
   ): Promise<PublishResult>;
+  /**
+   * Adds a comment by the same account under a post it made, and returns the comment's id. Throws NetworkError classes.
+   * Whether the Studio may do so on a network is decided by `commentNetworks` in accounts/config.ts.
+   */
+  comment(
+    credentials: Credentials,
+    target: AdapterTarget,
+    remoteId: string,
+    text: string,
+    idempotencyKey: string,
+  ): Promise<string>;
+  /** Sending the same comment twice with one key adds it once, so an unknown outcome may simply be sent again. */
+  commentRepeatable: boolean;
   /** Posts made since `since`, used to find out whether a crashed send went through. */
   findRecent(credentials: Credentials, target: AdapterTarget, since: Date): Promise<RemotePost[]>;
   metrics(credentials: Credentials, target: AdapterTarget, remoteIds: string[]): Promise<MetricSnapshot[]>;

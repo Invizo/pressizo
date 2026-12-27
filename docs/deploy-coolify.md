@@ -26,6 +26,37 @@ and Coolify makes every key and password itself.
 `PRESSIZO_VERSION` picks a version, for example `0.1.0`; without it the newest release runs. To update, deploy again. Sections 4
 to 10 apply here too. Do not change the generated passwords later: the database keeps the first one.
 
+### A database of its own
+
+With `compose.coolify.yaml` the database runs inside the Pressizo resource. With `compose.coolify-own-database.yaml` it is a
+resource of its own in Coolify, with its own page, logs, restarts and backups, and deploying Pressizo does not touch it. The
+website, the worker and the storage stay together in one resource: website and worker must always run the same version, and
+they share the backups folder.
+
+**A new Studio:** create the database first (step 2 below), then follow the short way with the Docker Compose location
+`/compose.coolify-own-database.yaml` and enter `DATABASE_URL` with the other values.
+
+**A Studio that is running already.** Choose a quiet hour with nothing scheduled: what is written after the backup in step 3
+does not come along.
+
+1. **Update first.** Both files must run the same version, 0.1.4 or newer. Copy `SERVICE_PASSWORD_64_POSTGRES`,
+   `SERVICE_REALBASE64_ENCRYPTION` and `SERVICE_HEX_64_AUTH` from Coolify into your password manager.
+2. **Create the database.** In the same Coolify project add a resource, PostgreSQL, **version 17**, on the same server and the
+   same destination (`coolify`). Start it and copy its internal Postgres URL. Do not make it public. A newer version than 17 does
+   not work, because the backup tools in the image are for 17.
+3. **Back up.** In Pressizo open Settings, Backup, press "Back up now", wait for "Success", and download the file as well.
+4. **Switch.** In the Pressizo resource set `DATABASE_URL` to the URL from step 2, change the Docker Compose location to
+   `/compose.coolify-own-database.yaml`, load the file again, check that `web` and `s3` still have their domains, and deploy.
+   Never delete the resource: its volumes hold the uploaded files, the backups and the old database.
+5. **Bring the data over.** The Studio is empty now. Sign in with `OWNER_EMAIL`, open Settings, Backup, "Import backup", choose
+   the backup of step 3 from the files on the server, and type RESTORE. Everybody signs in again afterwards.
+6. **Check.** Posts, Calendar, Files and Accounts show what they did before, and `/api/health/ready` says that the database
+   answers. Then switch on backups for the new database in Coolify, if you want them besides those of Pressizo.
+
+**Back to the old database:** set the Docker Compose location to `/compose.coolify.yaml`, load it and deploy. The old database is
+still in its volume, as it was in step 4. Keep that volume for some weeks, and leave "Delete unused volumes" off in the cleanup
+settings of the server until then.
+
 The rest of this guide builds the images from the repository with `compose.prod.yaml` and lets you choose the database and the
 storage.
 
@@ -133,6 +164,7 @@ openssl rand -hex 32      # AUTH_SECRET
 | `LINKEDIN_ACCESS`                                                                    | no                         | What the LinkedIn app set here can do: `profile` (default) or `pages`. See `docs/networks/linkedin.md`.                                                                                                                                                                                                                                              |
 | `LINKEDIN_API_URL`, `LINKEDIN_AUTH_URL`                                              | no                         | Defaults.                                                                                                                                                                                                                                                                                                                                            |
 | `LINKEDIN_VERSION`                                                                   | no                         | API version header, `YYYYMM`. Default `202611`.                                                                                                                                                                                                                                                                                                      |
+| `FIRST_COMMENT_NETWORKS`                                                             | no                         | Networks that may add a first comment besides X, LinkedIn and Bluesky: any of `facebook,instagram,threads,youtube`. First add the permission to the developer app (see `docs/networks/`), then set this, then connect the accounts again.                                                                                                            |
 | `BLUESKY_SERVICE_URL`                                                                | no                         | Default `https://bsky.social`.                                                                                                                                                                                                                                                                                                                       |
 | `BLUESKY_ENABLED`                                                                    | no                         | `true` offers Bluesky (handle and app password are entered on the Accounts page).                                                                                                                                                                                                                                                                    |
 | `META_APP_ID`, `META_APP_SECRET`                                                     | for Facebook and Instagram | One Meta app covers both.                                                                                                                                                                                                                                                                                                                            |

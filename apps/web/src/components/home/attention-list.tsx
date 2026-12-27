@@ -10,13 +10,16 @@ const TONE: Record<AttentionKind, BadgeTone> = {
   backup: "crit",
   website_busy: "warn",
   website_ends: "warn",
+  website_paused: "warn",
   reconnect: "crit",
+  queue_paused: "warn",
   sent_back: "info",
   due: "neutral",
 };
 /** One row on a wide page. The rest is one click away and counted by kind, so a failure is never hidden unnamed. */
 const IN_VIEW = 3;
-const grid = "grid gap-2 @3xl:grid-cols-3";
+/** Split by lines, not boxed: these already sit in a card. */
+const grid = "-mx-3 grid @3xl:-mx-4 @3xl:grid-cols-3 @3xl:gap-y-2";
 
 /** What the member can act on, most urgent first. Server-rendered: every item is a plain link. */
 export function AttentionList({ attention, zone }: { attention: Attention; zone: string }) {
@@ -94,10 +97,13 @@ function Items({ items }: { items: AttentionItem[] }) {
   return (
     <ul className={grid}>
       {items.map((i) => (
-        <li key={`${i.kind}-${i.id}`}>
+        <li
+          key={`${i.kind}-${i.id}`}
+          className="border-border @max-3xl:not-first:border-t @3xl:not-nth-[3n+1]:border-l @3xl:px-1"
+        >
           <a
             href={i.href}
-            className="flex h-full min-h-11 flex-col items-start gap-2 rounded-md border border-border p-3 text-text no-underline hover:bg-hover active:bg-pressed"
+            className="flex h-full min-h-11 flex-col items-start gap-2 rounded-md p-3 text-text no-underline hover:bg-hover active:bg-pressed"
           >
             <Badge tone={TONE[i.kind]}>{t.kindLabel[i.kind]}</Badge>
             <span className="[overflow-wrap:anywhere]">

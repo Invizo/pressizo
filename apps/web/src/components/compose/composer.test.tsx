@@ -66,6 +66,36 @@ describe("no account yet leads to the next step", () => {
   });
 });
 
+describe("an account whose queue is paused", () => {
+  const paused = { ...account, name: "Example Shop", paused: true };
+  const other = { ...account, id: "a2", name: "Example Blog" };
+
+  it("says so at the account, which can still be chosen", () => {
+    show({ accounts: [paused, other] });
+    expect(screen.getAllByText(t.queuePaused)).toHaveLength(1);
+    expect((screen.getByRole("checkbox", { name: /Example Shop/ }) as HTMLInputElement).disabled).toBe(false);
+    expect(screen.queryByTestId("paused-note")).toBeNull();
+  });
+
+  it("says at the send buttons that the post will wait, once such an account is chosen", async () => {
+    show({ accounts: [paused, other] });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example Blog/ }));
+    expect(screen.queryByTestId("paused-note")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example Shop/ }));
+    const note = screen.getByTestId("paused-note");
+    expect(note.textContent).toContain("Example Shop");
+    expect(note.textContent).not.toContain("Example Blog");
+    expect(screen.getByRole("link", { name: t.pausedLink }).getAttribute("href")).toBe("/queue");
+  });
+
+  it("tells a member who cannot resume it who can, without the link", async () => {
+    show({ accounts: [paused], canAccounts: false });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example Shop/ }));
+    expect(screen.getByTestId("paused-note").textContent).toContain(t.pausedOthers);
+    expect(screen.queryByRole("link", { name: t.pausedLink })).toBeNull();
+  });
+});
+
 describe("text written before an account is connected", () => {
   const write = async () => {
     await userEvent.type(screen.getByLabelText(t.mainLabel), "New opening hours");
@@ -125,5 +155,55 @@ describe("text written before an account is connected", () => {
     link.addEventListener("click", (e) => e.preventDefault());
     await userEvent.click(link);
     expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe("a first comment", () => {
+  const facebook = { ...account, id: "a2", network: "facebook" as const, name: "Example Page" };
+
+  it("counts it per network and shows it under that network's post", async () => {
+    show({ accounts: [account], commentNetworks: ["linkedin"] });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example/ }));
+    expect(screen.queryByTestId("comment-counter-linkedin")).toBeNull();
+    await userEvent.type(screen.getByLabelText(t.commentLabel), "The guide");
+    expect(screen.getByTestId("comment-counter-linkedin").textContent).toContain("9 / 1,250");
+    expect(screen.getByTestId("preview-comment-linkedin").textContent).toContain("The guide");
+    expect(screen.queryByTestId("comment-left-out")).toBeNull();
+  });
+
+  it("names the chosen networks that do not get it", async () => {
+    show({ accounts: [account, facebook], commentNetworks: ["linkedin"] });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example Page/ }));
+    expect(screen.queryByTestId("comment-left-out")).toBeNull();
+    await userEvent.type(screen.getByLabelText(t.commentLabel), "The guide");
+    expect(screen.getByTestId("comment-left-out").textContent).toBe(t.commentLeftOut(["Facebook"]));
+    expect(screen.queryByTestId("preview-comment-facebook")).toBeNull();
+  });
+});
+
+describe("what a draft saves about the comment and the links", () => {
+  const save = async (over: Partial<ComponentProps<typeof Composer>>) => {
+    const fetched = vi.fn(async (_path: string, _init: RequestInit) => Response.json({ id: "p1" }));
+    vi.stubGlobal("fetch", fetched);
+    show({ accounts: [account], ...over });
+    await userEvent.type(screen.getByLabelText(t.mainLabel), "Hello");
+    await userEvent.click(screen.getByRole("button", { name: t.saveDraft }));
+    return JSON.parse(fetched.mock.calls[0]![1].body as string) as Record<string, unknown>;
+  };
+
+  it("sends both as they were set", async () => {
+    const initial = { ...empty, firstComment: "The guide", shortLinks: true };
+    expect(await save({ initial, shortLinksWork: true })).toMatchObject({
+      firstComment: "The guide",
+      shortLinks: true,
+    });
+  });
+
+  it("does not ask for short links that nobody outside could open, and says why", async () => {
+    const body = await save({ initial: { ...empty, shortLinks: true } });
+    expect(body).toMatchObject({ firstComment: null, shortLinks: false });
+    const box = screen.getByRole("checkbox", { name: t.shortLinks }) as HTMLInputElement;
+    expect([box.disabled, box.checked]).toEqual([true, false]);
+    expect(screen.getByText(t.shortLinksOff)).toBeTruthy();
   });
 });

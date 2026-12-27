@@ -9,7 +9,7 @@ import { timeZone } from "../../../../lib/time-zone";
 
 export const dynamic = "force-dynamic";
 
-/** Body: any of { text, kind, appSlug, topics, plannedFor, skillId }. Needs the same as saving an idea; other ideas answer 404. */
+/** Body: any of { text, kind, appSlug, topics, plannedFor, skillId, autopilot }. Needs the same as saving an idea; other ideas answer 404. */
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -32,6 +32,7 @@ export async function PATCH(
       plannedFor:
         body.plannedFor === null ? null : typeof body.plannedFor === "string" ? body.plannedFor : undefined,
       skillId: body.skillId === null ? null : typeof body.skillId === "string" ? body.skillId : undefined,
+      autopilot: body.autopilot === null || typeof body.autopilot === "boolean" ? body.autopilot : undefined,
     },
     { ip: clientIp(request.headers, authDeps().trustProxy), timeZone: await timeZone() },
   );

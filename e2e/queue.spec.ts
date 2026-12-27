@@ -53,10 +53,10 @@ test("a Social manager pauses the X queue: it shows Paused, only X is held, and 
   await expect(x.getByTestId("queue-item")).toContainText("Release notes are up for Gridora");
   await expect(x.getByText("Paused", { exact: true })).toHaveCount(0);
 
-  await x.getByRole("button", { name: "Pause X" }).click();
-  await expect(page.getByTestId("queue-notice")).toContainText("X is paused.");
+  await x.getByRole("button", { name: "Pause queue: Gridora on X" }).click();
+  await expect(page.getByTestId("queue-notice")).toContainText("Gridora on X on X is paused.");
   await expect(x.getByText("Paused", { exact: true }).first()).toBeVisible();
-  await expect(x.getByRole("button", { name: "Resume X" })).toBeVisible();
+  await expect(x.getByRole("button", { name: "Resume queue: Gridora on X" })).toBeVisible();
   expect(await statuses()).toEqual([
     { network: "linkedin", status: "pending" },
     { network: "x", status: "paused" },
@@ -67,8 +67,8 @@ test("a Social manager pauses the X queue: it shows Paused, only X is held, and 
   await page.reload();
   await expect(page.getByTestId("queue-x").getByText("Paused", { exact: true }).first()).toBeVisible();
 
-  await page.getByTestId("queue-x").getByRole("button", { name: "Resume X" }).click();
-  await expect(page.getByTestId("queue-notice")).toContainText("X is running again.");
+  await page.getByTestId("queue-x").getByRole("button", { name: "Resume queue: Gridora on X" }).click();
+  await expect(page.getByTestId("queue-notice")).toContainText("Gridora on X on X is running again.");
   expect(await statuses()).toEqual([
     { network: "linkedin", status: "pending" },
     { network: "x", status: "pending" },
@@ -184,3 +184,14 @@ for (const theme of THEMES) {
     expect(await seriousViolations(page)).toEqual([]);
   });
 }
+
+test("the person who approves a post sees its first comment as well", async ({ page }) => {
+  await withDb(
+    (sql) =>
+      sql`update social_posts set status = 'waiting_approval', first_comment = 'Read them on our blog'`,
+  );
+  await page.goto("/queue");
+  const text = page.getByText("First comment: Read them on our blog");
+  await expect(text).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+});

@@ -8,10 +8,11 @@ import { ideaAuthors, listIdeas } from "@studio/core/plan/ideas";
 import { linkedPosts } from "@studio/core/plan/linked";
 import { arrangePlan, dayTitle, parseMonth, parseView, plannedText } from "@studio/core/plan/periods";
 import { listSkills } from "@studio/core/plan/skills";
-import { ideaStage } from "@studio/core/plan/stage";
+import { arrangeStages, ideaStage } from "@studio/core/plan/stage";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
 import { listAccounts } from "@studio/networks/accounts/accounts";
+import { listAutopilotRules } from "@studio/networks/autopilot/rules";
 import { DeniedState } from "@studio/ui";
 import { aiDeps } from "../../lib/ai";
 import { blogText } from "../../lib/blog-text";
@@ -20,6 +21,7 @@ import { guardPage } from "../../lib/guard";
 import { planText as t } from "../../lib/plan-text";
 import { publishDeps } from "../../lib/publishing";
 import { PageHeader } from "../page-header";
+import { autopilotNote } from "./autopilot-model";
 import { IdeasBoard } from "./ideas-board";
 import { timeZone } from "../../lib/time-zone";
 
@@ -32,7 +34,7 @@ export type PlanSearch = Promise<{
 }>;
 
 /**
- * The Content plan: blog and social ideas on a board by quarter, a list or a year. A member who writes only blog
+ * The Content plan: blog and social ideas by stage, on a board by quarter, a list or a year. A member who writes only blog
  * posts or only social posts sees the ideas of that kind. The Blog plan is the plan filtered to the blog.
  */
 export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
@@ -51,7 +53,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const may = (permission: string) => permissions.includes(permission);
   const kind = (["blog", "social"] as const).find((k) => k === query.kind) ?? null;
 
-  const [all, filtered, apps, skills, ai, accounts] = await Promise.all([
+  const [all, filtered, apps, skills, ai, accounts, rules] = await Promise.all([
     listIdeas(database, session, { kind: null }),
     listIdeas(database, session, { app: query.app || null, topic: query.topic || null, kind }),
     listAppOptions(database, session.member.appScope),
@@ -60,6 +62,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
     may("ai.use") && may("social.draft")
       ? publishDeps().then((deps) => listAccounts(deps.accounts, session.member.appScope))
       : [],
+    listAutopilotRules(database, session),
   ]);
   const [nameOf, linked] = await Promise.all([
     ideaAuthors(database, filtered),
@@ -73,39 +76,44 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const today = todayIn(zone);
   const view = parseView(query.view);
   const month = parseMonth(query.month) ?? today.slice(0, 7);
-  const plan = arrangePlan(
-    filtered.map((i) => {
-      const post = i.postId ? linked.blog.get(i.postId) : undefined;
-      const social = i.socialPostId ? linked.social.get(i.socialPostId) : undefined;
-      return {
-        id: i.id,
-        title: ideaTitle(i.text),
-        stage: ideaStage(post?.status, social?.status),
-        text: i.text,
-        html: renderIdea(i.text),
-        kind: i.kind,
-        appSlug: i.appSlug,
-        appName: i.appSlug ? (appName.get(i.appSlug) ?? i.appSlug) : null,
-        topics: i.topics,
-        plannedOn: i.plannedOn,
-        plannedExact: i.plannedExact,
-        plannedFor: plannedText(i),
-        dayLabel: i.plannedOn && i.plannedExact ? dayTitle(i.plannedOn) : null,
-        postId: i.postId,
-        postState: stateOf(post, post && blogText.statuses[post.status], post?.status === "scheduled"),
-        socialPostId: i.socialPostId,
-        socialState: stateOf(
-          social,
-          social && composeText.statuses[social.status],
-          social?.status === "queued" || social?.status === "waiting_approval",
-        ),
-        skillId: i.skillId,
-        author: i.createdBy ? (nameOf.get(i.createdBy) ?? "") : "",
-      };
-    }),
-    view,
-    month,
-  );
+  const items = filtered.map((i) => {
+    const post = i.postId ? linked.blog.get(i.postId) : undefined;
+    const social = i.socialPostId ? linked.social.get(i.socialPostId) : undefined;
+    return {
+      id: i.id,
+      title: ideaTitle(i.text),
+      stage: ideaStage(post?.status, social?.status),
+      text: i.text,
+      html: renderIdea(i.text),
+      kind: i.kind,
+      appSlug: i.appSlug,
+      appName: i.appSlug ? (appName.get(i.appSlug) ?? i.appSlug) : null,
+      topics: i.topics,
+      plannedOn: i.plannedOn,
+      plannedExact: i.plannedExact,
+      plannedFor: plannedText(i),
+      dayLabel: i.plannedOn && i.plannedExact ? dayTitle(i.plannedOn) : null,
+      postId: i.postId,
+      postState: stateOf(post, post && blogText.statuses[post.status], post?.status === "scheduled"),
+      socialPostId: i.socialPostId,
+      socialState: stateOf(
+        social,
+        social && composeText.statuses[social.status],
+        social?.status === "queued" || social?.status === "waiting_approval",
+      ),
+      skillId: i.skillId,
+      autopilot: autopilotNote(
+        i,
+        rules.find((r) => r.appSlug === i.appSlug),
+        today,
+      ),
+      author: i.createdBy ? (nameOf.get(i.createdBy) ?? "") : "",
+    };
+  });
+  const byStage = view === "stages";
+  const plan = byStage
+    ? { months: [], unplanned: items, count: 0, elsewhere: 0, before: null, after: null }
+    : arrangePlan(items, view, month);
   const csrfToken = csrfTokenFor(session.session.csrfSecret);
   return (
     <IdeasBoard
@@ -144,6 +152,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
       today={today}
       hasAny={all.length > 0}
       plan={plan}
+      lanes={byStage ? arrangeStages(items) : null}
     />
   );
 }

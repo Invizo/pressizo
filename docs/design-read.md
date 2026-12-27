@@ -14,6 +14,10 @@ Two places are set higher, both because they are visited once to set something u
 
 The one deliberate accent is a deep teal: links, focus rings and the primary button (a darker forest teal) share the hue. The page behind the cards is a plain near-white: colour belongs to things that mean something, not to the background (owner request, December 2026). One soft tint, sage, sits behind the connection map on Integrations. The Home figures stand on plain white cards, as in the dashboard the owner chose as the reference (December 2026); colour on Home belongs to the lines of its charts and to a change for better or worse. Each app's own colour appears only on its small marker square (spec: studio-interface, "App colour use").
 
+Dark is a neutral near-black with grey steps, chosen by the owner (decision 267). The teal is the only hue there that is not a status, so the action and a post in trouble are what the eye finds first.
+
+What makes a screen this product's own is the line of a post: the network's own mark, the time in digits of equal width, and readable text of the post. The same three things in the same order stand on the calendar and the queue. A status has colour only when somebody has to act, always with a word.
+
 Every colour is defined for light and dark in `packages/ui/src/tokens.css`. Every text and interface pair is checked in `docs/contrast.md`.
 
 ## Colour tokens
@@ -22,15 +26,15 @@ Values are listed light / dark. Names are CSS variables.
 
 | Token                   | Light / dark          | Purpose                                                                                                        |
 | ----------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `--color-bg`            | `#fafafa` / `#101a18` | Page background behind cards, so cards read as raised content.                                                 |
-| `--color-surface`       | `#ffffff` / `#172421` | Cards, inputs, dialogs, menus: anything the user reads or edits.                                               |
-| `--color-surface-2`     | `#f4f6f5` / `#1c2c28` | Table headers, dialog headers, code blocks: quiet secondary areas.                                             |
-| `--color-hover`         | `#f0f4f2` / `#213430` | Hover background for rows, menu items and quiet buttons.                                                       |
-| `--color-pressed`       | `#e0eae6` / `#2a403a` | Active (pressed) and selected background.                                                                      |
-| `--color-border`        | `#dfe5e2` / `#2f4640` | Hairlines between rows and around cards; decorative, not a control edge.                                       |
-| `--color-input-border`  | `#5f8076` / `#7f9a91` | Edge of inputs, selects and checkboxes; must reach 3:1 so controls can be found.                               |
-| `--color-text`          | `#1d3832` / `#e3f0ec` | Body text and headings.                                                                                        |
-| `--color-text-2`        | `#46625a` / `#a9c2ba` | Help text, labels and metadata; still 4.5:1 on every surface.                                                  |
+| `--color-bg`            | `#fafafa` / `#0e0e0e` | Page background behind cards, so cards read as raised content.                                                 |
+| `--color-surface`       | `#ffffff` / `#1a1919` | Cards, inputs, dialogs, menus: anything the user reads or edits.                                               |
+| `--color-surface-2`     | `#f4f6f5` / `#212121` | Table headers, dialog headers, code blocks: quiet secondary areas.                                             |
+| `--color-hover`         | `#f0f4f2` / `#272626` | Hover background for rows, menu items and quiet buttons.                                                       |
+| `--color-pressed`       | `#e0eae6` / `#313030` | Active (pressed) and selected background.                                                                      |
+| `--color-border`        | `#dfe5e2` / `#2b2b2b` | Hairlines between rows and around cards; decorative, not a control edge.                                       |
+| `--color-input-border`  | `#70847c` / `#7d7c7c` | Edge of inputs, selects and checkboxes; must reach 3:1 so controls can be found.                               |
+| `--color-text`          | `#1d3832` / `#ffffff` | Body text and headings.                                                                                        |
+| `--color-text-2`        | `#46625a` / `#a3a3a3` | Help text, labels and metadata; still 4.5:1 on every surface.                                                  |
 | `--color-link`          | `#0b6f64` / `#7fe0cf` | Links and the single accent: the same teal as the primary button, so one hue means "you can act here".         |
 | `--color-focus`         | `#0b6f64` / `#7fe0cf` | Focus ring on every control; 3:1 against every surface it sits on.                                             |
 | `--color-primary`       | `#0b6f64` / `#7fe0cf` | Fill of the one primary action on a screen.                                                                    |
@@ -45,10 +49,10 @@ Values are listed light / dark. Names are CSS variables.
 | `--color-info-bg`       | `#dcedfa` / `#0e3140` | Background of notices and drop targets.                                                                        |
 | `--color-warn`          | `#574000` / `#ffe680` | Warning text (needs attention, pending approval).                                                              |
 | `--color-warn-bg`       | `#fff0bd` / `#3b3300` | Background of warnings and the "previewing as" strip.                                                          |
-| `--color-neutral-bg`    | `#e8ecea` / `#2a403a` | Background of neutral badges (status without a colour meaning).                                                |
-| `--color-nav`           | `#ffffff` / `#172421` | Sidebar panel and the phone menu.                                                                              |
-| `--color-nav-on`        | `#e8f2ef` / `#26403a` | Fill of the current sidebar item; paired with heavier weight and a teal icon so colour is not the only marker. |
-| `--tint-sage`           | `#cdeedb` / `#173a2d` | Soft green behind the connection map on Integrations.                                                          |
+| `--color-neutral-bg`    | `#e8ecea` / `#272626` | Background of neutral badges (status without a colour meaning).                                                |
+| `--color-nav`           | `#ffffff` / `#1a1919` | Sidebar panel and the phone menu.                                                                              |
+| `--color-nav-on`        | `#e8f2ef` / `#2c2b2b` | Fill of the current sidebar item; paired with heavier weight and a teal icon so colour is not the only marker. |
+| `--tint-sage`           | `#cdeedb` / `#14231e` | Soft green behind the connection map on Integrations.                                                          |
 
 ## Type
 
@@ -103,7 +107,7 @@ Almost everything sits flat on the page. Only things that float above it get a s
 | Token                                                                             | Purpose                                                                                                                                                                                                |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--shadow-card`                                                                   | Cards: a one-pixel inset edge plus a faint bottom line; the card is part of the page.                                                                                                                  |
-| `--shadow-control`                                                                | Buttons and quiet controls: inset edge so they read as pressable without a glow.                                                                                                                       |
+| `--shadow-control`                                                                | Buttons and quiet controls: an even inset edge and, in light, one pixel of lift, so they read as pressable without a heavy bottom line.                                                                |
 | `--shadow-pop`                                                                    | Dialogs, sheets, menus and toasts: the only drop shadow, because they cover the page.                                                                                                                  |
 | `--shadow-panel`                                                                  | The sidebar panel: a soft lift, because it stands off the page edge; in dark mode an inset edge instead.                                                                                               |
 | `--elevation-card`, `--elevation-control`, `--elevation-pop`, `--elevation-panel` | The value behind each shadow above, one for light and one for dark. Tailwind copies shadow values into its classes, so only a variable behind them can follow the theme.                               |
@@ -123,7 +127,7 @@ Each app has its own colour, shown only as a 10px square marker (with the app na
 | `--app-invizoai`   | `#9a6a00` / `#e3b341` | Marks Invizo AI entries.                           |
 | `--app-none`       | `#757575` / `#9a9a9a` | Marks anything with no app (workspace-wide items). |
 
-Each network's own mark on Accounts has its own colour, with the value Simple Icons lists for it. The drawings come from there too (CC0) and are used unchanged at 16px, always with the network's name beside them. LinkedIn, X and Threads are white in dark, because their own colour would hardly show there. Every colour has 3:1 against the two backgrounds the marks stand on.
+Each network's own mark has its own colour, with the value Simple Icons lists for it. The drawings come from there too (CC0) and are used unchanged at 13 to 18px on Accounts, the calendar, the queue and Compose. The network's name always stands beside them, on the tight calendar tiles as hidden text for screen readers. LinkedIn, X and Threads are white in dark, because their own colour would hardly show there. Every colour has 3:1 against the two backgrounds the marks stand on.
 
 | Token              | Light / dark          | Purpose                             |
 | ------------------ | --------------------- | ----------------------------------- |
@@ -142,7 +146,7 @@ Each channel has one colour in every chart of Home, whatever the filter shows, s
 | Token               | Light / dark          | Purpose                                                    |
 | ------------------- | --------------------- | ---------------------------------------------------------- |
 | `--chart-blog`      | `#046c46` / `#207b54` | Line of the blog. A green next to the Studio's own.        |
-| `--chart-x`         | `#1d3832` / `#e3f0ec` | Line of X. The text ink, as in the owner's reference.      |
+| `--chart-x`         | `#1d3832` / `#ffffff` | Line of X. The text ink, as in the owner's reference.      |
 | `--chart-linkedin`  | `#3265f3` / `#1777b8` | Line of LinkedIn. Blue, the hue people know it by.         |
 | `--chart-facebook`  | `#5f3d8e` / `#7c64fe` | Line of Facebook. Violet, because LinkedIn holds the blue. |
 | `--chart-instagram` | `#f84b9f` / `#c72da2` | Line of Instagram.                                         |

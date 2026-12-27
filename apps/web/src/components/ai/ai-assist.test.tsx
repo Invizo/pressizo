@@ -147,6 +147,10 @@ describe("AiAssist", () => {
     await userEvent.click(button("Draft"));
     expect(screen.getByRole("link", { name: "Open Settings" }).getAttribute("href")).toBe("/settings#ai");
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    // The focus is still on the button that opened it.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("link", { name: "Open Settings" })).toBeNull();
+    expect(document.activeElement).toBe(button("Draft"));
   });
 });
 

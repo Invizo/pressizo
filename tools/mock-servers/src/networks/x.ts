@@ -266,6 +266,9 @@ export const xApi = defineRoutes(S, [
         });
       for (const id of ids)
         if (!media.get(id)?.finalized) bad(`Media id ${id} is not uploaded and finalized`);
+      const replyTo: string | undefined = b.reply?.in_reply_to_tweet_id;
+      if (replyTo && !tweets.some((t) => t.id === replyTo))
+        bad(`The post ${replyTo} you replied to does not exist`);
       const id = tweetIds.next();
       const tweet: Tweet = { id, text, created_at: new Date().toISOString(), media_ids: ids };
       tweets.push(tweet);
@@ -277,6 +280,7 @@ export const xApi = defineRoutes(S, [
         text,
         mediaIds: ids,
         url: `https://x.com/${X_ACCOUNT.username}/status/${id}`,
+        extra: replyTo ? { replyTo } : {},
       });
       const out = { status: 201, body: { data: { id, text, edit_history_post_ids: [id] } } };
       if (key) idempotent.set(key, out);

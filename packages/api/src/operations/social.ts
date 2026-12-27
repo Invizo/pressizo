@@ -100,6 +100,18 @@ const linkField = z
   .max(2_000)
   .nullable()
   .describe("A web address to share with the post, or null for none.");
+const firstCommentField = z
+  .string()
+  .max(10_000)
+  .nullable()
+  .describe(
+    "A comment each account adds under its own post right after it is published, or null for none. Networks this Studio may not comment on get the post without it.",
+  );
+const shortLinksField = z
+  .boolean()
+  .describe(
+    "Send the link, and addresses in the first comment, as short links of this Studio that count clicks.",
+  );
 const fileIds = z
   .array(z.uuid())
   .max(20)
@@ -266,6 +278,8 @@ const social: Operation[] = [
       ...stateFields,
       text: z.string().describe("The main text."),
       link: z.string().nullable().describe("The address shared with it."),
+      firstComment: firstCommentField,
+      shortLinks: shortLinksField,
       versions: versionsField,
       files: z
         .array(
@@ -290,6 +304,18 @@ const social: Operation[] = [
             url: z.string().nullable().describe("The published post on the network."),
             publishedAt: time.nullable().describe("When it went out, UTC."),
             error: z.string().nullable().describe("Why it is waiting or failed."),
+            firstComment: z
+              .object({
+                status: z.enum(["waiting", "sending", "published", "failed"]).describe("How far it is."),
+                error: z.string().nullable().describe("Why it is waiting or failed."),
+              })
+              .nullable()
+              .describe("The first comment under this copy, or null when there is none."),
+            clicks: z
+              .number()
+              .int()
+              .nullable()
+              .describe("Clicks on the short links of this copy, or null when it was sent without any."),
           }),
         )
         .describe("Each account with its result."),
@@ -307,6 +333,7 @@ const social: Operation[] = [
           ? await checkSocialPost(await ctx.studio.publishing(), ctx.session, {
               mainText: post.mainText,
               link: post.link,
+              firstComment: post.firstComment,
               mediaIds: files.map((m) => m.id),
               variants: post.variants as Variants,
               accountIds: deliveries.map((d) => d.accountId),
@@ -319,6 +346,8 @@ const social: Operation[] = [
         revision: revisionOf(post),
         text: post.mainText,
         link: post.link,
+        firstComment: post.firstComment,
+        shortLinks: post.shortLinks,
         versions: post.variants as Variants,
         files: files.map((m) => ({ id: m.id, name: m.fileName, type: m.mimeType })),
         author: post.authorName,
@@ -331,6 +360,8 @@ const social: Operation[] = [
           url: d.remoteUrl,
           publishedAt: isoOrNull(d.publishedAt),
           error: d.lastError,
+          firstComment: d.commentStatus ? { status: d.commentStatus, error: d.commentError } : null,
+          clicks: detail.clicks.get(d.id) ?? null,
         })),
         problems: !checked
           ? []
@@ -357,6 +388,8 @@ const social: Operation[] = [
       text: textField,
       accountIds: accountIds.min(1),
       link: linkField.optional(),
+      firstComment: firstCommentField.optional(),
+      shortLinks: shortLinksField.optional(),
       fileIds: fileIds.optional(),
       versions: versionsField.optional(),
     }),
@@ -378,6 +411,8 @@ const social: Operation[] = [
         await checkSocialPost(await ctx.studio.publishing(), ctx.session, {
           mainText: input.text,
           link: input.link ?? null,
+          firstComment: input.firstComment,
+          shortLinks: input.shortLinks,
           mediaIds: input.fileIds ?? [],
           variants: (input.versions ?? {}) as Variants,
           accountIds: input.accountIds,
@@ -409,6 +444,8 @@ const social: Operation[] = [
       text: textField,
       accountIds: accountIds.optional(),
       link: linkField.optional(),
+      firstComment: firstCommentField.optional(),
+      shortLinks: shortLinksField.optional(),
       fileIds: fileIds.optional(),
       versions: versionsField.optional(),
     }),
@@ -426,6 +463,8 @@ const social: Operation[] = [
           {
             mainText: input.text,
             link: input.link ?? null,
+            firstComment: input.firstComment,
+            shortLinks: input.shortLinks,
             mediaIds: input.fileIds ?? [],
             variants: (input.versions ?? {}) as Variants,
             accountIds: input.accountIds ?? [],
@@ -453,6 +492,8 @@ const social: Operation[] = [
       text: textField.optional(),
       accountIds: accountIds.optional().describe("Replaces the chosen accounts."),
       link: linkField.optional(),
+      firstComment: firstCommentField.optional(),
+      shortLinks: shortLinksField.optional(),
       fileIds: fileIds.optional().describe("Replaces the attached files, in this order."),
       versions: versionsField.optional().describe("Replaces all versions per network."),
     }),
@@ -467,6 +508,8 @@ const social: Operation[] = [
           {
             mainText: input.text ?? post.mainText,
             link: input.link === undefined ? post.link : input.link,
+            firstComment: input.firstComment === undefined ? post.firstComment : input.firstComment,
+            shortLinks: input.shortLinks ?? post.shortLinks,
             mediaIds: input.fileIds ?? post.mediaIds,
             variants: (input.versions ?? post.variants) as Variants,
             accountIds: input.accountIds ?? deliveries.map((d) => d.accountId),

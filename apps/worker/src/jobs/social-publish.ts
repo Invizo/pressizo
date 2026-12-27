@@ -2,6 +2,7 @@ import { socialDeliveries } from "@studio/core/db/schema";
 import { acceptRequestId, withRequestId } from "@studio/core/logging/context";
 import { logger } from "@studio/core/logging/logger";
 import { eq } from "drizzle-orm";
+import { commentOne, dueCommentIds } from "@studio/networks/publishing/comment";
 import { deliverOne, dueDeliveryIds } from "@studio/networks/publishing/deliver";
 import type { PublishDeps } from "@studio/networks/publishing/types";
 import type { JobContext, JobModule } from "./types";
@@ -10,6 +11,9 @@ import type { JobContext, JobModule } from "./types";
 export const SOCIAL_PUBLISH_SWEEP = "social-publish-sweep";
 /** One post to one account. The singleton key is the delivery id, so it is never queued or running twice. */
 export const SOCIAL_PUBLISH_DELIVERY = "social-publish-delivery";
+
+/** The first comment under one published post. The singleton key is the delivery id. */
+export const SOCIAL_COMMENT = "social-comment";
 
 const skip = (ctx: JobContext) =>
   ctx.accounts && ctx.media ? null : "account settings or media storage are not available";
@@ -37,6 +41,10 @@ export function socialPublishJobs(options: Partial<PublishDeps> = {}): JobModule
       for (const deliveryId of ids)
         await boss.send(SOCIAL_PUBLISH_DELIVERY, { deliveryId }, { singletonKey: deliveryId });
       if (ids.length > 0) ctx.log(`${SOCIAL_PUBLISH_SWEEP}: queued ${ids.length} delivery(ies)`);
+      const comments = await dueCommentIds(depsOf(ctx, options));
+      for (const deliveryId of comments)
+        await boss.send(SOCIAL_COMMENT, { deliveryId }, { singletonKey: deliveryId });
+      if (comments.length > 0) ctx.log(`${SOCIAL_PUBLISH_SWEEP}: queued ${comments.length} first comment(s)`);
     },
   };
   const deliver: JobModule<{ deliveryId: string }> = {
@@ -71,5 +79,28 @@ export function socialPublishJobs(options: Partial<PublishDeps> = {}): JobModule
       }
     },
   };
-  return [sweep, deliver as JobModule];
+  const comment: JobModule<{ deliveryId: string }> = {
+    name: SOCIAL_COMMENT,
+    // No retry by pg-boss: the sweep takes up what is due, and what a dead worker left behind.
+    queue: { policy: "exclusive", retryLimit: 0, expireInSeconds: 300 },
+    skip,
+    async handle(ctx, _boss, jobs) {
+      for (const job of jobs) {
+        const out = await commentOne(depsOf(ctx, options), job.data.deliveryId);
+        const bad = out.done === "failed" || out.done === "retry";
+        logger()[bad ? "warn" : "info"](
+          {
+            event: "social.comment",
+            deliveryId: job.data.deliveryId,
+            jobId: job.id,
+            result: out.done,
+            reason: "reason" in out ? out.reason : undefined,
+            why: "why" in out ? out.why : undefined,
+          },
+          "first comment handled",
+        );
+      }
+    },
+  };
+  return [sweep, deliver as JobModule, comment as JobModule];
 }

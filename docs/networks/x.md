@@ -41,6 +41,7 @@ X has no app review step in the docs read. Posting stops when the credits run ou
 
 ## Things to know
 
+- First comment: works with the scopes above. X charges for it like for a post, and more when it contains an address ($0.200 against $0.015, https://docs.x.com/x-api/getting-started/pricing.md, read 2026-12-27).
 - Links count as 23 characters, and emoji and CJK characters count as 2.
 - Duplicate text is refused by X; Studio treats that as a permanent failure for that account.
 - Rate limits answer 429 with `retry-after`; Studio waits and retries.

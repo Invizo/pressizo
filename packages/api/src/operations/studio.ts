@@ -159,12 +159,16 @@ const needsAttention = operation({
             "backup",
             "website_busy",
             "website_ends",
+            "website_paused",
+            "queue_paused",
             "reconnect",
             "sent_back",
             "due",
           ])
           .describe("Why it is on the list."),
-        id: z.string().describe("The ID of the post, account or website key, or `backup`."),
+        id: z
+          .string()
+          .describe("The ID of the post, account or website key, or `backup`, `website` or `queues`."),
         title: z.string().describe("The post's title or first words, or the account's name."),
         detail: z.string().describe("Who, where and why, in one line."),
         link: z.string().describe("Where the member deals with it in the Studio."),

@@ -27,6 +27,8 @@ export type NetworkSettings = {
   linkedinVersion: string;
   /** What the LinkedIn developer app can do, which decides the permissions Connect asks for. */
   linkedinAccess: LinkedInApp;
+  /** Whether posts may get a first comment here, which some networks need one more permission for. */
+  comments: boolean;
 };
 
 /** Values saved through the setup pages, per group. Absent groups were never saved or cannot be read. */
@@ -63,7 +65,8 @@ type Source = Pick<
   | "YOUTUBE_API_URL"
   | "GOOGLE_AUTH_URL"
   | "GOOGLE_TOKEN_URL"
->;
+> &
+  Partial<Pick<Config, "FIRST_COMMENT_NETWORKS">>;
 
 /** The setting names each network needs, for the Accounts page and docs. */
 export const SETTING_NAMES: Record<NetworkId, string[]> = {
@@ -75,6 +78,13 @@ export const SETTING_NAMES: Record<NetworkId, string[]> = {
   threads: ["THREADS_APP_ID", "THREADS_APP_SECRET"],
   youtube: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
 };
+
+/** Networks where the permissions for posting also cover a comment under one's own post. */
+const ASKS_NOTHING_FOR_COMMENTS: readonly NetworkId[] = ["x", "linkedin", "bluesky"];
+
+/** The networks that can get a first comment in this Studio. */
+export const commentNetworks = (settings: Record<NetworkId, NetworkSettings>): NetworkId[] =>
+  NETWORK_IDS.filter((id) => settings[id].comments);
 
 /** Per group: a complete environment pair wins, else a stored pair, else not set up. */
 export function networkSettings(
@@ -117,6 +127,7 @@ export function networkSettings(
       tokenUrl: trim(values.tokenUrl ?? values.apiUrl),
       ...base,
       linkedinAccess: accessOf(useStored ? saved!.access : cfg.LINKEDIN_ACCESS),
+      comments: ASKS_NOTHING_FOR_COMMENTS.includes(id) || !!cfg.FIRST_COMMENT_NETWORKS?.some((n) => n === id),
     };
   };
   const meta = {

@@ -21,6 +21,7 @@ import { WebsiteAccess, WebsiteForMembers } from "../../../../components/website
 import { guardPage } from "../../../../lib/guard";
 import { workspaceZone } from "../../../../lib/time-zone";
 import { toolsText } from "../../../../lib/tools-text";
+import { websiteReference } from "../../../../lib/website-reference";
 import { websiteText as t } from "../../../../lib/website-text";
 
 export const metadata: Metadata = { title: t.heading };
@@ -42,7 +43,7 @@ export default async function YourWebsitePage() {
     <>
       <PageHeader title={toolsText.title} />
       <ApiParts current="/api-and-mcp/website" />
-      <div className="grid gap-4">
+      <div data-wide className="@container grid gap-4">
         <p className="max-w-[80ch] text-text-2">{t.intro}</p>
         {isOwner ? (
           await ownersPart(keys, apps, csrfTokenFor(session.session.csrfSecret), APP_URL)
@@ -55,6 +56,7 @@ export default async function YourWebsitePage() {
           startWith={keys[0]?.app}
           host={new URL(APP_URL).origin}
           limits={{ wrongKeys: WRONG_KEYS.limit, places: PLACES, pictures: PICTURES_A_MINUTE }}
+          reference={websiteReference()}
         />
       </div>
     </>

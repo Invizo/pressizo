@@ -42,6 +42,7 @@ Meta's App Review is required for `instagram_content_publish`, `instagram_manage
 
 ## Things to know
 
+- First comment: needs `instagram_manage_comments`. Add it to the Meta app, name the network in `FIRST_COMMENT_NETWORKS`, then connect the accounts again. Do it in this order: a permission the app does not have makes connecting fail. Not tried against the real network.
 - Instagram cannot fetch media from a Studio on your own computer: its file storage has no public address. An account can be connected there, but publishing works only from a deployed Studio.
 - Instagram fetches the media from a public address. Studio hands it a signed link that expires, so the files are never public.
 - A picture must be a JPEG up to 8 MB with an aspect ratio between 4:5 and 1.91:1. A post without media is refused; the composer says so before sending.

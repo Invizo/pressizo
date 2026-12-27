@@ -1,8 +1,9 @@
 import { record } from "@studio/core/activity/record";
+import { shortLabel } from "@studio/core/activity/short-label";
 import { ideas, socialPosts } from "@studio/core/db/schema";
 import { planSlot } from "@studio/core/schedule/plan-slot";
 import { ideaPlainText } from "@studio/core/plan/idea-text";
-import { getIdea, IDEA_MESSAGES } from "@studio/core/plan/ideas";
+import { getIdea, IDEA_MESSAGES, type IdeaRow } from "@studio/core/plan/ideas";
 import type { GuardSession } from "@studio/core/rbac/authorize";
 import { eq } from "drizzle-orm";
 import { slotsForAccount, takenMoments } from "../schedule/slots";
@@ -56,7 +57,7 @@ export async function convertIdeaToSocial(
     action: "idea.converted",
     targetType: "idea",
     targetId: ideaId,
-    targetLabel: ideaPlainText(idea.text).slice(0, 60),
+    targetLabel: shortLabel(ideaPlainText(idea.text)),
     appSlug: idea.appSlug,
     details: { to: "social_post", id: saved.id },
   });
@@ -65,33 +66,48 @@ export async function convertIdeaToSocial(
 
 export type IdeaScheduled = { ok: true; status: "queued" | "waiting_approval"; at: Date } | Failure;
 
+/** The first posting time that is free on these accounts in the period the idea is planned for. */
+export async function freeTimeForIdea(
+  deps: PublishDeps,
+  idea: Pick<IdeaRow, "plannedOn" | "plannedExact">,
+  accountIds: string[],
+  zone: string,
+  exceptPostId?: string,
+): Promise<Date | null> {
+  const slots = await Promise.all(accountIds.map((id) => slotsForAccount(deps.accounts, id)));
+  return planSlot({
+    now: nowOf(deps),
+    plannedOn: idea.plannedOn,
+    plannedExact: idea.plannedExact,
+    slots: [...new Set(slots.flat())],
+    zone,
+    taken: await takenMoments(deps.accounts, accountIds, exceptPostId),
+  });
+}
+
 /**
  * Schedules the draft made from an idea for the first posting time that is free on its accounts in the period the
  * idea is planned for. The rules are those of the composer: the same checks, and approval for members who may not
- * schedule. When it fails the post stays a draft.
+ * schedule or when `hold` asks for it. When it fails the post stays a draft.
  */
 export async function scheduleIdeaSocial(
   deps: PublishDeps,
   session: GuardSession,
   ideaId: string,
   zone: string,
-  options: { ip?: string | null } = {},
+  options: { ip?: string | null; hold?: boolean } = {},
 ): Promise<IdeaScheduled> {
   const idea = await getIdea(deps.media.db, session, ideaId);
   const found = idea?.socialPostId ? await loadVisiblePost(deps, session, idea.socialPostId) : null;
   if (!idea || !found) return failure(404, "not_found", IDEA_MESSAGES.notFound);
   const accountIds = found.deliveries.map((d) => d.accountId);
   if (accountIds.length === 0) return failure(400, "no_accounts", PUBLISH_MESSAGES.noAccounts);
-  const slots = await Promise.all(accountIds.map((id) => slotsForAccount(deps.accounts, id)));
-  const at = planSlot({
-    now: nowOf(deps),
-    plannedOn: idea.plannedOn,
-    plannedExact: idea.plannedExact,
-    slots: [...new Set(slots.flat())],
-    zone,
-    taken: await takenMoments(deps.accounts, accountIds, found.post.id),
-  });
+  const at = await freeTimeForIdea(deps, idea, accountIds, zone, found.post.id);
   if (!at) return failure(409, "no_planned_time", IDEA_MESSAGES.noPlannedTime);
-  const result = await scheduleSocialPost(deps, session, found.post.id, { at, ip: options.ip });
+  const result = await scheduleSocialPost(deps, session, found.post.id, {
+    at,
+    ip: options.ip,
+    hold: options.hold,
+  });
   return result.ok ? { ok: true, status: result.status, at } : result;
 }

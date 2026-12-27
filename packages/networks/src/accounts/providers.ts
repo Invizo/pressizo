@@ -399,6 +399,15 @@ const INSTAGRAM_SCOPES = [
   "instagram_content_publish",
   "instagram_manage_insights",
 ];
+/** Asked for only where FIRST_COMMENT_NETWORKS names the network, because an app without them cannot connect at all. */
+const COMMENT_SCOPES = {
+  facebook: "pages_manage_engagement",
+  instagram: "instagram_manage_comments",
+  threads: "threads_manage_replies",
+  youtube: "https://www.googleapis.com/auth/youtube.force-ssl",
+} as const;
+const withComments = (ctx: ProviderContext, id: keyof typeof COMMENT_SCOPES, scopes: string[]) =>
+  ctx.settings.comments ? [...scopes, COMMENT_SCOPES[id]] : scopes;
 const graph = (ctx: ProviderContext, path: string) =>
   `${ctx.settings.apiUrl}/${ctx.settings.graphVersion}${path}`;
 
@@ -414,7 +423,7 @@ function metaProvider(id: "facebook" | "instagram"): Provider {
         client_id: ctx.settings.clientId,
         redirect_uri: ctx.redirectUri,
         state,
-        scope: scopes.join(","),
+        scope: withComments(ctx, id, scopes).join(","),
         response_type: "code",
       })}`,
     async exchange(ctx, { code }) {
@@ -467,7 +476,7 @@ function metaProvider(id: "facebook" | "instagram"): Provider {
             name: String(page.name ?? `Page ${page.id}`),
             handle: null,
             pictureUrl: page.picture?.data?.url ?? null,
-            scopes: scopes,
+            scopes: withComments(ctx, id, scopes),
             credentials: pageCredentials,
           });
           continue;
@@ -495,7 +504,7 @@ function metaProvider(id: "facebook" | "instagram"): Provider {
           name: String(ig?.name ?? ig?.username ?? `Instagram ${igId}`),
           handle: ig?.username ? `@${ig.username}` : null,
           pictureUrl: ig?.profile_picture_url ?? null,
-          scopes,
+          scopes: withComments(ctx, id, scopes),
           credentials: pageCredentials,
         });
       }
@@ -525,7 +534,7 @@ const threads: Provider = {
     `${ctx.settings.authUrl}/oauth/authorize?${query({
       client_id: ctx.settings.clientId,
       redirect_uri: ctx.redirectUri,
-      scope: THREADS_SCOPES.join(","),
+      scope: withComments(ctx, "threads", THREADS_SCOPES).join(","),
       response_type: "code",
       state,
     })}`,
@@ -574,7 +583,7 @@ const threads: Provider = {
         name: String(me?.name ?? me?.username ?? "Threads account"),
         handle: me?.username ? `@${me.username}` : null,
         pictureUrl: me?.threads_profile_picture_url ?? null,
-        scopes: THREADS_SCOPES,
+        scopes: withComments(ctx, "threads", THREADS_SCOPES),
         credentials: grant.credentials,
       },
     ];
@@ -635,7 +644,7 @@ const youtube: Provider = {
       client_id: ctx.settings.clientId,
       redirect_uri: ctx.redirectUri,
       response_type: "code",
-      scope: YOUTUBE_SCOPES.join(" "),
+      scope: withComments(ctx, "youtube", YOUTUBE_SCOPES).join(" "),
       state,
       access_type: "offline",
       prompt: "consent",

@@ -177,6 +177,32 @@ describe("POST /api/ai/suggest", () => {
     expect(providerCalls()).toHaveLength(0);
   });
 
+  it("writes for a network with a very long limit, such as Facebook", async () => {
+    await connect(writer, "sk-mock-writer");
+    const res = await suggest(writer, { action: "social_post", text: "Hello", maxChars: 63_206 });
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ["the text", { action: "rewrite", text: "x".repeat(20_001) }, "The text is too long"],
+    [
+      "the message",
+      { action: "rewrite", text: "x", instruction: "x".repeat(1_001) },
+      "Your message is too long",
+    ],
+    [
+      "the skill",
+      { action: "social_post", text: "x", skill: "x".repeat(8_001) },
+      "The writing skill is too long",
+    ],
+    ["the model", { action: "rewrite", text: "x", model: "has space" }, "model"],
+    ["anything else", { action: "translate", text: "x" }, "Reload the page"],
+  ])("says that %s is the reason when it is", async (_what, body, reason) => {
+    const res = await suggest(writer, body);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { message: string }).message).toContain(reason);
+  });
+
   it("drafts from an instruction alone", async () => {
     await connect(writer, "sk-mock-writer");
     const res = await suggest(writer, { action: "draft", instruction: "Announce the new editor" });
