@@ -4,6 +4,7 @@ import { ToastProvider } from "@studio/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { integrationsText } from "../../lib/integrations-text";
 import { storageText as t } from "../../lib/storage-text";
+import { websiteText } from "../../lib/website-text";
 import { IntegrationsManager } from "./integrations-manager";
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
@@ -89,6 +90,21 @@ describe("where to store post data", () => {
     show({ storage: { ...base.storage, chosen: "studio" } });
     expect(connect()).toBeNull();
     expect(screen.getByRole("textbox", { name: t.addAppLabel })).toBeTruthy();
+  });
+
+  it("explains sites and products, and asks for one before the website", () => {
+    const own = {
+      storage: { ...base.storage, chosen: "studio" as const },
+      website: { keys: 0, canManage: true },
+    };
+    show(own);
+    expect(screen.getByText(integrationsText.appsIntro)).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.indexOf(integrationsText.appsHeading)).toBeLessThan(
+      headings.indexOf(websiteText.heading),
+    );
+    expect(headings).toContain(websiteText.heading);
+    expect(screen.queryByRole("link", { name: websiteText.connect })).toBeNull();
   });
 
   it("saves the choice only when its button is pressed", async () => {

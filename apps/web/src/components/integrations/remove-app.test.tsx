@@ -93,17 +93,22 @@ describe("removing an app", () => {
 
 describe("your website, on Integrations", () => {
   it("leads an Owner to the first key, and later to the keys", () => {
-    render(<YourWebsite keys={0} canManage />);
+    render(<YourWebsite keys={0} canManage ready />);
     expect(screen.getByRole("link", { name: websiteText.connect }).getAttribute("href")).toBe(
       "/api-and-mcp/website",
     );
     cleanup();
-    render(<YourWebsite keys={2} canManage />);
+    render(<YourWebsite keys={2} canManage ready={false} />);
     expect(screen.getByText("2 websites have a key for the visible posts.")).toBeTruthy();
     expect(screen.getByRole("link", { name: websiteText.manage })).toBeTruthy();
   });
+  it("asks for a site first while none can have a key", () => {
+    render(<YourWebsite keys={0} canManage ready={false} />);
+    expect(screen.getByText(websiteText.siteFirst)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
   it("tells everybody else who can do it, without a number", () => {
-    render(<YourWebsite keys={2} canManage={false} />);
+    render(<YourWebsite keys={2} canManage={false} ready />);
     expect(screen.getByText(websiteText.ownerConnects)).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
   });

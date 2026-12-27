@@ -89,8 +89,9 @@ export function WebsiteAccess({
   const working = rows.filter((r) => !r.expired).length;
   const hot = rows.filter((r) => r.busy);
   const state = paused ? "paused" : hot.length > 0 ? "busy" : rows.length === 0 ? "empty" : "live";
-  const createButton = httpsNeeded ? null : apps.length === 0 ? (
-    <Link href="/integrations" className={buttonClasses("default", "min-h-9 px-4")}>
+  const siteFirst = !httpsNeeded && apps.length === 0;
+  const createButton = httpsNeeded ? null : siteFirst ? (
+    <Link href="/integrations#apps-heading" className={buttonClasses("primary", "min-h-9 px-4")}>
       {t.toIntegrations}
     </Link>
   ) : (
@@ -119,7 +120,7 @@ export function WebsiteAccess({
               {
                 paused: t.pausedTitle,
                 busy: t.busyTitle,
-                empty: t.emptyTitle,
+                empty: siteFirst ? t.siteFirstTitle : t.emptyTitle,
                 live: t.statusTitle(working),
               }[state]
             }
@@ -136,7 +137,7 @@ export function WebsiteAccess({
               {
                 paused: t.pausedBody,
                 busy: t.busyBody,
-                empty: t.emptyBody,
+                empty: siteFirst ? t.siteFirstBody : t.emptyBody,
                 live: working === 0 ? t.statusEnded : t.statusBody,
               }[state]
             }
@@ -220,8 +221,8 @@ export function WebsiteAccess({
             <h3 className="font-strong">{t.httpsTitle}</h3>
             <p className="max-w-[70ch]">{httpsNeeded}</p>
           </div>
-        ) : apps.length === 0 ? (
-          <p className="text-text-2">{t.noApps}</p>
+        ) : siteFirst && state !== "empty" ? (
+          <p className="max-w-[70ch] text-text-2">{t.siteFirstBody}</p>
         ) : null}
       </div>
       <CreateKey

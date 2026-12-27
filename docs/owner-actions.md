@@ -62,12 +62,9 @@ Sign-in codes are sent by email, so nobody can sign in until this works. Create 
 
 ## The GitHub App
 
-The simple route needs no keys copied: sign in as an Owner, open Integrations, choose GitHub under "Where to store post data" and press **Connect with GitHub**. The Studio asks "Where is your repository?":
+The simple route needs no keys copied: sign in as an Owner, open Integrations, choose GitHub under "Where to store post data" and press **Connect with GitHub**. There is nothing to fill in.
 
-- **My GitHub account**: GitHub opens at once. This is the account you are signed in with on GitHub.
-- **An organization**: enter its name as it appears in its GitHub address (for `github.com/example-org` that is `example-org`) or paste the address, then choose **Continue to GitHub**. You must own the organization on GitHub or be allowed to manage all its Apps. If GitHub shows an error page instead of a form, go back and check the name.
-
-GitHub can let a tool into a repository only through an App, so it asks once to create one for this Studio, on the account you named. Keep the suggested name and confirm. That account manages the App on GitHub and can change or delete it there. It does not limit where the blog is saved: other accounts and organizations can be added later. An App that already exists can be moved to another owner on GitHub (App settings, Advanced, Transfer ownership).
+GitHub can let a tool into a repository only through an App, so the first time it asks you to create one for this Studio, on the account you are signed in with. Keep the suggested name and press **Create GitHub App**. That account manages the App on GitHub and can change or delete it there. It does not limit where the blog is saved: the next page offers your organizations too, and others can be added later. If a company should own the App, move it on GitHub afterwards (App settings, Advanced, Transfer ownership).
 
 The Studio receives the App's id, key and webhook secret and stores them encrypted, so `ENCRYPTION_KEY` must be set and kept. GitHub then opens its list of your organizations and accounts. Choose one and the repositories the Studio may use, sign in on GitHub when it asks, and pick the repository and branch back in the Studio. From then on **Connect with GitHub** opens that list directly and asks nothing; **Manage accounts** in the repository picker does the same. The App asks only for Contents read and write and the push event. The Studio uses an account only with an Owner's approval. An Owner who chooses the account on GitHub has approved it with that; an account an Admin adds waits for an Owner. If the App was installed directly on GitHub, **Find accounts that already have the App** lists the accounts you can access, and an Owner approves each one. Finish within one hour of going to GitHub: after that GitHub refuses the code, nothing is saved and the button is offered again.
 

@@ -73,10 +73,6 @@ test("an Owner sets the Studio up from its pages, makes a role, and the invited 
     await owner.getByRole("radio", { name: /^GitHub/ }).check();
     await owner.getByRole("button", { name: "Continue with GitHub" }).click();
     await owner.getByRole("button", { name: "Connect with GitHub" }).click();
-    await owner.getByRole("button", { name: /^An organization/ }).click();
-    await screenIsClean(owner);
-    await owner.getByLabel("Organization name").fill("example-org");
-    await owner.getByRole("button", { name: "Continue to GitHub" }).click();
     await returnedApproved(owner);
     await screenIsClean(owner);
     await owner.getByRole("button", { name: "Connect this repository" }).click();

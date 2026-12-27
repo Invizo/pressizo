@@ -58,7 +58,7 @@ test("before connecting: says nothing is connected and offers the install, in bo
     await openInTheme(page, "/integrations", theme);
     await expect(page.locator("h1")).toHaveText("Integrations");
     await expect(page.getByRole("heading", { name: "No repository is connected" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "No apps yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

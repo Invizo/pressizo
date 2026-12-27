@@ -141,7 +141,25 @@ describe("the state of website access", () => {
     cleanup();
     show({ apps: [] });
     expect(screen.queryByRole("button", { name: t.create })).toBeNull();
-    expect(screen.getByRole("link", { name: t.toIntegrations }).getAttribute("href")).toBe("/integrations");
+    expect(screen.getByRole("link", { name: t.toIntegrations }).getAttribute("href")).toBe(
+      "/integrations#apps-heading",
+    );
+    expect(heading().textContent).toBe(t.siteFirstTitle);
+    expect(screen.getByText(t.siteFirstBody)).toBeTruthy();
+    cleanup();
+    // Keys that exist stay in sight when the last blog was switched off.
+    show({ apps: [], rows: [row()] });
+    expect(heading().textContent).toBe(t.statusTitle(1));
+    expect(screen.getByText(t.siteFirstBody)).toBeTruthy();
+  });
+
+  it("says in the guide where the key comes from", () => {
+    render(
+      <WebsiteGuide apps={[]} host="https://studio.test" limits={{ wrongKeys: 1, places: 1, pictures: 1 }} />,
+    );
+    expect(screen.getByText(t.step1Body)).toBeTruthy();
+    expect(t.step1Body).toContain(`"${t.create}"`);
+    expect(t.step1Body).toMatch(/shown once/);
   });
 });
 

@@ -8,11 +8,12 @@ the visible posts of one app, and cannot change anything.
 
 ## Set it up
 
-1. An Owner opens **API & MCP, Your website** and chooses **Create a key**: a name, one app, 60, 120 or 600 requests a
+1. Add your site or product on **Integrations** and leave its Blog on. Every key belongs to one.
+2. An Owner opens **API & MCP, Your website** and chooses **Create a key**: a name, one app, 60, 120 or 600 requests a
    minute, and a last day (90 days or one year).
-2. Copy the key. It is shown once. The Studio keeps a fingerprint and the last four characters, so nobody can look it up
+3. Copy the key. It is shown once. The Studio keeps a fingerprint and the last four characters, so nobody can look it up
    again, in the database or in a backup either.
-3. Put it into the **server settings** of the website:
+4. Put it into the **server settings** of the website:
 
    ```bash
    PRESSIZO_URL=https://studio.example.com

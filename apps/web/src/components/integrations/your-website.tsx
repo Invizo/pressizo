@@ -5,7 +5,15 @@ import { websiteText as t } from "../../lib/website-text";
 export type WebsiteView = { keys: number; canManage: boolean };
 
 /** What comes after choosing the own server: a website that reads the posts. */
-export function YourWebsite({ keys, canManage }: WebsiteView) {
+export function YourWebsite({
+  keys,
+  canManage,
+  ready,
+}: WebsiteView & {
+  /** Whether a site with its blog on exists, which a key needs. */
+  ready: boolean;
+}) {
+  const siteFirst = keys === 0 && !ready;
   return (
     <section
       aria-labelledby="your-website"
@@ -16,10 +24,16 @@ export function YourWebsite({ keys, canManage }: WebsiteView) {
           {t.heading}
         </h2>
         <p className="max-w-[70ch] text-text-2">
-          {!canManage ? t.ownerConnects : keys === 0 ? t.nobodyReads : t.readers(keys)}
+          {!canManage
+            ? t.ownerConnects
+            : siteFirst
+              ? t.siteFirst
+              : keys === 0
+                ? t.nobodyReads
+                : t.readers(keys)}
         </p>
       </div>
-      {canManage ? (
+      {canManage && !siteFirst ? (
         <Link
           href="/api-and-mcp/website"
           className={buttonClasses(keys === 0 ? "primary" : "default", "min-h-9 px-4")}

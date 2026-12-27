@@ -166,7 +166,7 @@ Reading this as: a setup screen for an Owner who joins the Studio to GitHub once
 - It answers to the person: the repository and the branch appear in the map while they are chosen, before anything is sent, and it says when an account waits for approval.
 - Colour with a meaning: sage while things are being joined or work, the critical background and a broken line when GitHub took the access away.
 - Motion with a purpose: a line fills once when its part is connected. While the Studio reads from GitHub, a mark runs from the repository to the Studio, at most five times (4.5 seconds). Nothing moves on its own.
-- The page shows one button, "Connect with GitHub". The question it needs answered, where the repository is, comes in a window after the press, with two answers and none chosen in advance. The name field appears only for an organization. The word App is not on the page before GitHub is connected, because a person who wants to connect a repository does not know it.
+- The page shows one button, "Connect with GitHub". It goes to GitHub at once: the account or organization is chosen there, never in the Studio. One small line under the button prepares for GitHub's first page, which says "Create GitHub App" and names the person's own account.
 - What the App can do stands in that window, because the person is about to agree to exactly that on GitHub. It matches `buildManifest()`.
 - Per-app controls are switches, not checkboxes, because they save at once. The whole row turns the switch.
 - The tiles have a shadow because they stand on the tinted map; the cards around them stay flat.

@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.2
+
+- **"Connect with GitHub" goes to GitHub at once.** You choose your account or an organization there; the Studio no longer
+  asks for a name.
+- "Apps" on Integrations is now "Your sites and products", says what it is for, and stands before "Your website".
+- "Your website" says that a site is needed before a key, and the guide says where the key comes from.
+
 ## 0.1.1
 
 - **Connecting GitHub is one button.** "Connect with GitHub" asks whether the repository is on your own account or in an

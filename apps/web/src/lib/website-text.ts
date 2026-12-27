@@ -7,6 +7,7 @@ export const websiteText = {
 
   // On Integrations
   nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the visible ones.",
+  siteFirst: "Add your site or product above, with its Blog on. Then you can give your website a key here.",
   readers: (n: number) => `${websites(n)} a key for the visible posts.`,
   ownerConnects: "An Owner connects a website to these posts.",
   connect: "Connect your website",
@@ -20,7 +21,9 @@ export const websiteText = {
   emptyTitle: "Give your website a key",
   emptyBody:
     "With it, your website reads the visible posts of one app. It cannot see drafts, hidden or scheduled posts, and it cannot change anything.",
-  noApps: "Add an app on Integrations first. A key always belongs to one app.",
+  siteFirstTitle: "Add your site first",
+  siteFirstBody:
+    "Every key belongs to one site or product. Add yours on Integrations, with its Blog on. Then you create the key here.",
   toIntegrations: "Open Integrations",
   memberTitle: (connected: boolean) => (connected ? "Website access is set up" : "No website is connected"),
   memberBody:
@@ -93,7 +96,7 @@ export const websiteText = {
   guideIntro: "For whoever builds the website. The examples use the app you choose here.",
   step1: "1. Keep the key on the server",
   step1Body:
-    "Put both values into your website's environment settings. Never write the key into a page, an app or a repository: everyone who opens the page could read it.",
+    'An Owner makes the key at the top of this page with "Create a key". It is shown once, so copy it then. Put both values into the environment settings of your website. Never write the key into a page, an app or a repository: everyone who opens the page could read it.',
   envLabel: "Environment settings",
   step2: "2. Ask for the posts",
   step2Label: "Request",

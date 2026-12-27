@@ -44,14 +44,14 @@ const esc = (text: string) => text.replaceAll("'", "&#x27;");
 const button = `${t.connectGithub}</button>`;
 
 describe("GitHub before the App exists", () => {
-  it("shows an Owner one button, with no choice, no name field and no step about an App", () => {
+  it("shows an Owner one button, with no choice, no name field, and a line about GitHub's next page", () => {
     const html = render();
     expect(html).toContain(button);
     expect(html).not.toContain("/api/github/install");
     const github = html.slice(html.indexOf('id="gh-heading"'), html.indexOf('id="apps-heading"'));
     expect(github).not.toMatch(/<(input|select|textarea)/);
     expect(github.match(/<button/g)).toHaveLength(1);
-    expect(html).not.toContain(esc(t.connectOnce));
+    expect(github).toContain(esc(t.connectOnce));
   });
 
   it("shows an Admin that an Owner must set it up, with no button", () => {
@@ -219,7 +219,7 @@ describe("GitHub accounts", () => {
   });
 
   it("never says that the App is limited to the account that creates it", () => {
-    expect(t.connectLater).toMatch(/other accounts/);
+    expect(t.connectOnce).toMatch(/your account or an organization/);
     expect(JSON.stringify(t)).not.toMatch(/only on the account|cannot be installed/i);
   });
 });

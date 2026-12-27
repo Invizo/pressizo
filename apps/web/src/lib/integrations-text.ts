@@ -4,26 +4,17 @@ import { ownerActionsPointer } from "@studio/core/owner-actions";
 export const integrationsText = {
   title: "Integrations",
   deniedTitle: "You don't have access to this page",
-  intro: "Where the blog is saved, and which apps use the blog and social posting.",
+  intro: "Where the blog is saved, and which sites and products use the blog and social posting.",
   githubHeading: "GitHub",
-  appsHeading: "Apps",
+  appsHeading: "Your sites and products",
+  appsIntro:
+    "What you write for, such as your website or a product. Posts, social accounts and website keys each belong to one of them. Elsewhere in the Studio it is called an app.",
   notConfiguredTitle: "GitHub is not set up yet",
   adminSummary: "For the person who runs the server",
   notConfiguredBody: `Prefer server settings? Set GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET instead. Those values win over a setup stored in the Studio. ${ownerActionsPointer("github")}`,
   connectGithub: "Connect with GitHub",
-  connectTitle: "Where is your repository?",
-  connectSelf: "My GitHub account",
-  connectSelfHelp: "The account you are signed in with on GitHub.",
-  connectOrg: "An organization",
-  connectOrgHelp: "You need to be an owner of it on GitHub, or be allowed to manage all its GitHub Apps.",
-  createOrgLabel: "Organization name",
-  createOrgHelp: "As it appears in its GitHub address. You can paste the address too.",
-  connectContinue: "Continue to GitHub",
   connectOnce:
-    "GitHub asks once to create an App for this Studio. Keep the suggested name and press Create GitHub App. Then you choose the repositories.",
-  connectPowers:
-    "The App reads and writes files only in the repositories you choose, and hears about pushes to them. It asks for nothing else.",
-  connectLater: "You can add other accounts and organizations later.",
+    "The first time, GitHub asks you to create an App for this Studio on your own account. Keep the suggested name and press Create GitHub App. On the next page you choose your account or an organization, and its repositories.",
   creating: "Opening GitHub",
   createLocalNote:
     "This Studio runs on a local address, so GitHub cannot send it messages. The App is created without a webhook, and changes made directly on GitHub appear after you choose Refresh apps and posts.",
@@ -58,7 +49,7 @@ export const integrationsText = {
   removed: "The stored GitHub setup was removed.",
   noneTitle: "No repository is connected",
   noneBody:
-    "On GitHub you choose the account and the repositories the Studio may use. Then you pick the repository and branch here. Posts cannot be saved until this is done.",
+    "On GitHub you choose your account or an organization, and the repositories the Studio may use. Then you pick the repository and branch here. Posts cannot be saved until this is done.",
   noneWithAccounts:
     "Approve an account, then choose its repository and branch. Posts cannot be saved until this is done.",
   noneApproved: "Choose the repository and branch below. Posts cannot be saved until this is done.",
@@ -144,10 +135,11 @@ export const integrationsText = {
     "The Studio stops saving to it. Posts already imported stay in the Studio. The App stays installed on GitHub until someone uninstalls it there.",
   disconnected: "The repository was disconnected.",
   cancel: "Cancel",
-  appsEmptyTitle: "No apps yet",
-  appsEmptyUndecided: "Apps appear here once it is decided where posts are stored.",
-  appsEmptyBody: "Apps come from the repository. Connect with GitHub and set up your site to read them.",
-  appsEmptyNoPermission: "Apps appear here once an Owner or Admin connects GitHub.",
+  appsEmptyTitle: "Nothing here yet",
+  appsEmptyUndecided:
+    "Choose above where posts are stored. Then you add your site here, or it is read from GitHub.",
+  appsEmptyBody: "They come from the repository. Connect with GitHub and set up your site to read them.",
+  appsEmptyNoPermission: "They appear here once an Owner or Admin connects GitHub.",
   appsError: (message: string) =>
     `The site's app list could not be read: ${message} The last known apps are shown.`,
   appsCheckedAt: (when: string) => `Last read ${when}`,
@@ -155,7 +147,7 @@ export const integrationsText = {
   appSocial: "Social",
   appBlogHelp: "Write and publish posts for this app.",
   appSocialHelp: "Post and schedule on its connected accounts.",
-  appsEmptySwitches: "Each app then gets two switches:",
+  appsEmptySwitches: "Each one then gets two switches:",
   appGone: "No longer on the site",
   appSwitchedOn: (name: string, what: string) => `${what} is on for ${name}.`,
   appSwitchedOff: (name: string, what: string) => `${what} is off for ${name}.`,
@@ -164,7 +156,7 @@ export const integrationsText = {
   removeAppTitle: (name: string) => `Remove ${name}?`,
   removeAppBody: (name: string) =>
     `${name} leaves every list and menu. It holds no posts, accounts, ideas or files. What was done with it stays in Activity.`,
-  removeAppBack: "Add an app with the same name to bring it back.",
+  removeAppBack: "Add it again under the same name to bring it back.",
   removingApp: "Removing",
   appRemoved: (name: string) => `${name} was removed.`,
   keptTitle: (name: string) => `${name} cannot be removed yet`,

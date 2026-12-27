@@ -482,8 +482,6 @@ export function IntegrationsManager(props: Props) {
         csrfToken={csrfToken}
       />
 
-      {props.website ? <YourWebsite {...props.website} /> : null}
-
       {props.storage.chosen === "github" ? <GitHubSection {...props} /> : null}
 
       {props.site ? <SiteSetup site={props.site} csrfToken={csrfToken} /> : null}
@@ -497,6 +495,7 @@ export function IntegrationsManager(props: Props) {
             <p className="text-xs text-text-2">{t.appsCheckedAt(props.appsCheckedAt)}</p>
           ) : null}
         </div>
+        <p className="max-w-[80ch] text-text-2">{t.appsIntro}</p>
         {props.appsError ? <Alert>{t.appsError(props.appsError)}</Alert> : null}
         {props.apps.length === 0 ? (
           inStudio && props.canAddApps ? (
@@ -514,7 +513,9 @@ export function IntegrationsManager(props: Props) {
           )
         ) : (
           <>
-            <p className="text-text-2">{canApps ? t.appsHelp : t.appsReadOnly}</p>
+            <p className="text-text-2">
+              {!canApps ? t.appsReadOnly : inStudio ? storageText.appsHelp : t.appsHelp}
+            </p>
             <ul
               className="m-0 grid list-none items-start gap-3 p-0 desktop:grid-cols-2"
               data-testid="app-list"
@@ -527,6 +528,8 @@ export function IntegrationsManager(props: Props) {
         )}
         {inStudio && props.canAddApps ? <AddApp csrfToken={csrfToken} /> : null}
       </section>
+
+      {props.website ? <YourWebsite {...props.website} ready={props.apps.some((a) => a.blog)} /> : null}
 
       {props.skipped.length > 0 ? (
         <section aria-labelledby="skip-heading" className={panel}>

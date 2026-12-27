@@ -47,8 +47,8 @@ test("on the own server: add an app, write, save and publish a post without GitH
   await page.goto("/integrations");
   await own(page).check();
   await page.getByRole("button", { name: "Store posts on my own server" }).click();
-  await page.getByLabel("Name of the app").fill("Paper Boat");
-  await page.getByRole("button", { name: "Add an app" }).click();
+  await page.getByLabel("Name of the site or product").fill("Paper Boat");
+  await page.getByRole("button", { name: "Add site or product" }).click();
   await expect(page.getByTestId("app-list").getByText("Paper Boat")).toBeVisible();
   await shot(page, "own-server");
 

@@ -133,6 +133,32 @@ test("a website reads a visible post with its picture until the post is hidden o
   await website.dispose();
 });
 
+test("without a site the pages lead to adding one, and then to the key", async ({ page }) => {
+  const others = await withDb(async (sql) => {
+    await sql`delete from apps where slug in ('paper-boat', 'empty-shelf')`;
+    return sql`update apps set blog_enabled = false where blog_enabled returning slug`;
+  });
+  try {
+    await page.goto(PAGE);
+    await expect(page.getByRole("heading", { name: "Add your site first" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create a key" })).toHaveCount(0);
+    await shot(page, "site-first");
+    await page.getByRole("link", { name: "Open Integrations" }).last().click();
+    await page.waitForURL("**/integrations#apps-heading");
+    await expect(page.getByRole("link", { name: "Connect your website" })).toHaveCount(0);
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await fits(page)).toBe(true);
+    await shot(page, "integrations-site-first");
+    await page.getByLabel("Name of the site or product").fill("Paper Boat");
+    await page.getByRole("button", { name: "Add site or product" }).click();
+    await page.getByRole("link", { name: "Connect your website" }).click();
+    await expect(page.getByRole("button", { name: "Create a key" })).toBeVisible();
+  } finally {
+    for (const { slug } of others)
+      await withDb((sql) => sql`update apps set blog_enabled = true where slug = ${slug}`);
+  }
+});
+
 test("an app that holds nothing can be removed, one with a post says what it holds", async ({ page }) => {
   await addPost();
   await page.goto("/integrations");
@@ -145,8 +171,8 @@ test("an app that holds nothing can be removed, one with a post says what it hol
   await page.getByRole("button", { name: "Remove Empty Shelf" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove Empty Shelf" }).click();
   await expect(page.getByTestId("app-list")).not.toContainText("Empty Shelf");
-  await page.getByLabel("Name of the app").fill("Empty Shelf");
-  await page.getByRole("button", { name: "Add an app" }).click();
+  await page.getByLabel("Name of the site or product").fill("Empty Shelf");
+  await page.getByRole("button", { name: "Add site or product" }).click();
   await expect(page.getByTestId("app-list")).toContainText("Empty Shelf");
 });
 
