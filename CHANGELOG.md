@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
-## Unreleased
+## 0.1.1
 
 - **Connecting GitHub is one button.** "Connect with GitHub" asks whether the repository is on your own account or in an
   organization, and the rest happens on GitHub.
