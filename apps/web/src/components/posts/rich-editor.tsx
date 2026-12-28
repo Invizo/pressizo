@@ -52,6 +52,8 @@ type Props = {
   onImagesChange: (images: MediaView[]) => void;
   /** Rendered under the editing area (after the text, so the toolbar stays right before it for Shift+Tab). The AI writing help uses this slot. */
   toolbarExtra?: ReactNode;
+  /** Said about the text on the right below it, such as its length. */
+  stats?: ReactNode;
 };
 
 /** The words for what keeps a body out of the visual editor, or null when nothing in it can be named. */
@@ -66,7 +68,7 @@ function partOf(check: BodyCheck, body: string): string | null {
  * Markdown mode with a note. Both modes edit the same Markdown string.
  */
 export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEditor(
-  { value, onChange, readOnly, site, app, csrfToken, images, onImagesChange, toolbarExtra },
+  { value, onChange, readOnly, site, app, csrfToken, images, onImagesChange, toolbarExtra, stats },
   ref,
 ) {
   const initial = useMemo(() => checkBody(value), []);
@@ -105,7 +107,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
         "aria-describedby": "post-body-leave",
         "data-text": "",
         // The caret and the line under the toolbar show the focus: a ring around a whole page of text says nothing.
-        class: "post-preview-body min-h-[22rem] outline-none",
+        class: "post-preview-body min-h-64 outline-none",
         spellcheck: "true",
       },
       handleKeyDown: (_view, e) => {
@@ -337,18 +339,15 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
               {notice}
             </p>
           ) : null}
-          {!readOnly ? (
-            <>
-              {toolbarExtra}
-              {/* Only of use to someone typing, so it shows while the text has the focus. Its space is always kept. */}
-              <p
-                id="post-body-leave"
-                className="invisible text-xs text-text-2 group-has-[[data-text]:focus]/body:visible"
-              >
-                {t.rich.leaveHint}
-              </p>
-            </>
-          ) : null}
+          {readOnly ? null : (
+            // Only of use to someone typing, so it shows while the text has the focus. Its space is always kept.
+            <p
+              id="post-body-leave"
+              className="invisible text-xs text-text-2 group-has-[[data-text]:focus]/body:visible"
+            >
+              {t.rich.leaveHint}
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -362,8 +361,8 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
             value={value}
             readOnly={readOnly}
             spellCheck
-            rows={22}
-            className="min-h-[22rem] w-full resize-y bg-transparent font-mono text-sm leading-6 outline-none [field-sizing:content] touch:text-base"
+            rows={12}
+            className="min-h-64 w-full resize-y bg-transparent font-mono text-sm leading-6 outline-none [field-sizing:content] touch:text-base"
             aria-describedby="post-body-help"
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
@@ -376,9 +375,16 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
           <p id="post-body-help" className="sr-only">
             {t.bodyHelp}
           </p>
-          {!readOnly ? toolbarExtra : null}
         </>
       )}
+      <div className="grid gap-x-6 gap-y-2 @xl:grid-cols-[minmax(0,1fr)_auto]">
+        {readOnly ? <span /> : (toolbarExtra ?? <span />)}
+        {stats ? (
+          <p className="flex min-h-8 flex-wrap items-center gap-x-4 self-start text-xs text-text-2">
+            {stats}
+          </p>
+        ) : null}
+      </div>
 
       <ImageDialog
         site={site}

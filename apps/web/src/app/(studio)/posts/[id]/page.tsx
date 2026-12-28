@@ -133,6 +133,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         }}
         images={items.map((r) => mediaView(r))}
         websites={{ list: websites, others, canChoose: blogApps.length > 0 }}
+        canAddCategories={perms.includes("blog.categories")}
         ai={ai}
         coverAi={coverAi}
       />

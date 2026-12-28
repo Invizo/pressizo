@@ -215,8 +215,10 @@ export async function savePost(
   const fileSha = result.files.find((f) => f.path === newPath)?.sha ?? null;
   const now = blogNow(deps);
   const category = fields.category || null;
+  const focusKeyword = fields.focusKeyword.trim() || null;
   const sitesChanged = !sameSites(fields.sites, post.sites);
-  const unchanged = result.unchanged && !sitesChanged && category === post.category;
+  const unchanged =
+    result.unchanged && !sitesChanged && category === post.category && focusKeyword === post.focusKeyword;
   await deps.db.transaction(async (tx) => {
     if (sitesChanged) await writeSites(tx, post.id, await heldSites(tx, post.id, fields.sites), now);
     await tx
@@ -231,6 +233,7 @@ export async function savePost(
         body,
         seoTitle: fields.seoTitle.trim() || null,
         canonicalUrl: fields.canonicalUrl.trim() || null,
+        focusKeyword,
         tags: fields.tags,
         category,
         frontMatter: written.frontMatter,

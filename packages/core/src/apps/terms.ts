@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { record } from "../activity/record";
 import { FIELD_LIMITS } from "../blog/draft";
 import type { Db } from "../db/client";
-import { apps, appTerms } from "../db/schema";
+import { apps, appTerms, posts, postSites } from "../db/schema";
 import { UUID } from "../tools/tokens";
 import type { SwitchActor } from "./switches";
 import { TERM_KINDS, type AppTerm, type TermKind } from "./term-kinds";
@@ -43,6 +43,27 @@ export async function appTermsOf(db: Db, slugs: readonly string[]): Promise<Map<
     .orderBy(asc(appTerms.kind), asc(sql`lower(${appTerms.name})`));
   for (const { appSlug, ...term } of rows) found.set(appSlug, [...(found.get(appSlug) ?? []), term]);
   return found;
+}
+
+/** How many posts of this website have each category, or each tag, exactly as it is written. Deleted ones do not count. */
+export async function postsPerTerm(db: Db, slug: string, kind: TermKind): Promise<Map<string, number>> {
+  const word = (table: typeof posts | typeof postSites) =>
+    kind === "category" ? sql<string | null>`${table.category}` : sql<string | null>`unnest(${table.tags})`;
+  const [main, other] = await Promise.all([
+    db
+      .select({ word: word(posts).as("word"), id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.appSlug, slug), isNull(posts.deletedAt))),
+    db
+      .select({ word: word(postSites).as("word"), id: posts.id })
+      .from(postSites)
+      .innerJoin(posts, eq(posts.id, postSites.postId))
+      .where(and(eq(postSites.appSlug, slug), ne(posts.appSlug, slug), isNull(posts.deletedAt))),
+  ]);
+  const found = new Map<string, Set<string>>();
+  for (const { word: name, id } of [...main, ...other])
+    if (name) found.set(name, (found.get(name) ?? new Set()).add(id));
+  return new Map([...found].map(([name, ids]) => [name, ids.size]));
 }
 
 /** A post keeps its tags in one line with commas between them, so a name cannot hold one. */
@@ -119,7 +140,7 @@ const note = (
     details,
   });
 
-/** Like the switches of an app, these run after the guard for "workspace.apps" with this app. */
+/** Like the switches of an app, these run after the guard for "blog.categories" with this app. */
 export async function addTerm(
   db: Db,
   actor: SwitchActor,

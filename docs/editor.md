@@ -6,15 +6,25 @@ The page fills the window under the Studio's header, in the arrangement of the W
 
 - A bar on top: back to the posts, the saved title, the status, what the autosave did, Write and Preview, and "Save to GitHub".
 - The title and the text on a plain page, without boxes. The formatting buttons stay above the text while it scrolls.
-- The settings in a column on the right from 48rem of content width, in panels divided by lines: Status, Review, main website, Websites, cover image, description, search fields, history, delete. The web address and the date are with each website; for posts kept on GitHub, which are on one website, they stand beside the main website and the description. The text and the settings scroll on their own. On narrower screens the settings follow below the text, in the same order.
+- The settings in a column on the right from 48rem of content width, in panels divided by lines: Status, Review, Cover image, Website, Also publish on, History, Delete. Each one folds with its heading (`components/posts/fold.tsx`). History and Delete start closed; the others start open, and what a member folds stays folded in that browser. A folded section opens by itself when a field in it is missing on Save, when publishing failed (Status), and when the post waits for the member's decision or was sent back with a note (Review). For posts kept on GitHub, which are on one website, the panel Website is called Details. The text and the settings scroll on their own. On narrower screens the settings follow below the text, in the same order.
 
 The Status panel publishes ("Publish"), schedules, takes a published post back ("Switch to draft") and links to it on the site ("View post"). The link shows only for a published post whose address on the site is known.
 
 - "Write" and "Preview" switch the text column at every width. The text area stays on the page, hidden, while the preview shows, so nothing typed is lost by switching.
 - Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Publish" or "Schedule". The character count of the description always shows.
 - That press shows every error at its field, the list "Fix before saving to GitHub" and how many things are missing, moves focus to the first field with a problem and sends nothing. The messages then follow the text until a save works. The server checks the same rules again.
-- When posts are kept in the Studio, the card "Websites" lists the websites the member may write for, the main one first. A ticked one shows its own category, tags, web address and date. The text is shared.
-- The SEO title, tags and canonical address are not sent to the site yet. One note above the three fields says so.
+- "Website" has the main website, and below it the category, tags, date and link the post has there. Another main website brings its own categories: the post keeps its category when that website has it too. "Add new category" stands under the list for members with `blog.categories` (Owners, Admins and Editors at the start); the new one is chosen at once.
+- "Also publish on" lists the other websites the member may write for, when posts are kept in the Studio and there are any. A ticked one gets the same text, with its own category, tags, date and permalink.
+- The SEO title, tags and canonical address are not sent to every site. Each of those fields says so when it is the case.
+
+### The SEO box
+
+Below the text, in the arrangement of Rank Math: a score, and the tabs General, Advanced and Social.
+
+- General has the search result preview, "Edit snippet" (SEO title, permalink and description, open by itself while there is no description), the focus keyword and the checks in four groups. Advanced has the canonical address. Social shows a shared link from the cover, title and description.
+- The score is worked out in the browser from the post's own text (`packages/core/src/blog/seo-score.ts`). The points of all checks add up to 100. It is a checklist and no promise of a rank; nothing is sent anywhere.
+- The focus keyword is stored with the post and stays in the Studio. No website gets it and it is not in the file on GitHub.
+- Saving with a problem in one of these fields opens the tab and the snippet it stands in.
 
 ## Blog posts: visual editor and Markdown mode
 

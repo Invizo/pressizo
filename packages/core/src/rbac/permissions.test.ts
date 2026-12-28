@@ -18,6 +18,7 @@ const B = {
   publish: "blog.publish",
   del: "blog.delete",
   upload: "blog.upload",
+  categories: "blog.categories",
 } as const;
 const S = {
   draft: "social.draft",

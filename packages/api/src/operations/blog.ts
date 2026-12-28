@@ -223,6 +223,9 @@ const readPost = operation({
     coverAlt: z.string().describe("What the cover image shows."),
     seoTitle: z.string().describe("Sent to the site when its setup has a field for it."),
     canonicalUrl: z.string().describe("Sent to the site when its setup has a field for it."),
+    focusKeyword: z
+      .string()
+      .describe("What the SEO checks of the editor look for. It stays in the Studio. Empty: none."),
     tags: z.array(z.string()).describe("Sent to the site when its setup has a field for it."),
     category: z.string().describe("The category on its app's website. Empty: none."),
     websites: z
@@ -449,6 +452,10 @@ const updateDraft = operation({
     canonicalUrl: fieldText(
       FIELD_LIMITS.canonicalUrl,
       "The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it.",
+    ),
+    focusKeyword: fieldText(
+      FIELD_LIMITS.focusKeyword,
+      "The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it.",
     ),
     tags: z
       .array(z.string().max(FIELD_LIMITS.tag))

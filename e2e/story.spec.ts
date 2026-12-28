@@ -4,7 +4,7 @@ import { mockControl } from "../tools/mock-servers/src/client";
 import { seriousViolations } from "./axe";
 import { withDb } from "./db";
 import { connectAndApprove } from "./github";
-import { markdownMode } from "./post-body";
+import { markdownMode, openSnippet } from "./post-body";
 import { clearMail, readCode, readMail } from "./signin-helpers";
 
 // Task 20.2: one story, run in four projects (1280 and 390 px, light and dark). Everything is real except the
@@ -164,6 +164,7 @@ test("Owner, Writer and Social manager take a post from draft to published", asy
     await w.waitForURL(/\/posts\/[0-9a-f-]{36}/);
     await w.locator("#post-title").fill("Story stock sync");
     postId = new URL(w.url()).pathname.split("/").pop()!;
+    await openSnippet(w);
     await w.locator("#post-slug").fill("story-stock-sync");
     await w.locator("#post-description").fill("How stock levels stay in step across shops.");
     await markdownMode(w);

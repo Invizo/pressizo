@@ -90,14 +90,14 @@ export function checkFields(fields: PostFields, body: string, rules: PostRules):
     problems.push({
       code: "slug_empty",
       field: "slug",
-      message: "The web address is empty. Write one, for example my-first-post.",
+      message: "The permalink is empty. Write one, for example my-first-post.",
     });
   } else if (!SLUG_PATTERN.test(fields.slug)) {
     problems.push({
       code: "slug_invalid",
       field: "slug",
       message:
-        "The web address can only use lowercase letters, numbers and hyphens, and must start with a letter or number.",
+        "The permalink can only use lowercase letters, numbers and hyphens, and must start with a letter or number.",
     });
   }
   const description = fields.description.trim();
@@ -186,14 +186,14 @@ export function checkSites(sites: PostSite[], nameOf: (app: string) => string | 
         code: "slug_empty",
         field: "slug",
         app,
-        message: `The address on ${on} is empty. Write one, for example my-first-post.`,
+        message: `The permalink on ${on} is empty. Write one, for example my-first-post.`,
       });
     else if (!SLUG_PATTERN.test(s.slug))
       problems.push({
         code: "slug_invalid",
         field: "slug",
         app,
-        message: `The address on ${on} can only use lowercase letters, numbers and hyphens, and must start with a letter or number.`,
+        message: `The permalink on ${on} can only use lowercase letters, numbers and hyphens, and must start with a letter or number.`,
       });
     if (!validDay(s.date))
       problems.push({

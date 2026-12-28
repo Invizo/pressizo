@@ -141,13 +141,22 @@ describe("saving", () => {
     const p = await newPost();
     await saveDraft(fx.deps.db, WRITER, p.id, {
       body: "Draft text\n",
-      fields: { seoTitle: "Search title", tags: ["stock"], canonicalUrl: "https://example.com/x" },
+      fields: {
+        seoTitle: "Search title",
+        tags: ["stock"],
+        canonicalUrl: "https://example.com/x",
+        focusKeyword: " stock levels ",
+      },
     });
     expect(await savePost(deps, WRITER, actor(), p.id)).toMatchObject({ ok: true });
     expect(listFiles()[PATH]).toContain("Draft text");
     expect(listFiles()[PATH]).not.toContain("Search title");
     const [row] = await fx.deps.db.select().from(posts).where(eq(posts.id, p.id));
     expect(row).toMatchObject({ seoTitle: "Search title", tags: ["stock"], body: "Draft text\n" });
+    expect(listFiles()[PATH]).not.toContain("stock levels");
+    expect(row!.focusKeyword).toBe("stock levels");
+    await saveDraft(fx.deps.db, WRITER, p.id, { body: "Draft text\n", fields: { focusKeyword: "orders" } });
+    expect(await savePost(deps, WRITER, actor(), p.id)).toMatchObject({ ok: true, unchanged: false });
   });
 
   it("an edit made in the visual editor changes the body only; the front matter keeps the same six site fields", async () => {
@@ -217,6 +226,7 @@ describe("conflicts", () => {
         coverAlt: "",
         seoTitle: "",
         canonicalUrl: "",
+        focusKeyword: "",
         tags: [],
         category: "",
         sites: [],
@@ -259,6 +269,7 @@ describe("conflicts", () => {
         coverAlt: "",
         seoTitle: "",
         canonicalUrl: "",
+        focusKeyword: "",
         tags: [],
         category: "",
         sites: [],

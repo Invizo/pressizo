@@ -29,6 +29,11 @@ export const PERMISSION_GROUPS = [
         label: "Upload files",
         description: "Add images and videos to the file library.",
       },
+      {
+        key: "blog.categories",
+        label: "Manage categories and tags",
+        description: "Add, rename and remove the categories and tags of a website.",
+      },
     ],
   },
   {
@@ -127,7 +132,14 @@ export const LOCKED_PERMISSIONS: readonly Permission[] = ["workspace.setup"];
 
 export type BuiltInRoleKey = "owner" | "admin" | "editor" | "writer" | "social_manager" | "viewer";
 
-const blogAll: Permission[] = ["blog.view", "blog.write", "blog.publish", "blog.delete", "blog.upload"];
+const blogAll: Permission[] = [
+  "blog.view",
+  "blog.write",
+  "blog.publish",
+  "blog.delete",
+  "blog.upload",
+  "blog.categories",
+];
 const socialAll: Permission[] = ["social.draft", "social.schedule", "social.approve", "social.accounts"];
 
 /**

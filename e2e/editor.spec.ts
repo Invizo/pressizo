@@ -4,7 +4,7 @@ import { THEMES, openInTheme, seriousViolations } from "./axe";
 import { siteHost } from "../packages/core/src/site/profile";
 import { REGISTRY_SITE } from "../packages/core/src/testing/site";
 import { withDb } from "./db";
-import { markdownMode } from "./post-body";
+import { markdownMode, openSnippet } from "./post-body";
 
 const PNG = await smallPng();
 let postId = "";
@@ -116,6 +116,7 @@ test("a 171 character description shows 171 / 160 and blocks saving with the rea
   await page.goto(`/posts/${postId}`);
   await expect(page.locator('[data-testid="problems-none"]:visible')).toBeVisible();
   await expect(saveButton(page)).toBeEnabled();
+  await openSnippet(page);
   await page.locator("#post-description:visible").fill("x".repeat(171));
   await expect(page.locator('[data-testid="description-counter"]:visible')).toHaveText("171 / 160");
   await saveButton(page).click();
@@ -144,6 +145,7 @@ test("an image without a description is named, and a duplicate slug gets a free 
   await expect(problems(page)).toContainText("has no description");
   await expect(saveButton(page)).toBeDisabled();
   await body(page).fill("Text");
+  await openSnippet(page);
   await page.locator("#post-slug").fill("taken");
   await expect(problems(page)).toContainText('"taken-2" is free', { timeout: 10_000 });
   await page.getByRole("button", { name: 'Use "taken-2"' }).click();
@@ -210,14 +212,14 @@ test("a file uploaded on the Files page becomes the cover from the right column,
 
   await page.getByRole("button", { name: "Remove cover" }).click();
   await expect(picture).toHaveCount(0);
-  await expect(page.getByText("No cover image")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Post settings" }).getByText("No cover image")).toBeVisible();
 });
 
 test("the search preview follows edits, is cut like a search page, and Studio-only fields are marked", async ({
   page,
 }) => {
   await page.goto(`/posts/${postId}`);
-  await page.locator('[data-testid="seo"]:visible summary').click();
+  await openSnippet(page);
   const desc = page.locator('[data-testid="seo-preview-description"]:visible');
   await page.locator("#post-description:visible").fill("A short new description.");
   await expect(desc).toHaveText("A short new description.");
@@ -229,13 +231,17 @@ test("the search preview follows edits, is cut like a search page, and Studio-on
   await expect(page.locator('[data-testid="seo-preview-address"]:visible')).toHaveText(
     `${siteHost(REGISTRY_SITE)} › editorapp › blog › my-first-post`,
   );
-  await expect(page.locator('[data-testid="seo-preview-seo"]:visible')).toHaveCount(0);
+  await expect(page.locator('[data-testid="not-on-site"]:visible')).toHaveCount(0);
   await page.locator("#post-seo-title").fill("A search title");
-  await expect(page.locator('[data-testid="seo-preview-seo-title"]:visible')).toHaveText("A search title");
-  await expect(page.getByText(/not (sent to|on) the site yet/)).toHaveText([
-    "These three fields are not sent to the site yet.",
-  ]);
+  await expect(page.locator('[data-testid="seo-preview-title"]:visible')).toHaveText("A search title");
+  await expect(page.locator('[data-testid="not-on-site"]:visible')).toContainText("not sent to the site yet");
+  await expect(page.locator("#post-tags-help:visible")).toContainText("Tags are not sent to the site yet.");
+  await page.getByRole("tab", { name: "Advanced" }).click();
+  await expect(page.locator("#post-canonical-help")).toContainText("is not sent to the site yet.");
   await page.locator("#post-canonical").fill("example.com/x");
+  // The first problem is the description, so its tab opens; the address is named in the list and at its field.
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.locator("#post-description:visible").fill("Short again.");
   await saveButton(page).click();
   await expect(
     page.locator("#post-canonical-error:visible, [id$='canonical-error']:visible").first(),
@@ -264,10 +270,13 @@ test("at 1440 by 900 the title and the text are in view with the settings to the
   expect(title.y).toBeGreaterThan(0);
   expect(title.y).toBeLessThan(text.y);
   expect(text.y + 120, "the first lines of the text are in view").toBeLessThan(EDITOR_WIDE.height);
-  for (const setting of ["#post-date", "#post-description", "#post-slug"]) {
+  for (const setting of ["#post-date", "#post-tags"]) {
     const field = await box(page, setting);
     expect(field.x, `${setting} is right of the text`).toBeGreaterThanOrEqual(text.x + text.width);
   }
+  const seo = await box(page, '[data-testid="seo"]');
+  expect(seo.y, "the SEO box is below the text").toBeGreaterThanOrEqual(text.y + text.height);
+  expect(Math.abs(seo.x - text.x), "and in its column").toBeLessThanOrEqual(1);
 });
 
 test("at 390 the settings follow the text without sideways scrolling", async ({ page }) => {
@@ -277,7 +286,7 @@ test("at 390 the settings follow the text without sideways scrolling", async ({ 
   const title = await box(page, "#post-title");
   const text = await box(page, "#post-body:visible");
   expect(title.y).toBeLessThan(text.y);
-  for (const setting of ["#post-date", "#post-description", "#post-slug"]) {
+  for (const setting of ["#post-slug", "#post-description", "#post-date"]) {
     const field = await box(page, setting);
     expect(field.y, `${setting} is below the text`).toBeGreaterThanOrEqual(text.y + text.height);
   }
@@ -296,16 +305,16 @@ test("the preview is one press away at any width and keeps the text", async ({ p
   await expect(page.locator('[data-testid="preview"]:visible')).toHaveCount(0);
 });
 
-test("Tab goes from the title to the text and then to the settings", async ({ page }) => {
+test("Tab goes from the title to the text, the search fields and then the settings", async ({ page }) => {
   await page.goto(`/posts/${postId}`);
   await markdownMode(page);
   await page.locator("#post-title:visible").focus();
   const reached: string[] = [];
-  for (let i = 0; i < 40 && !reached.includes("post-slug"); i += 1) {
+  for (let i = 0; i < 80 && !reached.includes("post-date"); i += 1) {
     await page.keyboard.press("Tab");
     reached.push(await page.evaluate(() => document.activeElement?.id ?? ""));
   }
-  const order = ["post-body", "post-date", "post-description", "post-slug"].map((id) => reached.indexOf(id));
+  const order = ["post-body", "post-slug", "post-description", "post-date"].map((id) => reached.indexOf(id));
   expect(order, reached.join(" ")).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
 });
@@ -315,6 +324,7 @@ test("the date field keeps the height of a single line beside a tall description
   for (const width of narrow(page) ? [390] : [1440, 1100, 820]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/posts/${postId}`);
+    await openSnippet(page);
     const date = await box(page, "#post-date");
     const slug = await box(page, "#post-slug");
     const description = await box(page, "#post-description");
@@ -365,4 +375,45 @@ test("pressing save with fields missing names each one, moves to the first and s
   if (!narrow(page))
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
   expect(sent).toEqual([]);
+});
+
+test("the settings stand in their order, and a folded section stays folded until Save needs it", async ({
+  page,
+}) => {
+  await page.goto(`/posts/${postId}`);
+  const section = (id: string) => page.locator(`details[data-testid="${id}"]:visible`);
+  await expect(section("cover")).toHaveAttribute("open", "");
+  const order = await page
+    .locator("details[data-testid]:visible:has(> summary h2)")
+    .evaluateAll((all) => all.map((d) => d.getAttribute("data-testid")));
+  expect(order.filter((id) => id !== "seo")).toEqual([
+    "visibility",
+    "review",
+    "cover",
+    "website",
+    "history",
+    "delete",
+  ]);
+
+  // By keyboard, as a mouse is not needed to fold.
+  for (const id of ["cover", "website"]) {
+    await section(id).locator("summary").first().press("Enter");
+    await expect(section(id)).not.toHaveAttribute("open");
+  }
+  await page.reload();
+  await expect(section("cover")).not.toHaveAttribute("open");
+  await expect(section("website")).not.toHaveAttribute("open");
+  await expect(section("visibility")).toHaveAttribute("open", "");
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // Without a date the post cannot be saved, and the date stands in the folded section.
+  await section("website").locator("summary").first().click();
+  await page.locator("#post-date:visible").fill("");
+  await section("website").locator("summary").first().click();
+  await expect(section("website")).not.toHaveAttribute("open");
+  await openSnippet(page);
+  await page.locator("#post-description:visible").fill("What the first post is about.");
+  await saveButton(page).click();
+  await expect(section("website")).toHaveAttribute("open", "");
+  await expect(page.locator("#post-date:visible")).toBeFocused();
 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 import { withDb } from "./db";
+import { openSnippet } from "./post-body";
 
 /** Runs against the second web app: posts are kept in the Studio, and one post goes to several websites. */
 const clean = () =>
@@ -53,11 +54,9 @@ test("one post goes to two websites, each with its own category, tags, address a
   page,
 }) => {
   await page.goto(`/posts/${id}`);
-  // The main website is ticked for good and comes first; the others follow by name.
-  await expect(page.getByTestId("websites").getByRole("checkbox")).toHaveCount(3);
-  await expect(page.locator("#post-website-paper-boat")).toBeChecked();
-  await expect(page.locator("#post-website-paper-boat")).toBeDisabled();
-  await expect(page.getByTestId("websites").getByRole("listitem").first()).toContainText("Paper Boat");
+  // The main website is chosen above; only the others can be ticked.
+  await expect(page.getByTestId("websites").getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByLabel("Main website")).toHaveValue("paper-boat");
   const kite = row(page, "tin-kite");
   await expect(kite.getByLabel("Category")).toHaveCount(0);
 
@@ -69,7 +68,7 @@ test("one post goes to two websites, each with its own category, tags, address a
   await expect(kite.getByLabel("Tags", { exact: true })).toHaveValue("wind");
   await kite.locator("#post-slug-tin-kite").fill("kite-post");
   await kite.locator("#post-date-tin-kite").fill("2027-02-01");
-  await expect(row(page, "paper-boat").getByLabel("Category")).toHaveValue("Guides");
+  await expect(page.locator("#post-category")).toHaveValue("Guides");
   await saved(page);
   await expect
     .poll(sites)
@@ -90,6 +89,66 @@ test("one post goes to two websites, each with its own category, tags, address a
   await kite.getByRole("checkbox", { name: "Tin Kite" }).uncheck();
   await page.getByRole("button", { name: "Save post" }).click();
   await expect.poll(sites).toEqual([]);
+});
+
+test("a category is added beside the list, and choosing another website shows its own", async ({ page }) => {
+  await page.goto(`/posts/${id}`);
+  const website = page.getByTestId("website");
+  const category = website.getByLabel("Category", { exact: true });
+  await website.getByRole("button", { name: "Add new category" }).click();
+  await expect(website.getByLabel("New category name")).toBeFocused();
+  await website.getByLabel("New category name").fill("guides");
+  await page.keyboard.press("Enter");
+  await expect(website.getByText('There is already a category "Guides".')).toBeVisible();
+  await page.screenshot({ path: `test-results/post-category-new-${page.viewportSize()!.width}.png` });
+  await website.getByLabel("New category name").fill("Paper tricks");
+  await website.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(category).toHaveValue("Paper tricks");
+  await expect(website.getByRole("button", { name: "Add new category" })).toBeFocused();
+  await saved(page);
+  await page.reload();
+  await expect(category).toHaveValue("Paper tricks");
+  await expect(category.getByRole("option")).toHaveText(["No category", "Guides", "News", "Paper tricks"]);
+});
+
+test("a website without categories offers to add the first one", async ({ page }) => {
+  await withDb(
+    (sql) =>
+      sql`update posts set app_slug = 'empty-shelf', category = null, file_sha = null where id = ${id}`,
+  );
+  await page.goto(`/posts/${id}`);
+  const website = page.getByTestId("website");
+  await expect(website.getByText("Empty Shelf has no categories yet.")).toBeVisible();
+  await website.getByRole("button", { name: "Add new category" }).click();
+  await page.keyboard.type("Shelves");
+  await page.keyboard.press("Enter");
+  await expect(website.getByLabel("Category", { exact: true })).toHaveValue("Shelves");
+  await website.getByLabel("Main website").selectOption("tin-kite");
+  await expect(website.getByLabel("Category", { exact: true }).getByRole("option")).toHaveText([
+    "No category",
+    "Workshop",
+  ]);
+});
+
+test("the SEO box scores the post for its focus keyword and is kept", async ({ page }) => {
+  await page.goto(`/posts/${id}`);
+  const seo = page.getByTestId("seo");
+  await expect(seo.getByTestId("seo-score")).toHaveText("Add a focus keyword for a score");
+  await seo.getByLabel("Focus keyword").fill("first post");
+  await expect(seo.getByTestId("seo-score")).toContainText("/ 100");
+  await expect(seo.getByTestId("seo-basic")).toContainText("The focus keyword is in the SEO title.");
+  await openSnippet(page);
+  await expect(page.locator("#post-slug-help")).toContainText("first-post");
+  await saved(page);
+  await page.reload();
+  // A streamed page holds a hidden copy of the editor for a moment.
+  await expect(page.locator("#post-slug")).toHaveCount(1);
+  await expect(seo.getByLabel("Focus keyword")).toHaveValue("first post");
+  await page.getByRole("button", { name: "Change link" }).click();
+  await expect(page.locator("#post-slug:visible")).toBeFocused();
+  await expect(page.locator("#post-slug:visible")).toBeInViewport({ ratio: 1 });
+  await seo.getByRole("tab", { name: "Social" }).click();
+  await expect(seo.getByTestId("social-preview")).toContainText("A short one.");
 });
 
 test("a missing address on another website is brought into view beside the text", async ({ page }) => {

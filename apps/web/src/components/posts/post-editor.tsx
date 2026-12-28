@@ -25,7 +25,6 @@ import {
   DialogContent,
   Field,
   Input,
-  Textarea,
   selectClass,
 } from "@studio/ui";
 import { useRouter } from "next/navigation";
@@ -34,7 +33,14 @@ import { flushSync } from "react-dom";
 import { blogText } from "../../lib/blog-text";
 import { useEditorWords } from "./editor-words";
 import { imageAddress, previewMap } from "../../lib/post-images";
-import { withFreeAddresses, withMain, withSite, withTitle } from "../../lib/post-websites";
+import {
+  categoryOn,
+  linkOf,
+  withFreeAddresses,
+  withMain,
+  withSite,
+  withTitle,
+} from "../../lib/post-websites";
 import { ConflictPanel, type ConflictData } from "./conflict-panel";
 import { ImageDialog } from "./image-dialog";
 import { MakeCover } from "./make-cover";
@@ -48,13 +54,16 @@ import { BodyEditor, type BodyEditorHandle } from "./rich-editor";
 import { DeletePanel } from "./delete-panel";
 import { HistoryPanel } from "./history-panel";
 import { ModeSwitch } from "./mode-switch";
-import { PANEL, PANEL_TITLE } from "./panel";
+import { Fold } from "./fold";
 import { ProblemsPanel } from "./problems-panel";
 import { ReviewPanel } from "./review-panel";
 import { VisibilityPanel } from "./visibility-panel";
-import { SeoPanel } from "./seo-panel";
+import { SeoBox, type SeoTab } from "./seo-box";
+import { TagsField } from "./tags-field";
 import { TitleField } from "./title-field";
-import { WebsitesPanel, websiteFieldId, type Websites } from "./websites-panel";
+import { WebsitesPanel, WebsiteWords, websiteFieldId, type Websites } from "./websites-panel";
+import { send } from "../integrations/send";
+import type { AddCategory } from "./category-field";
 
 export const AUTOSAVE_MS = 3000;
 const RETRY_MS = 10_000;
@@ -102,6 +111,8 @@ type Props = {
   images: MediaView[];
   /** The websites this post is on or can be put on. */
   websites?: Websites | null;
+  /** The member may add a category to a website, here and on the Categories page. */
+  canAddCategories?: boolean;
   /** Present when the member may use AI writing help; its `provider` is null without a key. */
   ai?: AiUse | null;
   /** Present when the member may make covers with AI; `from` is null while none of their keys can make a picture. */
@@ -148,7 +159,8 @@ export function PostEditor({
   timeZone,
   initial,
   images: initialImages,
-  websites = null,
+  websites: websitesAtStart = null,
+  canAddCategories = false,
   ai: aiAtStart = null,
   coverAi = null,
 }: Props) {
@@ -157,6 +169,23 @@ export function PostEditor({
   const ai = useAiChoice(csrfToken, aiAtStart);
   const [fields, setFields] = useState<PostFields>(initial.fields);
   const [body, setBody] = useState(initial.body);
+  /** Categories added on this page, by website. The page itself is not read again for them. */
+  const [added, setAdded] = useState<Record<string, string[]>>({});
+  const websites = useMemo(
+    () =>
+      websitesAtStart && {
+        ...websitesAtStart,
+        list: websitesAtStart.list.map((w) => ({
+          ...w,
+          categories: [...new Set([...w.categories, ...(added[w.slug] ?? [])])].sort((a, b) =>
+            a.localeCompare(b, "en", { sensitivity: "base" }),
+          ),
+        })),
+      },
+    [websitesAtStart, added],
+  );
+  /** The category the post had with another main website, for choosing that one again. */
+  const categoryBefore = useRef(new Map<string, string>());
   /** Kept in the Studio, a post has its address and date with each website, so they are not shown apart from them. */
   const perWebsite = websites !== null && site?.inStudio === true;
   const [showWebsites] = useState(websites !== null && (perWebsite || initial.fields.sites.length > 0));
@@ -166,6 +195,7 @@ export function PostEditor({
   useEffect(() => setImages(initialImages), [app.slug]);
   const images = useMemo(() => (appSlug === app.slug ? appImages : []), [appSlug, app.slug, appImages]);
   const [view, setView] = useState<"write" | "preview">("write");
+  const [seoTab, setSeoTab] = useState<SeoTab>("general");
   const [coverOpen, setCoverOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<{ slug: string; name: string } | null>(null);
   const [moving, setMoving] = useState(false);
@@ -359,6 +389,14 @@ export function PostEditor({
     touch();
   };
 
+  const addCategory: AddCategory = async (website, name) => {
+    const result = await send(`/api/apps/${website}/terms`, csrfToken, { kind: "category", name });
+    if (!result.ok) return { error: result.message ?? t.categoryFailed };
+    const term = result.data!.term as { name: string };
+    setAdded((all) => ({ ...all, [website]: [...(all[website] ?? []), term.name] }));
+    return { name: term.name };
+  };
+
   /** Stored at once, not after a pause: the images to choose from come with the answer. */
   function changeApp(next: string) {
     if (onGithub) {
@@ -366,7 +404,13 @@ export function PostEditor({
       setMoveTo(appChoices.find((a) => a.slug === next) ?? null);
       return;
     }
-    const moved = withMain(latest.current.fields, appSlug, next);
+    const { fields: now } = latest.current;
+    let moved = withMain(now, appSlug, next);
+    if (perWebsite && moved === now) {
+      categoryBefore.current.set(appSlug, now.category);
+      const website = websites?.list.find((w) => w.slug === next);
+      moved = { ...now, category: categoryOn(website, now.category, categoryBefore.current.get(next)) };
+    }
     setAppSlug(next);
     setFields(moved);
     latest.current = { ...latest.current, fields: moved, app: next };
@@ -421,6 +465,23 @@ export function PostEditor({
     return false;
   }
 
+  /** Brings one control into view, whatever tab or closed part it stands in, and gives it the focus. */
+  function goTo(id: string) {
+    const target = root.current?.querySelector<HTMLElement>(`[id="${id}"]`);
+    if (!target) return;
+    flushSync(() => {
+      // The search fields stand below the text, which the preview hides.
+      if (target.closest(`[data-testid="seo"]`)) setView("write");
+      if (id === "post-canonical") setSeoTab("advanced");
+      else if (id === "post-slug" || id === "post-description") setSeoTab("general");
+    });
+    for (let part = target.closest("details"); part; part = part.parentElement?.closest("details") ?? null)
+      part.open = true;
+    target.focus();
+    // In the middle, so the label above and the message below the field are both seen.
+    target.scrollIntoView?.({ block: "center" });
+  }
+
   /** The title and the text come first on the page; the other controls are asked for in the order they stand there. */
   function focusFirstProblem() {
     const about = (field: Problem["field"]) => problems.some((p) => p.field === field);
@@ -431,16 +492,16 @@ export function PostEditor({
     }
     const controls = problems.map((p) => `[id="${controlOf(p)}"]`).join(",");
     const target = root.current?.querySelector<HTMLElement>(controls);
-    target?.closest("details")?.setAttribute("open", "");
-    target?.focus();
-    // In the middle, so the label above and the message below the field are both seen.
-    target?.scrollIntoView?.({ block: "center" });
+    if (target) goTo(target.id);
   }
 
   const coverImage = images.find((m) => imageAddress(site, app.slug, m) === fields.cover);
   const words = wordCount(body);
   const descriptionMax = rules.description.max;
   const shownTitle = fields.title.trim() || t.noTitle;
+  const mainWebsite = perWebsite ? websites?.list.find((w) => w.slug === appSlug) : undefined;
+  const canChangeLink = canWrite && !(perWebsite && liveLocked);
+  const onAdd = canAddCategories ? addCategory : undefined;
 
   const statusText =
     status.kind === "saving"
@@ -586,6 +647,12 @@ export function PostEditor({
                       />
                     ) : null
                   }
+                  stats={
+                    <>
+                      <span data-testid="word-count">{t.words(words)}</span>
+                      <span data-testid="reading-time">{t.readingTime(readingMinutes(body))}</span>
+                    </>
+                  }
                   value={body}
                   readOnly={!canWrite}
                   app={appSlug}
@@ -602,10 +669,33 @@ export function PostEditor({
                     {errorFor("body")}
                   </p>
                 ) : null}
-                <p className="flex flex-wrap gap-x-4 text-xs text-text-2">
-                  <span data-testid="word-count">{t.words(words)}</span>
-                  <span data-testid="reading-time">{t.readingTime(readingMinutes(body))}</span>
-                </p>
+                <SeoBox
+                  site={site}
+                  app={appSlug}
+                  fields={fields}
+                  body={body}
+                  coverSrc={coverImage ? (coverImage.thumbUrl ?? coverImage.fileUrl) : null}
+                  canWrite={canWrite}
+                  canChangeLink={canChangeLink}
+                  descriptionMax={descriptionMax}
+                  descriptionHelp={
+                    ai && canWrite ? (
+                      <AiAssist
+                        csrfToken={csrfToken}
+                        ai={ai}
+                        fieldLabel={t.descriptionLabel}
+                        field={descriptionField}
+                        app={appSlug}
+                        maxChars={descriptionMax ?? SEARCH_DESCRIPTION_MAX}
+                        testId="ai-description"
+                      />
+                    ) : null
+                  }
+                  tab={seoTab}
+                  onTab={setSeoTab}
+                  errorFor={errorFor}
+                  onChange={setField}
+                />
               </section>
 
               <section aria-label={t.previewTitle} className={view === "preview" ? "min-w-0" : "hidden"}>
@@ -680,94 +770,7 @@ export function PostEditor({
               check={checkBeforeSave}
               onCommitted={committed}
             />
-            <div className={PANEL}>
-              {appChoices.length > 1 ? (
-                <Field id="post-app" label={t.appLabel} help={onGithub ? t.appMoveHelp : t.appHelp}>
-                  <select
-                    className={selectClass}
-                    value={appSlug}
-                    disabled={moving}
-                    onChange={(e) => changeApp(e.target.value)}
-                  >
-                    {appChoices.map((a) => (
-                      <option key={a.slug} value={a.slug}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ) : (
-                <dl className="grid gap-1" data-testid="post-app-fixed">
-                  <dt className="text-sm">{t.appLabel}</dt>
-                  <dd className="font-medium">{app.name}</dd>
-                </dl>
-              )}
-              {moving || moveError ? (
-                <p
-                  role={moveError ? "alert" : "status"}
-                  className={`text-sm ${moveError ? "text-crit" : "text-text-2"}`}
-                >
-                  {moveError ?? t.moving}
-                </p>
-              ) : null}
-              <Dialog open={moveTo !== null} onOpenChange={(open) => !open && setMoveTo(null)}>
-                <DialogContent
-                  title={t.moveTitle(moveTo?.name ?? "")}
-                  description={fields.sites.some((s) => s.app === moveTo?.slug) ? t.moveSwapBody : t.moveBody}
-                  footer={
-                    <>
-                      <DialogClose asChild>
-                        <Button type="button">{t.moveCancel}</Button>
-                      </DialogClose>
-                      <DialogClose asChild>
-                        <Button
-                          type="button"
-                          variant="primary"
-                          onClick={() => moveTo && void move(moveTo.slug)}
-                        >
-                          {t.moveConfirm}
-                        </Button>
-                      </DialogClose>
-                    </>
-                  }
-                />
-              </Dialog>
-              {branch ? (
-                <p
-                  className={`text-sm [overflow-wrap:anywhere] ${reachesSite(site, branch) ? "text-text-2" : "text-warn"}`}
-                  data-testid="save-branch"
-                >
-                  {reachesSite(site, branch) ? t.branch(branch) : goesLive(site, branch)}
-                </p>
-              ) : null}
-              {perWebsite ? null : (
-                <Field id="post-date" label={t.dateLabel} error={errorFor("date")}>
-                  <Input
-                    type="date"
-                    value={fields.date}
-                    readOnly={!canWrite}
-                    onChange={(e) => setField("date", e.target.value)}
-                  />
-                </Field>
-              )}
-            </div>
-
-            {websites && showWebsites ? (
-              <WebsitesPanel
-                main={appSlug}
-                websites={websites}
-                fields={fields}
-                canWrite={canWrite && !liveLocked}
-                inStudio={perWebsite}
-                errorFor={errorFor}
-                onChange={changeWebsites}
-              />
-            ) : null}
-
-            <section aria-labelledby="cover-title" className={PANEL}>
-              <h2 id="cover-title" className={PANEL_TITLE}>
-                {t.coverTitle}
-              </h2>
+            <Fold title={t.coverTitle} testId="cover" startsOpen>
               {fields.cover ? (
                 <>
                   {coverImage ? (
@@ -842,69 +845,125 @@ export function PostEditor({
                   />
                 </Field>
               ) : null}
-            </section>
+            </Fold>
 
-            <div className={PANEL}>
-              <div className="grid min-w-0 content-start gap-2">
-                <Field
-                  id="post-description"
-                  label={t.descriptionLabel}
-                  error={errorFor("description")}
-                  help={
+            <Fold title={t.filingTitle} testId="website" startsOpen>
+              {appChoices.length > 1 ? (
+                <Field id="post-app" label={t.appLabel} help={onGithub ? t.appMoveHelp : t.appHelp}>
+                  <select
+                    className={selectClass}
+                    value={appSlug}
+                    disabled={moving}
+                    onChange={(e) => changeApp(e.target.value)}
+                  >
+                    {appChoices.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : (
+                <dl className="grid gap-1" data-testid="post-app-fixed">
+                  <dt className="text-sm">{t.appLabel}</dt>
+                  <dd className="font-medium">{app.name}</dd>
+                </dl>
+              )}
+              {moving || moveError ? (
+                <p
+                  role={moveError ? "alert" : "status"}
+                  className={`text-sm ${moveError ? "text-crit" : "text-text-2"}`}
+                >
+                  {moveError ?? t.moving}
+                </p>
+              ) : null}
+              <Dialog open={moveTo !== null} onOpenChange={(open) => !open && setMoveTo(null)}>
+                <DialogContent
+                  title={t.moveTitle(moveTo?.name ?? "")}
+                  description={fields.sites.some((s) => s.app === moveTo?.slug) ? t.moveSwapBody : t.moveBody}
+                  footer={
                     <>
-                      {t.descriptionHelp}{" "}
-                      <span
-                        data-testid="description-counter"
-                        className={
-                          descriptionMax !== null && fields.description.trim().length > descriptionMax
-                            ? "font-medium text-crit"
-                            : ""
-                        }
-                      >
-                        {t.counter(fields.description.trim().length, descriptionMax)}
-                      </span>
+                      <DialogClose asChild>
+                        <Button type="button">{t.moveCancel}</Button>
+                      </DialogClose>
+                      <DialogClose asChild>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() => moveTo && void move(moveTo.slug)}
+                        >
+                          {t.moveConfirm}
+                        </Button>
+                      </DialogClose>
                     </>
                   }
+                />
+              </Dialog>
+              {branch ? (
+                <p
+                  className={`text-sm [overflow-wrap:anywhere] ${reachesSite(site, branch) ? "text-text-2" : "text-warn"}`}
+                  data-testid="save-branch"
                 >
-                  <Textarea
-                    value={fields.description}
+                  {reachesSite(site, branch) ? t.branch(branch) : goesLive(site, branch)}
+                </p>
+              ) : null}
+              {mainWebsite ? (
+                <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-1">
+                  <WebsiteWords
+                    key={appSlug}
+                    website={mainWebsite}
+                    value={fields}
+                    readOnly={!canWrite || liveLocked}
+                    errorFor={errorFor}
+                    onAdd={onAdd}
+                    onChange={(change) => changeWebsites((f) => ({ ...f, ...change }))}
+                  />
+                </div>
+              ) : (
+                <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-1">
+                  <TagsField
+                    id="post-tags"
+                    tags={fields.tags}
+                    note={site?.sent.tags ? undefined : t.notOnSite(`${t.tagsLabel} are`)}
                     readOnly={!canWrite}
-                    rows={3}
-                    onChange={(e) => setField("description", e.target.value)}
+                    onChange={(tags) => setField("tags", tags)}
                   />
-                </Field>
-                {ai && canWrite ? (
-                  <AiAssist
-                    csrfToken={csrfToken}
-                    ai={ai}
-                    fieldLabel={t.descriptionLabel}
-                    field={descriptionField}
-                    app={appSlug}
-                    maxChars={descriptionMax ?? SEARCH_DESCRIPTION_MAX}
-                    testId="ai-description"
-                  />
+                  <Field id="post-date" label={t.dateLabel} error={errorFor("date")}>
+                    <Input
+                      type="date"
+                      value={fields.date}
+                      readOnly={!canWrite}
+                      onChange={(e) => setField("date", e.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
+              <div className="grid justify-items-start">
+                <p className="text-sm">{t.linkLabel}</p>
+                <p className="text-sm text-text-2 [overflow-wrap:anywhere]" data-testid="post-link">
+                  {linkOf(site, appSlug, fields.slug)}
+                </p>
+                {canChangeLink ? (
+                  <Button variant="plain" className="-ms-3" onClick={() => goTo("post-slug")}>
+                    {t.linkChange}
+                  </Button>
                 ) : null}
               </div>
-              {perWebsite ? null : (
-                <Field id="post-slug" label={t.slugLabel} help={t.slugHelp} error={errorFor("slug")}>
-                  <Input
-                    value={fields.slug}
-                    readOnly={!canWrite}
-                    maxLength={63}
-                    onChange={(e) => setField("slug", e.target.value.toLowerCase())}
-                  />
-                </Field>
-              )}
-            </div>
+            </Fold>
 
-            <SeoPanel
-              site={site}
-              app={appSlug}
-              fields={fields}
-              canWrite={canWrite}
-              canonicalError={errorFor("canonicalUrl")}
-              onChange={setField}
-            />
+            {websites && showWebsites ? (
+              <WebsitesPanel
+                main={appSlug}
+                site={site}
+                websites={websites}
+                fields={fields}
+                canWrite={canWrite && !liveLocked}
+                inStudio={perWebsite}
+                errorFor={errorFor}
+                onAdd={onAdd}
+                onChange={changeWebsites}
+              />
+            ) : null}
 
             <HistoryPanel
               postId={postId}

@@ -4,7 +4,7 @@ import { Button, Field, Textarea } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEditorWords } from "./editor-words";
-import { PANEL, PANEL_TITLE } from "./panel";
+import { Fold } from "./fold";
 
 type Props = {
   postId: string;
@@ -105,10 +105,12 @@ export function ReviewPanel({
   if (!showSend && !showDecision && !waiting && !reviewNote && !result) return null;
 
   return (
-    <section aria-labelledby="review-title" className={PANEL} data-testid="review">
-      <h2 id="review-title" className={PANEL_TITLE}>
-        {t.reviewTitle}
-      </h2>
+    <Fold
+      title={t.reviewTitle}
+      testId="review"
+      startsOpen
+      attention={showDecision || (status === "hidden" && Boolean(reviewNote))}
+    >
       {reviewNote && status === "hidden" ? (
         <div role="note" className="grid gap-1 rounded-md border-2 border-warn p-3" data-testid="review-note">
           <p className="text-sm font-medium">{t.reviewNoteBanner}</p>
@@ -180,6 +182,6 @@ export function ReviewPanel({
           {result.text}
         </p>
       ) : null}
-    </section>
+    </Fold>
   );
 }

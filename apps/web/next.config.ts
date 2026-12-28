@@ -6,6 +6,9 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@studio/api", "@studio/core", "@studio/ui", "@studio/networks", "@studio/github"],
   poweredByHeader: false,
+  // Next.js sends the title after the page to every browser that is not on this list, and again after each refresh. A
+  // busy server then shows a tab without a title, which a screen reader reads out as such. Our titles cost no time.
+  htmlLimitedBots: /.*/,
   productionBrowserSourceMaps: false,
   // `pnpm typecheck` covers this. Only compose.yaml sets it, to keep a rebuild on a busy laptop short.
   typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === "1" },

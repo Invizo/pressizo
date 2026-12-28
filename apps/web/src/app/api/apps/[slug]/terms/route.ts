@@ -13,7 +13,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> },
 ): Promise<Response> {
   const { slug } = await params;
-  const guard = await guardRequest(request, "workspace.apps", { app: slug });
+  const guard = await guardRequest(request, "blog.categories", { app: slug });
   if (!guard.ok) return guard.response;
   const { kind, name } = await readJsonBody(request);
   const result = await addTerm(db(), appActor(guard.session, request), slug, { kind, name });

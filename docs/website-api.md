@@ -65,7 +65,7 @@ curl -G -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" --data-urlencode "categ
   "$PRESSIZO_URL/api/content/v1/my-app/posts"
 ```
 
-- The list is counted from visible posts. A category that was set up on Integrations and has only drafts is not in it.
+- The list is counted from visible posts. A category that was set up in the Studio and has only drafts is not in it.
 - The name counts exactly as written, with capitals. An unknown one gives an empty list.
 - Check the name your visitor asks for against the list first. A made-up one then costs no extra request.
 - With `cursor`, send `category` again.

@@ -17,7 +17,7 @@ const answer = (result: TermResult) =>
 /** Gives a category or a tag another name. Body: { name: string }. */
 export async function POST(request: Request, { params }: Context): Promise<Response> {
   const { slug, id } = await params;
-  const guard = await guardRequest(request, "workspace.apps", { app: slug });
+  const guard = await guardRequest(request, "blog.categories", { app: slug });
   if (!guard.ok) return guard.response;
   const { name } = await readJsonBody(request);
   return answer(await renameTerm(db(), appActor(guard.session, request), slug, id, name));
@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
 /** Takes a category or a tag out of the list. */
 export async function DELETE(request: Request, { params }: Context): Promise<Response> {
   const { slug, id } = await params;
-  const guard = await guardRequest(request, "workspace.apps", { app: slug });
+  const guard = await guardRequest(request, "blog.categories", { app: slug });
   if (!guard.ok) return guard.response;
   return answer(await removeTerm(db(), appActor(guard.session, request), slug, id));
 }

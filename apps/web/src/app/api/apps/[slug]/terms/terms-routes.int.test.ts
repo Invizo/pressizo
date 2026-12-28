@@ -45,14 +45,25 @@ describe("the categories and tags of an app", () => {
       (await one("POST", who, "shop", id, { name: "Other" })).status,
       (await one("DELETE", who, "shop", id)).status,
     ];
-    for (const role of ["editor", "writer", "viewer"] as const)
+    for (const role of ["writer", "viewer"] as const)
       expect([role, await statuses(await fx.signIn(role))]).toEqual([role, [403, 403, 403]]);
     expect(await statuses(await fx.signIn("admin", ["blog"]))).toEqual([404, 404, 404]);
+    expect(await statuses(await fx.signIn("editor", ["blog"]))).toEqual([404, 404, 404]);
     expect(await statuses(null)).toEqual([401, 401, 401]);
     expect(await statuses({ ...owner, csrf: "wrong" })).toEqual([403, 403, 403]);
     // The app in the address is the one that is checked, so its ID does not open another app's list.
     expect((await one("DELETE", await fx.signIn("admin", ["blog"]), "blog", id)).status).toBe(404);
     expect(await names("shop")).toEqual(["tag Kept"]);
+  });
+
+  it("are for an editor of the app too", async () => {
+    const editor = await fx.signIn("editor", ["blog"]);
+    const made = await add(editor, "blog", { kind: "category", name: "From an editor" });
+    expect(made.status).toBe(201);
+    const { id } = ((await made.json()) as { term: { id: string } }).term;
+    expect((await one("POST", editor, "blog", id, { name: "Renamed" })).status).toBe(200);
+    expect((await one("DELETE", editor, "blog", id)).status).toBe(200);
+    expect(await names("blog")).toEqual([]);
   });
 
   it("are added, renamed and removed, and say what is wrong with a name", async () => {

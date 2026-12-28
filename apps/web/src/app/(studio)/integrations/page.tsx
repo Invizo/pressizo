@@ -58,6 +58,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const permissions = effectivePermissions(guard.session);
   const canGithub = permissions.includes("workspace.github");
   const canApps = permissions.includes("workspace.apps");
+  const canTerms = permissions.includes("blog.categories");
   const canSetup = permissions.includes("workspace.setup");
   const query = await searchParams;
   const deps = await githubDeps();
@@ -130,6 +131,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         configured={deps !== null}
         canGithub={canGithub}
         canApps={canApps}
+        canTerms={canTerms}
         connection={connection}
         accounts={accounts}
         timeZone={zone}

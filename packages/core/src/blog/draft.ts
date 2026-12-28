@@ -20,6 +20,8 @@ export type PostFields = {
   coverAlt: string;
   seoTitle: string;
   canonicalUrl: string;
+  /** What the SEO checks look for. It stays in the Studio. */
+  focusKeyword: string;
   tags: string[];
   /** The main website's category. */
   category: string;
@@ -41,6 +43,7 @@ export const fieldsOfPost = (p: PostRow): PostFields => ({
   coverAlt: p.coverAlt ?? "",
   seoTitle: p.seoTitle ?? "",
   canonicalUrl: p.canonicalUrl ?? "",
+  focusKeyword: p.focusKeyword ?? "",
   tags: p.tags,
   category: p.category ?? "",
   sites: p.sites,
@@ -75,6 +78,7 @@ export function cleanFields(input: Partial<Record<keyof PostFields, unknown>>, b
     coverAlt: text(input.coverAlt, FIELD_LIMITS.coverAlt, base.coverAlt),
     seoTitle: text(input.seoTitle, FIELD_LIMITS.seoTitle, base.seoTitle),
     canonicalUrl: text(input.canonicalUrl, FIELD_LIMITS.canonicalUrl, base.canonicalUrl),
+    focusKeyword: text(input.focusKeyword, FIELD_LIMITS.focusKeyword, base.focusKeyword),
     tags: Array.isArray(input.tags) ? cleanTags(input.tags) : base.tags,
     category: text(input.category, FIELD_LIMITS.tag, base.category).trim(),
     sites: cleanSites(input.sites, base.sites),

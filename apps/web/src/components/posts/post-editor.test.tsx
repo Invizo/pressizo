@@ -40,6 +40,7 @@ const props = {
       coverAlt: "",
       seoTitle: "",
       canonicalUrl: "",
+      focusKeyword: "",
       tags: [],
       category: "",
       sites: [],
@@ -237,11 +238,33 @@ describe("a post kept in the Studio", () => {
     canChoose: true,
   };
 
-  it("has its address and date with the website, and only there", () => {
+  it("has its category and date with the website, and its link with the search settings", () => {
     show({ site: kept, websites });
+    expect(screen.getByTestId("website").querySelectorAll("#post-category, #post-date")).toHaveLength(2);
+    expect(screen.getByTestId("seo").querySelector("#post-slug")).not.toBeNull();
     expect(document.querySelectorAll("#post-slug, #post-date")).toHaveLength(2);
-    const card = screen.getByTestId("websites");
-    expect(card.querySelectorAll("#post-slug, #post-date")).toHaveLength(2);
+  });
+
+  it("Change link opens the snippet, also from Preview", async () => {
+    show({ site: kept, websites });
+    const link = document.getElementById("post-slug")!;
+    expect(link.closest("details")!.open).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: t.preview }));
+    await userEvent.click(screen.getByRole("button", { name: t.linkChange }));
+    expect(link.closest("details")!.open).toBe(true);
+    expect(document.activeElement).toBe(link);
+    expect(screen.getByRole("button", { name: t.write }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("Save opens the tab of a wrong canonical address", async () => {
+    show({
+      site: kept,
+      websites,
+      initial: { ...props.initial, fields: { ...props.initial.fields, canonicalUrl: "nowhere" } },
+    });
+    await save();
+    expect(screen.getByRole("tab", { name: t.seoTabs.advanced }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.id).toBe("post-canonical");
   });
 
   it("Save goes to the first website whose address is missing", async () => {

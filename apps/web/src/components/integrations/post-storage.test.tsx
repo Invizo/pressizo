@@ -21,6 +21,7 @@ const base: Props = {
   configured: false,
   canGithub: true,
   canApps: true,
+  canTerms: true,
   connection: null,
   accounts: [],
   timeZone: "Europe/Berlin",

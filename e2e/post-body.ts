@@ -10,3 +10,10 @@ export async function markdownMode(page: Page) {
   await page.getByRole("button", { name: "Markdown", exact: true }).click();
   await area.waitFor();
 }
+
+/** Opens the search fields below the text (SEO title, permalink, description) when they are folded away. */
+export async function openSnippet(page: Page) {
+  const summary = page.locator('[data-testid="seo"]:visible').getByText("Edit snippet");
+  await summary.waitFor();
+  if (!(await page.locator("#post-slug:visible").count())) await summary.click();
+}

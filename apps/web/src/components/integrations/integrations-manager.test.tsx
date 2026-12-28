@@ -17,6 +17,7 @@ const render = (over: Over = {}) =>
         configured={false}
         canGithub
         canApps
+        canTerms
         connection={null}
         accounts={[]}
         timeZone="Europe/Berlin"

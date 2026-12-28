@@ -2,7 +2,15 @@
 export const APP_COOKIE = "studio-app";
 
 /** The pages that show the chosen app only. The others are shared by every app or arranged by account. */
-const FOLLOW = new Set(["/", "/posts", "/calendar", "/plan", "/api-and-mcp", "/api-and-mcp/website"]);
+const FOLLOW = new Set([
+  "/",
+  "/posts",
+  "/categories",
+  "/calendar",
+  "/plan",
+  "/api-and-mcp",
+  "/api-and-mcp/website",
+]);
 export const followsApp = (pathname: string) => FOLLOW.has(pathname);
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;

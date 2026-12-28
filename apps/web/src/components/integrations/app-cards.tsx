@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { markerColour } from "../../lib/apps";
 import { integrationsText as t } from "../../lib/integrations-text";
-import { AppTerms } from "./app-terms";
+import { TermsRow } from "./terms-row";
 import { RemoveApp } from "./remove-app";
 import { send } from "./send";
 
@@ -29,7 +29,18 @@ const SWITCHES: { key: SwitchKey; label: string; help: string }[] = [
   { key: "social", label: t.appSocial, help: t.appSocialHelp },
 ];
 
-export function AppCard({ app, canApps, csrfToken }: { app: AppView; canApps: boolean; csrfToken: string }) {
+export function AppCard({
+  app,
+  canApps,
+  canTerms,
+  csrfToken,
+}: {
+  app: AppView;
+  canApps: boolean;
+  /** The member may open the page with its categories and tags. */
+  canTerms: boolean;
+  csrfToken: string;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [on, setOn] = useState({ blog: app.blog, social: app.social });
@@ -110,7 +121,7 @@ export function AppCard({ app, canApps, csrfToken }: { app: AppView; canApps: bo
           </div>
         );
       })}
-      <AppTerms app={app} canEdit={canApps} csrfToken={csrfToken} />
+      <TermsRow app={app} canOpen={canTerms} />
     </li>
   );
 }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { activityLog, apps, appTerms } from "../db/schema";
+import { activityLog, apps, appTerms, posts, postSites } from "../db/schema";
 import { createAuthFixture, type AuthFixture } from "../testing/auth-fixture";
-import { addTerm, appTermsOf, removeTerm, renameTerm } from "./terms";
+import { addTerm, appTermsOf, postsPerTerm, removeTerm, renameTerm } from "./terms";
 
 let fx: AuthFixture;
 beforeAll(async () => {
@@ -105,5 +105,40 @@ describe("categories and tags of an app", () => {
     ]);
     expect(log[1]!.details).toMatchObject({ from: "sale" });
     expect(await names()).toEqual([]);
+  });
+});
+
+describe("how many posts have a category or tag", () => {
+  it("counts a post once on each website it is on, and none that is deleted", async () => {
+    const made = await fx.db
+      .insert(posts)
+      .values([
+        { appSlug: "gridora", slug: "one", date: "2027-01-10", category: "News", tags: ["a", "b"] },
+        {
+          appSlug: "gridora",
+          slug: "two",
+          date: "2027-01-10",
+          category: "News",
+          tags: ["a"],
+          deletedAt: new Date(),
+        },
+        { appSlug: "stackly", slug: "three", date: "2027-01-10", category: "Other", tags: [] },
+      ])
+      .returning({ id: posts.id });
+    await fx.db.insert(postSites).values([
+      {
+        postId: made[2]!.id,
+        appSlug: "gridora",
+        slug: "three",
+        date: "2027-01-10",
+        category: "News",
+        tags: ["b"],
+      },
+    ]);
+    const count = async (slug: string, kind: "category" | "tag") =>
+      Object.fromEntries(await postsPerTerm(fx.db, slug, kind));
+    expect(await count("gridora", "category")).toEqual({ News: 2 });
+    expect(await count("gridora", "tag")).toEqual({ a: 1, b: 2 });
+    expect(await count("stackly", "category")).toEqual({ Other: 1 });
   });
 });

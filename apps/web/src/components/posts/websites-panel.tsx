@@ -3,11 +3,20 @@
 import type { Problem } from "@studio/core/blog/checks";
 import type { PostFields } from "@studio/core/blog/draft";
 import type { PostSite } from "@studio/core/blog/sites";
-import { Field, Input, selectClass } from "@studio/ui";
+import type { SiteView } from "@studio/core/site/profile";
+import { Field, Input } from "@studio/ui";
 import { useRef, useState } from "react";
-import { firstOn, withoutSite, withSite, type SiteFields, type Website } from "../../lib/post-websites";
+import {
+  firstOn,
+  linkOf,
+  withoutSite,
+  withSite,
+  type SiteFields,
+  type Website,
+} from "../../lib/post-websites";
+import { CategoryField, type AddCategory } from "./category-field";
 import { useEditorWords } from "./editor-words";
-import { PANEL, PANEL_TITLE } from "./panel";
+import { Fold } from "./fold";
 import { TagsField } from "./tags-field";
 
 export type Websites = {
@@ -19,54 +28,43 @@ export type Websites = {
   canChoose: boolean;
 };
 
-type ErrorOf = (field: Problem["field"], app?: string) => string | undefined;
+export type ErrorOf = (field: Problem["field"], app?: string) => string | undefined;
 
 /** The id of a control of one website. Those of the main one have none of the website's name in them. */
 export const websiteFieldId = (field: string, app?: string) =>
   app === undefined ? `post-${field}` : `post-${field}-${app}`;
 
-function SiteSettings({
+/** What a post has on one website only: its category, its tags and its date. */
+export function WebsiteWords({
   website,
   app,
   value,
   readOnly,
   errorFor,
+  onAdd,
   onChange,
 }: {
   website: Website;
   /** Absent for the main website. */
   app?: string;
-  value: SiteFields;
+  value: Pick<SiteFields, "category" | "tags" | "date">;
   readOnly: boolean;
   errorFor: ErrorOf;
+  onAdd?: AddCategory;
   onChange: (change: Partial<SiteFields>) => void;
 }) {
   const t = useEditorWords();
   const id = (field: string) => websiteFieldId(field, app);
-  const { categories } = website;
-  const own = value.category && !categories.includes(value.category) ? value.category : null;
   return (
-    <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-1">
-      <Field
+    <>
+      <CategoryField
         id={id("category")}
-        label={t.categoryLabel}
-        help={categories.length === 0 && !readOnly ? t.categoryNone(website.name) : undefined}
-      >
-        <select
-          className={selectClass}
-          value={value.category}
-          disabled={readOnly || (categories.length === 0 && !own)}
-          onChange={(e) => onChange({ category: e.target.value })}
-        >
-          <option value="">{t.categoryEmpty}</option>
-          {own ? <option value={own}>{t.categoryOwn(own)}</option> : null}
-          {categories.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </Field>
+        website={website}
+        value={value.category}
+        readOnly={readOnly}
+        onAdd={onAdd}
+        onChange={(category) => onChange({ category })}
+      />
       <TagsField
         id={id("tags")}
         tags={value.tags}
@@ -75,14 +73,6 @@ function SiteSettings({
         readOnly={readOnly}
         onChange={(tags) => onChange({ tags })}
       />
-      <Field id={id("slug")} label={t.slugLabel} help={t.siteSlugHelp} error={errorFor("slug", app)}>
-        <Input
-          value={value.slug}
-          readOnly={readOnly}
-          maxLength={63}
-          onChange={(e) => onChange({ slug: e.target.value.toLowerCase() })}
-        />
-      </Field>
       <Field id={id("date")} label={t.dateLabel} error={errorFor("date", app)}>
         <Input
           type="date"
@@ -91,27 +81,31 @@ function SiteSettings({
           onChange={(e) => onChange({ date: e.target.value })}
         />
       </Field>
-    </div>
+    </>
   );
 }
 
-/** The websites a post is on. Each ticked one shows its own category, tags, address and date. */
+/** The websites beside the main one. Each ticked one gets the same text, with its own category, tags, link and date. */
 export function WebsitesPanel({
   main,
+  site: profile,
   websites,
   fields,
   canWrite,
   inStudio,
   errorFor,
+  onAdd,
   onChange,
 }: {
   main: string;
+  site: SiteView | null;
   websites: Websites;
   fields: PostFields;
   canWrite: boolean;
   /** Posts are kept in the Studio. If not, a post is on one website, and one it is still on beside it can only be unticked. */
   inStudio: boolean;
   errorFor: ErrorOf;
+  onAdd?: AddCategory;
   onChange: (change: (fields: PostFields) => PostFields) => void;
 }) {
   const t = useEditorWords();
@@ -121,14 +115,10 @@ export function WebsitesPanel({
   const [atStart] = useState(() => new Set(fields.sites.map((s) => s.app)));
   const canChoose = canWrite && websites.canChoose;
   const siteOf = (app: string) => fields.sites.find((s) => s.app === app);
-  const rows = websites.list
-    .filter((w) =>
-      inStudio
-        ? w.slug === main || siteOf(w.slug) || (canChoose && !w.blogOff)
-        : w.slug !== main && atStart.has(w.slug),
-    )
-    // The main one first, the others stay by name.
-    .sort((a, b) => Number(b.slug === main) - Number(a.slug === main));
+  const rows = websites.list.filter(
+    (w) => w.slug !== main && (inStudio ? siteOf(w.slug) || (canChoose && !w.blogOff) : atStart.has(w.slug)),
+  );
+  if (rows.length === 0 && websites.others === 0) return null;
 
   function tick(website: Website, on: boolean) {
     if (on) {
@@ -141,75 +131,78 @@ export function WebsitesPanel({
   }
 
   return (
-    <section aria-labelledby="websites-title" className={PANEL} data-testid="websites">
-      <div className="grid gap-1">
-        <h2 id="websites-title" className={PANEL_TITLE}>
-          {t.websitesTitle}
-        </h2>
-        <p className="text-xs text-text-2">
-          {!inStudio ? t.websitesOnGithub : rows.length > 1 ? t.websitesHelp : t.websitesHelpOne}
-        </p>
-      </div>
-      <ul className="grid divide-y divide-border">
-        {rows.map((website) => {
-          const isMain = website.slug === main;
-          const site = isMain ? fields : siteOf(website.slug);
-          const id = websiteFieldId("website", website.slug);
-          const blogOff = !isMain && website.blogOff === true;
-          return (
-            <li
-              key={website.slug}
-              className="grid gap-3 py-2 last:pb-0"
-              data-testid={`website-${website.slug}`}
-            >
-              {rows.length > 1 || !isMain ? (
+    <Fold title={t.websitesTitle} testId="websites" startsOpen>
+      {rows.length > 0 ? (
+        <p className="text-xs text-text-2">{inStudio ? t.websitesHelp : t.websitesOnGithub}</p>
+      ) : null}
+      {rows.length > 0 ? (
+        <ul className="m-0 grid list-none p-0">
+          {rows.map((website) => {
+            const site = siteOf(website.slug);
+            const id = websiteFieldId("website", website.slug);
+            const blogOff = website.blogOff === true;
+            const change = (next: Partial<SiteFields>) =>
+              onChange((f) => {
+                const now = f.sites.find((s) => s.app === website.slug);
+                return now ? withSite(f, { ...now, ...next }) : f;
+              });
+            return (
+              <li key={website.slug} data-testid={`website-${website.slug}`}>
                 <label
                   htmlFor={id}
-                  className="-mx-2 flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-hover has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent"
+                  className="-mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 hover:bg-hover has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent touch:min-h-tap"
                 >
                   <input
                     id={id}
                     type="checkbox"
                     className="size-4 shrink-0"
                     checked={site !== undefined}
-                    disabled={isMain || !canChoose || blogOff}
+                    disabled={!canChoose || blogOff}
                     aria-describedby={blogOff ? `${id}-off` : undefined}
                     onChange={(e) => tick(website, e.target.checked)}
                   />
-                  <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{website.name}</span>
-                  {isMain ? <span className="ms-auto text-xs text-text-2">{t.websiteMain}</span> : null}
+                  <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{website.name}</span>
                 </label>
-              ) : (
-                <p className="text-sm font-medium [overflow-wrap:anywhere]">{website.name}</p>
-              )}
-              {blogOff ? (
-                <p id={`${id}-off`} className="text-xs text-text-2">
-                  {t.websiteBlogOff}
-                </p>
-              ) : null}
-              {site && inStudio ? (
-                <div className="pb-2" role="group" aria-label={t.websiteSettings(website.name)}>
-                  <SiteSettings
-                    key={`${website.slug}|${isMain}`}
-                    website={website}
-                    app={isMain ? undefined : website.slug}
-                    value={site}
-                    readOnly={!canWrite || blogOff}
-                    errorFor={errorFor}
-                    onChange={(change) =>
-                      onChange((f) => {
-                        if (isMain) return { ...f, ...change };
-                        const now = f.sites.find((s) => s.app === website.slug);
-                        return now ? withSite(f, { ...now, ...change }) : f;
-                      })
-                    }
-                  />
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                {blogOff ? (
+                  <p id={`${id}-off`} className="pb-2 text-xs text-text-2">
+                    {t.websiteBlogOff}
+                  </p>
+                ) : null}
+                {site && inStudio ? (
+                  <div
+                    role="group"
+                    aria-label={t.websiteSettings(website.name)}
+                    className="mt-1 mb-3 grid gap-4 rounded-md border border-border p-3 @xl:grid-cols-2 @3xl:grid-cols-1"
+                  >
+                    <WebsiteWords
+                      website={website}
+                      app={website.slug}
+                      value={site}
+                      readOnly={!canWrite || blogOff}
+                      errorFor={errorFor}
+                      onAdd={onAdd}
+                      onChange={change}
+                    />
+                    <Field
+                      id={websiteFieldId("slug", website.slug)}
+                      label={t.slugLabel}
+                      help={t.slugHelp(linkOf(profile, website.slug, site.slug))}
+                      error={errorFor("slug", website.slug)}
+                    >
+                      <Input
+                        value={site.slug}
+                        readOnly={!canWrite || blogOff}
+                        maxLength={63}
+                        onChange={(e) => change({ slug: e.target.value.toLowerCase() })}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {websites.others > 0 ? (
         <p className="text-sm text-text-2" data-testid="websites-others">
           {t.websitesOthers(websites.others)}
@@ -220,6 +213,6 @@ export function WebsitesPanel({
           {t.websitesCanonical}
         </p>
       ) : null}
-    </section>
+    </Fold>
   );
 }

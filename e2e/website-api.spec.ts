@@ -287,7 +287,7 @@ for (const theme of THEMES)
     await expect(panel("Request: One post").getByRole("tabpanel")).toContainText("curl");
     await panel("Answer: One post").getByRole("tab", { name: "404" }).click();
     await expect(panel("Answer: One post").getByRole("tabpanel")).toContainText("not_found");
-    await page.getByRole("link", { name: "Categories", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Categories", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeInViewport();
     await expect(panel("Request: Categories").getByRole("tabpanel")).toContainText("category=Guides");
     await page.screenshot({

@@ -84,7 +84,7 @@ export async function checkPost(
       problems.push({
         code: "slug_taken",
         field: "slug",
-        message: `Another post of this app already uses the address "${fields.slug}". "${suggestion}" is free.`,
+        message: `Another post of this app already uses the permalink "${fields.slug}". "${suggestion}" is free.`,
         suggestion,
       });
   }
@@ -102,10 +102,10 @@ export async function checkPost(
       ...(name
         ? {
             app: s.app,
-            message: `Another post on ${name} already uses the address "${s.slug}". "${suggestion}" is free.`,
+            message: `Another post on ${name} already uses the permalink "${s.slug}". "${suggestion}" is free.`,
             suggestion,
           }
-        : { app: "", message: `Another post on ${OUT_OF_REACH} already uses this post's address there.` }),
+        : { app: "", message: `Another post on ${OUT_OF_REACH} already uses this post's permalink there.` }),
     });
   }
   if (!site) return { problems, images: new Map() };

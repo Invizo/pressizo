@@ -3,6 +3,26 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.10
+
+- **Categories in the sidebar.** Each website has its own page of categories and tags, with the number of posts that have each
+  one. It replaces the window on Integrations.
+- **Add a category while you write.** The post editor shows the categories of the chosen website, and "Add new category" stands
+  right below.
+- **Editors manage categories too.** "Manage categories and tags" is a permission of its own. Owners, Admins and Editors have it,
+  and so does every role that could change the apps before. You can change it for each role under Team, Roles.
+- **SEO below the text.** A box in the pattern of Rank Math: a focus keyword, a score out of 100, the search result preview, and
+  what is done and still to fix. The SEO title, permalink, description and canonical address moved there. The focus keyword stays
+  in the Studio.
+- **Clearer websites in the editor.** The main website is chosen once, with its category, tags, date and link below it. The
+  checkboxes are now "Also publish on", for other websites that get the same text. "Web address" is called "Permalink".
+- **The settings of a post can be folded.** Click a heading to fold its section; the browser remembers it. A section opens again
+  by itself when Save needs something in it. The cover image stands third now, before the websites.
+- **Every page has its title from the first moment**, also on a busy server. Screen readers say it first.
+
+To update, back up first, then deploy again. The database changes once by itself: posts get a column for the focus
+keyword, and the roles above get the new permission.
+
 ## 0.1.9
 
 - **A new logo and a new brand colour.** The mark is a sheet of paper running over a press roller, which makes the P of

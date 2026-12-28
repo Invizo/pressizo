@@ -128,6 +128,12 @@ export const PostsIcon = (p: IconProps) => (
     <path d="M12 3.5v3h3M7.5 10.5h5M7.5 13.5h5" />
   </Glyph>
 );
+export const CategoriesIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M3.5 4.3v5.3l6.9 6.9a.8.8 0 0 0 1.1 0l5-5a.8.8 0 0 0 0-1.1L9.6 3.5H4.3a.8.8 0 0 0-.8.8z" />
+    <circle cx="7" cy="7" r="1" />
+  </Glyph>
+);
 export const FilesIcon = (p: IconProps) => (
   <Glyph {...p}>
     <rect x="3.5" y="4.5" width="13" height="11" rx="1.6" />

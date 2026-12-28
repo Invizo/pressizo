@@ -8,6 +8,7 @@ export type NavIcon =
   | "home"
   | "posts"
   | "files"
+  | "categories"
   | "compose"
   | "calendar"
   | "queue"
@@ -58,6 +59,13 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Posts",
         icon: "posts",
         summary: "Write, review and publish blog posts for each app, with the drafts and the trash.",
+      },
+      {
+        href: "/categories",
+        anyOf: ["blog.categories"],
+        label: "Categories",
+        icon: "categories",
+        summary: "The categories and tags of each website, for sorting its posts.",
       },
       {
         href: "/files",

@@ -1,6 +1,15 @@
 import type { PostFields } from "@studio/core/blog/draft";
 import { describe, expect, it } from "vitest";
-import { firstOn, withFreeAddresses, withMain, withoutSite, withSite, withTitle } from "./post-websites";
+import {
+  categoryOn,
+  firstOn,
+  linkOf,
+  withFreeAddresses,
+  withMain,
+  withoutSite,
+  withSite,
+  withTitle,
+} from "./post-websites";
 
 const fields: PostFields = {
   title: "Sync stock",
@@ -11,6 +20,7 @@ const fields: PostFields = {
   coverAlt: "",
   seoTitle: "",
   canonicalUrl: "",
+  focusKeyword: "",
   category: "News",
   tags: ["stock", "shop-only"],
   sites: [],
@@ -68,5 +78,22 @@ describe("the websites of a post in the editor", () => {
     expect(withFreeAddresses(both, both, [{ ...taken, app: "elsewhere" }])).toBe(both);
     const typed = { ...both, slug: "mine" };
     expect(withFreeAddresses(typed, typed, [taken])).toBe(typed);
+  });
+});
+
+describe("what another main website means for a post", () => {
+  it("keeps a category that website has too, and otherwise takes the one the post had there", () => {
+    expect(categoryOn(notes, "News")).toBe("News");
+    expect(categoryOn(notes, "Shoes", "Ideas")).toBe("Ideas");
+    expect(categoryOn(notes, "Shoes")).toBe("");
+    expect(categoryOn(undefined, "Shoes")).toBe("Shoes");
+  });
+
+  it("names the whole link only when the address of the site is known", () => {
+    const postUrl = "/{app}/{slug}/";
+    expect(linkOf({ siteUrl: "https://example.com", postUrl }, "notes", "one")).toBe(
+      "https://example.com/notes/one/",
+    );
+    expect(linkOf({ siteUrl: "", postUrl }, "notes", "one")).toBe(".../one");
   });
 });

@@ -330,6 +330,8 @@ export const posts = pgTable(
     /** Kept in the Studio only; never written to the site's frontmatter. */
     seoTitle: text("seo_title"),
     canonicalUrl: text("canonical_url"),
+    /** What the SEO checks of the editor look for. No website gets it. */
+    focusKeyword: text("focus_keyword"),
     tags: text("tags")
       .array()
       .notNull()

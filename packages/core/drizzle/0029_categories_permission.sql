@@ -1,0 +1,1 @@
+UPDATE "roles" SET "permissions" = array_append("permissions", 'blog.categories'), "updated_at" = now() WHERE ("built_in_key" IN ('owner', 'admin', 'editor') OR 'workspace.apps' = ANY("permissions")) AND NOT ('blog.categories' = ANY("permissions"));

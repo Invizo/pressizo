@@ -97,6 +97,13 @@
     outline-offset: 1px;
   }
 
+  /* On a field the ring covers its border: two lines with a gap between them look like two boxes. */
+  input:not([type="checkbox"], [type="radio"]):focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline-offset: -1px;
+  }
+
   main:focus {
     outline: none;
   }

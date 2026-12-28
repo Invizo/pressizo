@@ -44,6 +44,7 @@ type Props = {
   configured: boolean;
   canGithub: boolean;
   canApps: boolean;
+  canTerms: boolean;
   connection: ConnectionView | null;
   accounts: AccountView[];
   /** The workspace's zone, for the dates in the repository list. */
@@ -468,7 +469,7 @@ function GitHubSection(props: Props) {
 }
 
 export function IntegrationsManager(props: Props) {
-  const { canGithub, canApps, csrfToken } = props;
+  const { canGithub, canApps, canTerms, csrfToken } = props;
   const inStudio = props.storage.chosen === "studio";
   return (
     <div className="grid gap-4">
@@ -521,7 +522,7 @@ export function IntegrationsManager(props: Props) {
               data-testid="app-list"
             >
               {props.apps.map((a) => (
-                <AppCard key={a.slug} app={a} canApps={canApps} csrfToken={csrfToken} />
+                <AppCard key={a.slug} app={a} canApps={canApps} canTerms={canTerms} csrfToken={csrfToken} />
               ))}
             </ul>
           </>

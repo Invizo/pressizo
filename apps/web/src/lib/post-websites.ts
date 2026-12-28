@@ -2,6 +2,7 @@ import { addressFollowsTitle } from "@studio/core/blog/address";
 import type { Problem } from "@studio/core/blog/checks";
 import type { PostFields } from "@studio/core/blog/draft";
 import type { PostSite } from "@studio/core/blog/sites";
+import { postUrl, type SiteView } from "@studio/core/site/profile";
 
 /** A website a post can be on, with the words that were set up for it. */
 export type Website = {
@@ -14,6 +15,13 @@ export type Website = {
 };
 
 export type SiteFields = Omit<PostSite, "app">;
+
+/** Where the post will be on a website. The Studio knows the whole address only of a site that was set up with one. */
+export const linkOf = (
+  site: Pick<SiteView, "siteUrl" | "postUrl"> | null,
+  app: string,
+  slug: string,
+): string => (site?.siteUrl ? postUrl(site, app, slug) : `.../${slug}`);
 
 const byApp = (a: PostSite, b: PostSite) => (a.app < b.app ? -1 : a.app > b.app ? 1 : 0);
 
@@ -88,3 +96,7 @@ export function withFreeAddresses(
   }
   return next;
 }
+
+/** The category for another website: the post's own when that website has it too, else the one it had there before. */
+export const categoryOn = (website: Website | undefined, category: string, before = ""): string =>
+  !website || website.categories.includes(category) ? category : before;

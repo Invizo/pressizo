@@ -47,6 +47,7 @@ describe("navigation", () => {
     "/team",
     "/activity",
     "/files",
+    "/categories",
     "/calendar",
     "/posts",
     "/accounts",
@@ -79,6 +80,11 @@ describe("navigation", () => {
       "/plan/skills",
       "/plan/autopilot",
     ]);
+  });
+
+  it("shows the categories to an Editor, but not where whole websites are switched off", () => {
+    expect(navFor("editor")).toContain("/categories");
+    expect(navFor("editor")).not.toContain("/integrations");
   });
 
   it("shows a Viewer only what they can read", () => {

@@ -6,7 +6,7 @@ import { Badge, Button, Field, Input, buttonClasses } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEditorWords } from "./editor-words";
-import { PANEL, PANEL_TITLE } from "./panel";
+import { Fold } from "./fold";
 import { useReaderTime } from "../../lib/reader-time";
 
 type Props = {
@@ -110,10 +110,7 @@ export function VisibilityPanel({
     </a>
   ) : null;
   return (
-    <section aria-labelledby="visibility-title" className={PANEL} data-testid="visibility">
-      <h2 id="visibility-title" className={PANEL_TITLE}>
-        {t.visTitle}
-      </h2>
+    <Fold title={t.visTitle} testId="visibility" startsOpen attention={status === "failed"}>
       <div className="flex flex-wrap items-center gap-2" data-testid="visibility-state">
         {status === "failed" ? <Badge tone="crit">{t.visFailed}</Badge> : null}
         <p>
@@ -203,6 +200,6 @@ export function VisibilityPanel({
           {note.text}
         </p>
       ) : null}
-    </section>
+    </Fold>
   );
 }

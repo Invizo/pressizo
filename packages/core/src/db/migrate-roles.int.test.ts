@@ -44,9 +44,9 @@ describe("migration 0006: role scope and the two new permissions", () => {
     (await temp.sql<{ permissions: string[] }[]>`select permissions from roles where name = ${name}`)[0]!
       .permissions;
 
-  // Owner and Admin also get workspace.tools, from migration 0016 further down.
+  // Owner and Admin also get workspace.tools (0016), and they and Editor blog.categories (0029), from further down.
   it("keeps the edits already made to each role and adds only the two permissions", async () => {
-    expect(await permissionsOf("Editor")).toEqual(["blog.view", "blog.write", "ai.use"]);
+    expect(await permissionsOf("Editor")).toEqual(["blog.view", "blog.write", "ai.use", "blog.categories"]);
     expect(await permissionsOf("Writer")).toEqual([
       "blog.view",
       "blog.write",
@@ -60,6 +60,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "workspace.roles",
       "ai.use",
       "workspace.tools",
+      "blog.categories",
     ]);
     expect(await permissionsOf("Owner")).toEqual([
       "blog.view",
@@ -67,6 +68,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "ai.use",
       "workspace.setup",
       "workspace.tools",
+      "blog.categories",
     ]);
   });
 
@@ -116,5 +118,38 @@ describe("migration 0016: connections per member", () => {
     const rows = await temp.sql<{ connection_id: string | null; scopes: string[] }[]>`
       select connection_id, scopes from oauth_grants`;
     expect(rows).toEqual([{ connection_id: null, scopes: ["read"] }]);
+  });
+});
+
+/** Migration 0029 on a Studio in use, with a role of its own that kept the categories until now. */
+describe("migration 0029: a permission for categories and tags", () => {
+  let temp: TempDatabase;
+  beforeAll(async () => {
+    temp = await createTempDatabase();
+    await migrateUpTo(temp, 29);
+    await temp.sql.unsafe(`
+      insert into roles (built_in_key, name, permissions) values
+        ('owner', 'Owner', '{blog.view,workspace.apps}'),
+        ('admin', 'Admin', '{blog.view,workspace.apps}'),
+        ('editor', 'Editor', '{blog.view,blog.write}'),
+        ('writer', 'Writer', '{blog.view,blog.write}')`);
+    await temp.sql.unsafe(`
+      insert into roles (name, permissions) values
+        ('Site keeper', '{workspace.apps}'), ('Reviewer', '{blog.view}')`);
+    await runMigrations(temp.url);
+  });
+  afterAll(async () => temp?.drop());
+
+  it("gives it once to Editor and to every role that could keep them before, and to nobody else", async () => {
+    const rows = await temp.sql<{ name: string; times: number }[]>`
+      select name, cardinality(array_positions(permissions, 'blog.categories')) as times from roles order by name`;
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.times]))).toEqual({
+      Admin: 1,
+      Editor: 1,
+      Owner: 1,
+      Reviewer: 0,
+      "Site keeper": 1,
+      Writer: 0,
+    });
   });
 });

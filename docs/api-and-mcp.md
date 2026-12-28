@@ -223,7 +223,7 @@ Turns the blog, social posting or both on or off for one app in the Studio. Post
 
 #### `list_app_terms`
 
-`GET /api/v1/apps/{slug}/terms`, scope `read`, permission `workspace.apps`.
+`GET /api/v1/apps/{slug}/terms`, scope `read`, permission `blog.categories`.
 
 Lists the categories and the tags that were set up for one app in the Studio, by name. Posts do not have to use them.
 
@@ -233,7 +233,7 @@ Lists the categories and the tags that were set up for one app in the Studio, by
 
 #### `add_app_term`
 
-`POST /api/v1/apps/{slug}/terms`, scope `write`, permission `workspace.apps`.
+`POST /api/v1/apps/{slug}/terms`, scope `write`, permission `blog.categories`.
 
 Adds one category or one tag to the list of an app. Posts are not changed.
 
@@ -245,7 +245,7 @@ Adds one category or one tag to the list of an app. Posts are not changed.
 
 #### `rename_app_term`
 
-`PATCH /api/v1/apps/{slug}/terms/{id}`, scope `write`, permission `workspace.apps`.
+`PATCH /api/v1/apps/{slug}/terms/{id}`, scope `write`, permission `blog.categories`.
 
 Gives one category or one tag in the list of an app another name. Posts that are already written keep the old word.
 
@@ -257,7 +257,7 @@ Gives one category or one tag in the list of an app another name. Posts that are
 
 #### `remove_app_term`
 
-`DELETE /api/v1/apps/{slug}/terms/{id}`, scope `write`, permission `workspace.apps`. It removes or replaces something.
+`DELETE /api/v1/apps/{slug}/terms/{id}`, scope `write`, permission `blog.categories`. It removes or replaces something.
 
 Takes one category or one tag out of the list of an app. Posts that are already written keep the word.
 
@@ -334,6 +334,7 @@ Changes the fields you send and keeps the others. The change stays a draft in th
 | `coverAlt` (optional) | string | What the cover image shows, for people who cannot see it. |
 | `seoTitle` (optional) | string | A title for search engines. Sent to the site when its setup has a field for it. |
 | `canonicalUrl` (optional) | string | The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it. |
+| `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
 | `websites` (optional) | list of object | The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio. |

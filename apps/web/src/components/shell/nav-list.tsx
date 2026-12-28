@@ -4,6 +4,7 @@ import {
   AccountsIcon,
   ActivityIcon,
   CalendarIcon,
+  CategoriesIcon,
   ChevronDownIcon,
   ComposeIcon,
   FilesIcon,
@@ -29,6 +30,7 @@ const ICONS: Record<NavIcon, (p: { size?: number }) => ReactNode> = {
   home: HomeIcon,
   posts: PostsIcon,
   files: FilesIcon,
+  categories: CategoriesIcon,
   compose: ComposeIcon,
   calendar: CalendarIcon,
   queue: QueueIcon,
@@ -130,9 +132,12 @@ export function NavList({
                     aria-current={isCurrent ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-9 items-center gap-3 rounded-md px-3 text-md text-text-2 no-underline touch:min-h-tap",
-                      "transition-colors duration-(--motion-fast) hover:bg-hover hover:text-text motion-reduce:transition-none",
-                      isCurrent && "bg-nav-on font-medium text-text",
+                      "flex min-h-9 items-center gap-3 rounded-md px-3 text-md no-underline touch:min-h-tap",
+                      "transition-colors duration-(--motion-fast) motion-reduce:transition-none",
+                      // The page you are on is bold and keeps its colour; the one under the pointer is only tinted.
+                      isCurrent
+                        ? "bg-nav-on font-strong text-text"
+                        : "text-text-2 hover:bg-hover hover:text-text",
                       collapsed && "justify-center px-0",
                     )}
                   >

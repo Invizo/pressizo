@@ -36,6 +36,7 @@ const fields: PostFields = {
   coverAlt: "",
   seoTitle: "",
   canonicalUrl: "",
+  focusKeyword: "",
   category: "News",
   tags: ["orders", "stock"],
   sites: [],
@@ -88,7 +89,10 @@ const show = ({ sites = [], ...over }: Over = {}) =>
       <PostEditor {...props} {...over} initial={{ ...props.initial, fields: { ...fields, sites } }} />
     </EditorWordsProvider>,
   );
-const row = (slug: string) => within(screen.getByTestId(`website-${slug}`));
+/** The main website has a panel of its own, and its link with the search settings; the others are rows. */
+const row = (slug: string) =>
+  within(screen.queryByTestId(`website-${slug}`) ?? screen.getByTestId("website"));
+const mainLink = () => document.querySelector<HTMLInputElement>("#post-slug")!;
 const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("checkbox", { name });
 const value = (slug: string, label: string) =>
   row(slug).getByLabelText<HTMLInputElement | HTMLSelectElement>(label).value;
@@ -103,14 +107,15 @@ async function autosaved() {
 describe("the websites of a post kept in the Studio", () => {
   it("shows the settings of the main website, and the other names unticked", () => {
     show();
-    expect(box(/Shop/)).toMatchObject({ checked: true, disabled: true });
+    expect(screen.queryByRole("checkbox", { name: /Shop/ })).toBeNull();
     expect(value("shop", t.categoryLabel)).toBe("News");
-    expect(value("shop", t.slugLabel)).toBe("stock");
+    expect(mainLink().value).toBe("stock");
+    expect(screen.getByTestId("post-link").textContent).toBe("https://blog.example.com/posts/stock/");
     expect(value("shop", t.dateLabel)).toBe("2027-01-05");
     expect(box(/Notes/)).toMatchObject({ checked: false, disabled: false });
     expect(row("notes").queryByLabelText(t.categoryLabel)).toBeNull();
     // Not a second time elsewhere on the page.
-    expect(screen.getAllByLabelText(t.slugLabel)).toHaveLength(1);
+    expect(screen.getAllByLabelText(t.slugLabel)).toEqual([mainLink()]);
     expect(screen.getAllByLabelText(t.dateLabel)).toHaveLength(1);
     expect(screen.getAllByLabelText(t.tagsLabel)).toHaveLength(1);
   });
@@ -139,16 +144,63 @@ describe("the websites of a post kept in the Studio", () => {
     expect((await autosaved()).fields.sites).toEqual([onNotes]);
   });
 
-  it("says where to add categories when a website has none", async () => {
+  it("says when a website has no categories, and who can add them", async () => {
     show();
     await userEvent.click(box(/Bare/));
-    expect(row("bare").getByText(t.categoryNone("Bare"))).toBeTruthy();
+    expect(row("bare").getByText(t.categoryNoneAsk("Bare"))).toBeTruthy();
     expect(row("bare").getByLabelText<HTMLSelectElement>(t.categoryLabel).disabled).toBe(true);
+    expect(row("bare").queryByRole("button", { name: t.categoryNew })).toBeNull();
   });
 
-  it("one website has no checkbox to tick", () => {
+  it("adds a category beside the list and chooses it", async () => {
+    show({ canAddCategories: true });
+    const drafts = globalThis.fetch;
+    const adds = vi.fn(async (_path: string, _init: RequestInit) => new Response());
+    vi.stubGlobal("fetch", (path: string, init: RequestInit) =>
+      path.endsWith("/terms") ? adds(path, init) : drafts(path, init),
+    );
+    const reply = (status: number, body: unknown) =>
+      adds.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+    const main = row("shop");
+    await userEvent.click(main.getByRole("button", { name: t.categoryNew }));
+    const field = main.getByLabelText<HTMLInputElement>(t.categoryNewLabel);
+    expect(document.activeElement).toBe(field);
+    reply(409, { error: "taken", message: 'There is already a category "News".' });
+    await userEvent.type(field, "news{Enter}");
+    expect(await main.findByText('There is already a category "News".')).toBeTruthy();
+    await userEvent.clear(field);
+    reply(201, { term: { id: "t9", kind: "category", name: "Guides" } });
+    await userEvent.type(field, "Guides{Enter}");
+    await waitFor(() => expect(value("shop", t.categoryLabel)).toBe("Guides"));
+    expect(adds).toHaveBeenLastCalledWith(
+      "/api/apps/shop/terms",
+      expect.objectContaining({ body: JSON.stringify({ kind: "category", name: "Guides" }) }),
+    );
+    expect(main.queryByLabelText(t.categoryNewLabel)).toBeNull();
+    expect((await autosaved()).fields.category).toBe("Guides");
+  });
+
+  it("Escape closes the form for a new category and adds nothing", async () => {
+    show({ canAddCategories: true });
+    await userEvent.click(row("shop").getByRole("button", { name: t.categoryNew }));
+    await userEvent.keyboard("Gu{Escape}");
+    const button = row("shop").getByRole("button", { name: t.categoryNew });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("with one website there is nothing else to publish on", () => {
     show({ websites: { list: [SHOP], others: 0, canChoose: true } });
-    expect(screen.queryByRole("checkbox", { name: /Shop/ })).toBeNull();
+    expect(screen.queryByTestId("websites")).toBeNull();
+    expect(value("shop", t.categoryLabel)).toBe("News");
+  });
+
+  it("another main website clears a category it does not have, and the old one comes back with the old website", async () => {
+    show();
+    const choose = (slug: string) =>
+      userEvent.selectOptions(screen.getByLabelText("Main website", { exact: false }), slug);
+    await choose("notes");
+    expect(value("notes", t.categoryLabel)).toBe("");
+    await choose("shop");
     expect(value("shop", t.categoryLabel)).toBe("News");
   });
 
@@ -172,12 +224,12 @@ describe("the websites of a post kept in the Studio", () => {
     expect(box(/Notes/).disabled).toBe(true);
     expect(row("notes").getByText(t.websiteBlogOff)).toBeTruthy();
     expect(row("notes").getByLabelText<HTMLInputElement>(t.slugLabel).readOnly).toBe(true);
-    expect(row("shop").getByLabelText<HTMLInputElement>(t.slugLabel).readOnly).toBe(false);
+    expect(mainLink().readOnly).toBe(false);
   });
 
   it("another main website that is ticked changes places with the old one", async () => {
     show({ sites: [onNotes] });
-    await userEvent.selectOptions(screen.getAllByLabelText("Main website", { exact: false })[0]!, "notes");
+    await userEvent.selectOptions(screen.getByLabelText("Main website", { exact: false }), "notes");
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ app: "notes", fields: { slug: "stock-notes", category: "Guides" } });
     expect(sent[0]!.fields.sites).toEqual([
@@ -190,7 +242,7 @@ describe("the websites of a post kept in the Studio", () => {
   it("a new title moves the addresses that follow it", async () => {
     show({ sites: [{ ...onNotes, slug: "stock" }] });
     fireEvent.change(screen.getByLabelText(t.titleLabel), { target: { value: "Stock levels" } });
-    expect(value("shop", t.slugLabel)).toBe("stock-levels");
+    expect(mainLink().value).toBe("stock-levels");
     expect(value("notes", t.slugLabel)).toBe("stock-levels");
   });
 
@@ -210,7 +262,7 @@ describe("the websites of a post kept in the Studio", () => {
     expect(row("notes").getByText(taken.message)).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: t.useSlug("stock-notes-2") }));
     expect(value("notes", t.slugLabel)).toBe("stock-notes-2");
-    expect(value("shop", t.slugLabel)).toBe("stock");
+    expect(mainLink().value).toBe("stock");
   });
 });
 

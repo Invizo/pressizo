@@ -29,10 +29,14 @@ export const editorText = {
   moveCancel: "Cancel",
   moving: "Moving the post...",
   moveFailed: "The post could not be moved. Nothing was changed.",
-  slugLabel: "Web address",
-  slugHelp: "The file name on the site. Lowercase letters, numbers and hyphens.",
+  slugLabel: "Permalink",
+  slugHelp: (link: string) =>
+    `Lowercase letters, numbers and hyphens. It is the end of the post's link: ${link}`,
+  linkLabel: "Link",
+  linkChange: "Change link",
   descriptionLabel: "Description",
   descriptionHelp: "One or two sentences for the post list and search results.",
+  filingTitle: "Details",
   counter: (n: number, max: number | null) => (max === null ? `${n} characters` : `${n} / ${max}`),
   dateLabel: "Post date",
   previewEmpty: "Nothing to preview yet. Write some text and it appears here.",
@@ -143,35 +147,49 @@ export const editorText = {
   conflictKeepMine: "Keep my version and save",
   conflictUseTheirs: "Use the GitHub version",
   conflictLater: "Decide later",
-  seoTitle: "Search and sharing",
-  seoIntro: "How the post appears in a search result, and the extra fields the Studio keeps for it.",
-  seoPreviewLabel: "Search result preview",
-  seoPreviewNote: "As the site shows it today: the post title, its address and the description.",
-  seoPreviewSeoTitle: "With your SEO title",
-  seoPreviewSeoNote: "This is how it will read once the site uses the SEO title.",
-  seoPreviewSeoSent: "The site gets this title for search results.",
-  notOnSite: (fields: string[]) => {
-    if (fields.length === 3) return "These three fields are not sent to the site yet.";
-    const [first, ...rest] = fields.map((f, i) => (i === 0 ? f : f.charAt(0).toLowerCase() + f.slice(1)));
-    return `${[first, ...rest].join(" and ")} ${fields.length === 1 && first !== "Tags" ? "is" : "are"} not sent to the site yet.`;
-  },
+  seo: "SEO",
+  seoTabs: { general: "General", advanced: "Advanced", social: "Social" },
+  seoTabsLabel: "SEO settings",
+  seoScore: (n: number) => `${n} / 100`,
+  seoScoreLabel: (n: number) => `SEO score ${n} of 100`,
+  seoNoScore: "Add a focus keyword for a score",
+  seoPreviewLabel: "Preview",
+  seoTitleNotSent: "The SEO title is not sent to the site yet, so a search result shows the post title.",
+  snippetEdit: "Edit snippet",
+  notOnSite: (field: string) => `${field} not sent to the site yet.`,
   seoTitleLabel: "SEO title",
-  seoTitleHelp: "A different title for search results, up to about 60 characters.",
+  seoTitleHelp: "Stands in for the post title in search results.",
+  /** A bar under a field shows how much of the room in a search result is used. */
+  used: (n: number, max: number) => `${n} / ${max}`,
+  keywordLabel: "Focus keyword",
+  keywordHelp:
+    "The word or phrase people should find this post with. Only the Studio uses it, for the list below.",
+  seoGroups: {
+    basic: "Basic SEO",
+    additional: "Additional",
+    title: "Title readability",
+    content: "Content readability",
+  },
+  seoAllGood: "All good",
+  seoToFix: (n: number) => `${n} to fix`,
+  seoDone: "Done:",
+  seoOpen: "To fix:",
   canonicalLabel: "Canonical address",
   canonicalHelp:
     "The address search engines should treat as the original, if the text was first published elsewhere.",
+  socialNote:
+    "A network shows the cover, title and description when someone shares the link, if your website sends them.",
+  socialPreviewLabel: "Shared link preview",
   tagsLabel: "Tags",
   tagsHelp: "Separate tags with commas.",
   tagsOffered: (website: string) => `Tags set up for ${website}`,
   tagsAll: (n: number) => `Show all ${n} tags`,
   tagsFewer: "Show fewer tags",
-  websitesTitle: "Websites",
+  websitesTitle: "Also publish on",
   websitesHelp:
-    "Tick each website this post goes to. The text is shared. Everything below a website is its own.",
-  websitesHelpOne: "How this post is filed on its website.",
+    "Tick a website to publish the same text there too. It gets its own category, tags, link and date.",
   websitesOnGithub:
     "Posts kept on GitHub are on one website. This post is still on these as well. Untick one, then save, to take it off.",
-  websiteMain: "Main website",
   websiteBlogOff: "The blog is switched off for this website, so nothing can be changed here.",
   websiteSettings: (name: string) => `Settings on ${name}`,
   websitesOthers: (n: number) =>
@@ -179,15 +197,21 @@ export const editorText = {
       ? "This post is also on 1 website you cannot change."
       : `This post is also on ${n} websites you cannot change.`,
   websitesCanonical:
-    'Search engines want one original when a text is on several websites. Name it under "Search and sharing", as the canonical address.',
+    "Search engines want one original when a text is on several websites. Name it under SEO, Advanced, as the canonical address.",
   categoryLabel: "Category",
   categoryEmpty: "No category",
   categoryOwn: (name: string) => `${name} (not in the list)`,
-  categoryNone: (name: string) =>
-    `${name} has no categories yet. Add them in Integrations, under "Categories and tags".`,
-  siteSlugHelp: "Lowercase letters, numbers and hyphens.",
+  categoryNone: (name: string) => `${name} has no categories yet.`,
+  categoryNoneAsk: (name: string) =>
+    `${name} has no categories yet. An editor or admin adds them under Categories.`,
+  categoryNew: "Add new category",
+  categoryNewLabel: "New category name",
+  categoryAdd: "Add",
+  categoryAdding: "Adding...",
+  categoryAdded: (name: string) => `${name} was added and chosen.`,
+  categoryFailed: "The category could not be added. Try again.",
   moveSwapBody:
-    "The post is on that website already, so the two change places. Each keeps its own address, category, tags and date.",
+    "The post is on that website already, so the two change places. Each keeps its own link, category, tags and date.",
   reviewTitle: "Review",
   reviewSend: "Send for review",
   reviewSending: "Sending for review...",
@@ -284,8 +308,9 @@ export type EditorWords = Omit<typeof editorText, keyof typeof studioWords> & {
 /** What is said differently when posts are kept in the Studio: there is no GitHub, no commit and no file. */
 const studioWords = {
   onGithub: "Saved",
+  filingTitle: "Website",
   appLabel: "Main website",
-  appHelp: "Choose the website this post belongs to first.",
+  appHelp: "The website this post belongs to. Its categories and tags are below.",
   appMoveHelp: "Choosing another website moves the post, after you confirm.",
   moveBody: "The post gets an address on the new website. Unsaved changes stay unsaved.",
   save: "Save post",

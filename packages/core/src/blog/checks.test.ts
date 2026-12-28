@@ -20,6 +20,7 @@ const ok: PostFields = {
   coverAlt: "",
   seoTitle: "",
   canonicalUrl: "",
+  focusKeyword: "",
   tags: [],
   category: "",
   sites: [],

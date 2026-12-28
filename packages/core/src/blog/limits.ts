@@ -7,6 +7,7 @@ export const FIELD_LIMITS = {
   coverAlt: 500,
   seoTitle: 300,
   canonicalUrl: 500,
+  focusKeyword: 100,
   tag: 40,
   tags: 20,
 };

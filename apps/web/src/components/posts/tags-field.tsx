@@ -14,6 +14,7 @@ export function TagsField({
   tags,
   offered = [],
   website = "",
+  note,
   readOnly,
   onChange,
 }: {
@@ -21,6 +22,8 @@ export function TagsField({
   tags: string[];
   offered?: string[];
   website?: string;
+  /** Said after the help, such as that the site does not take tags. */
+  note?: string;
   readOnly: boolean;
   onChange: (tags: string[]) => void;
 }) {
@@ -36,7 +39,11 @@ export function TagsField({
 
   return (
     <div className="grid content-start gap-2">
-      <Field id={id} label={t.tagsLabel} help={readOnly ? undefined : t.tagsHelp}>
+      <Field
+        id={id}
+        label={t.tagsLabel}
+        help={[readOnly ? null : t.tagsHelp, note].filter(Boolean).join(" ") || undefined}
+      >
         <Input
           value={text}
           readOnly={readOnly}

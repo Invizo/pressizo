@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
+import { openSnippet } from "./post-body";
 import { withDb } from "./db";
 import { resetSignInLimits, signInThroughUi } from "./signin-helpers";
 
@@ -176,6 +177,7 @@ test("a post nobody typed in is not listed, and a taken address gets the next fr
   await page.waitForURL(EDITOR);
   await page.locator("#post-title").fill("Alpha live");
   await expect(page.locator("#post-slug")).toHaveValue("alpha-live-2", { timeout: 10_000 });
+  await openSnippet(page);
   await page.locator("#post-slug").fill("my-own-address");
   await page.locator("#post-title").fill("Alpha live again");
   await expect(page.locator("#post-slug")).toHaveValue("my-own-address");
