@@ -247,14 +247,14 @@ test("an Editor drags a scheduled post from Tuesday to Friday: same time, saved,
   const { tuesday, friday } = tuesdayAndFriday();
   const id = await withDb((sql) => social(sql, accounts.gx, tuesday, "09:00", "Tuesday release notes"));
   await page.goto(url(tuesday));
-  const item = page.locator(`[data-day="${tuesday}"]`).getByTestId("calendar-item").first();
+  const item = page.locator(`[data-day="${tuesday}"]:visible`).getByTestId("calendar-item").first();
   await expect(item).toHaveAttribute("draggable", "true");
-  await item.dragTo(page.locator(`[data-day="${friday}"]`));
+  await item.dragTo(page.locator(`[data-day="${friday}"]:visible`));
   await expect(page.getByTestId("calendar-notice")).toContainText("Moved to");
-  await expect(page.locator(`[data-day="${friday}"]`).getByTestId("calendar-item")).toContainText(
+  await expect(page.locator(`[data-day="${friday}"]:visible`).getByTestId("calendar-item")).toContainText(
     "Tuesday release notes",
   );
-  await expect(page.locator(`[data-day="${tuesday}"]`).getByTestId("calendar-item")).toHaveCount(0);
+  await expect(page.locator(`[data-day="${tuesday}"]:visible`).getByTestId("calendar-item")).toHaveCount(0);
   expect(await whenOf(id)).toEqual({
     post: `${friday} 09:00`,
     delivery: `${friday} 09:00`,
@@ -269,7 +269,7 @@ test("keyboard: focus the item, press Enter, pick a new date: moved exactly as w
   const { tuesday, friday } = tuesdayAndFriday();
   const id = await withDb((sql) => social(sql, accounts.gx, tuesday, "09:00", "Keyboard move post"));
   await page.goto(url(tuesday));
-  const item = page.locator(`[data-day="${tuesday}"]`).getByTestId("calendar-item").first();
+  const item = page.locator(`[data-day="${tuesday}"]:visible`).getByTestId("calendar-item").first();
   const date = page.getByTestId("calendar-move-date");
   // Until the page has hydrated, Enter does nothing: repeat focus and Enter until the date field opens.
   await expect(async () => {
@@ -280,7 +280,7 @@ test("keyboard: focus the item, press Enter, pick a new date: moved exactly as w
   await date.fill(friday);
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("calendar-notice")).toContainText("Moved to");
-  await expect(page.locator(`[data-day="${friday}"]`).getByTestId("calendar-item")).toContainText(
+  await expect(page.locator(`[data-day="${friday}"]:visible`).getByTestId("calendar-item")).toContainText(
     "Keyboard move post",
   );
   expect(await whenOf(id)).toEqual({
@@ -327,14 +327,18 @@ test("a Viewer cannot drag: the item is fixed, the dialog says why, and the serv
   await page.waitForURL((u) => u.pathname === "/");
   try {
     await page.goto(url(tuesday));
-    // Wait until streaming has swapped in the final page (the loading copy is gone).
+    // The page may still hold a hidden copy while it streams in, now or a moment later, so what follows asks for the visible day.
     await expect(page.locator(`[data-day="${friday}"]`)).toHaveCount(1);
-    const item = page.locator(`[data-day="${tuesday}"]`).getByTestId("calendar-item").first();
+    const item = page.locator(`[data-day="${tuesday}"]:visible`).getByTestId("calendar-item").first();
     await expect(item).toHaveAttribute("draggable", "false");
     if (info.project.name === "desktop-light") {
-      await item.dragTo(page.locator(`[data-day="${friday}"]`));
-      await expect(page.locator(`[data-day="${tuesday}"]`).getByTestId("calendar-item")).toHaveCount(1);
-      await expect(page.locator(`[data-day="${friday}"]`).getByTestId("calendar-item")).toHaveCount(0);
+      await item.dragTo(page.locator(`[data-day="${friday}"]:visible`));
+      await expect(page.locator(`[data-day="${tuesday}"]:visible`).getByTestId("calendar-item")).toHaveCount(
+        1,
+      );
+      await expect(page.locator(`[data-day="${friday}"]:visible`).getByTestId("calendar-item")).toHaveCount(
+        0,
+      );
     }
     await item.focus();
     await page.keyboard.press("Enter");
