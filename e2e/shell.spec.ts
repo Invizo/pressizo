@@ -314,9 +314,12 @@ test.describe("theme", () => {
 test("Ctrl+K opens the palette and Enter jumps to the chosen page", async ({ page }) => {
   test.skip(isPhone(page), "needs a hardware keyboard");
   await page.goto("/");
-  await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog", { name: "Search or jump to" });
-  await expect(dialog).toBeVisible();
+  // Until the page has hydrated nobody listens for the keys, so they are pressed again until the palette opens.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await page.keyboard.type("roles");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/team\/roles$/);
