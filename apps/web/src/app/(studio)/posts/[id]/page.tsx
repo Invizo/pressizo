@@ -1,5 +1,6 @@
 import { appTermsOf } from "@studio/core/apps/terms";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
+import { listAuthors } from "@studio/core/blog/author";
 import { rulesFor } from "@studio/core/blog/checks";
 import { editorState, lockedForReview } from "@studio/core/blog/draft";
 import { getAppName, getPost, listBlogApps } from "@studio/core/blog/list";
@@ -133,6 +134,11 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         }}
         images={items.map((r) => mediaView(r))}
         websites={{ list: websites, others, canChoose: blogApps.length > 0 }}
+        author={{
+          id: post.authorId,
+          name: post.authorName,
+          choices: perms.includes("blog.publish") ? await listAuthors(db(), post.appSlug) : [],
+        }}
         canAddCategories={perms.includes("blog.categories")}
         ai={ai}
         coverAi={coverAi}

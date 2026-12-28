@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.11
+
+- **Choose the author of a post.** The section Status of the post editor has "Author", for members who may publish. It can be
+  everyone who may write for that website. The author hears about reviews and publishing, and finds the post on Home.
+
+- **Author names on your website.** A new switch for each app on Integrations, off at the start. Switched on, the website API
+  sends the name of who wrote each post as `author`. An email address is never sent.
+
+To update, back up first, then deploy again. The database changes once by itself: apps get a column for the switch.
+
 ## 0.1.10
 
 - **Categories in the sidebar.** Each website has its own page of categories and tags, with the number of posts that have each

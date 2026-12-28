@@ -1,0 +1,1 @@
+ALTER TABLE "apps" ADD COLUMN "show_authors" boolean DEFAULT false NOT NULL;

@@ -62,6 +62,7 @@ const LABELS: Record<string, string> = {
   "post.approved": "approved a post",
   "post.sent_back": "sent a post back to its author",
   "post.taken_back": "took a post back from review",
+  "post.author_changed": "changed the author of a post",
   "post.made_hidden": "made a post hidden again",
   "post.scheduled": "scheduled a post",
   "post.schedule_cancelled": "cancelled a post's schedule",
@@ -136,6 +137,7 @@ const LABELS: Record<string, string> = {
   "media.blog_copy": "made a smaller copy of an image for the blog",
   "app.blog_toggled": "switched the blog on or off for an app",
   "app.social_toggled": "switched social posting on or off for an app",
+  "app.authors_toggled": "switched author names on the website on or off for an app",
   "site.setup_changed": "changed the setup of the site",
   "github.disconnected": "disconnected GitHub",
   "posts.storage_changed": "changed where posts are kept",
@@ -162,6 +164,7 @@ const LABELS: Record<string, string> = {
 const SWITCHES: Record<string, (on: boolean) => string> = {
   "app.blog_toggled": (on) => `turned the blog ${on ? "on" : "off"} for an app`,
   "app.social_toggled": (on) => `turned social posting ${on ? "on" : "off"} for an app`,
+  "app.authors_toggled": (on) => `turned author names on the website ${on ? "on" : "off"} for an app`,
 };
 
 export function describeAction(action: string, details?: unknown): string {

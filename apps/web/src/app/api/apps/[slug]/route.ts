@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ slug: string }> };
 
-/** Body: { blog?: boolean, social?: boolean }. The guard answers 404 for an app outside the member's scope. */
+/** Body: { blog?: boolean, social?: boolean, authors?: boolean }. The guard answers 404 for an app outside the member's scope. */
 export async function POST(request: Request, { params }: Context): Promise<Response> {
   const { slug } = await params;
   const guard = await guardRequest(request, "workspace.apps", { app: slug });
@@ -20,9 +20,14 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
   const result = await setAppSwitch(db(), appActor(guard.session, request), slug, {
     blog: flag(body.blog),
     social: flag(body.social),
+    authors: flag(body.authors),
   });
   if (!result.ok) return jsonResponse(result.status, { error: "app_switch", message: result.message });
-  return jsonResponse(200, { blogEnabled: result.blogEnabled, socialEnabled: result.socialEnabled });
+  return jsonResponse(200, {
+    blogEnabled: result.blogEnabled,
+    socialEnabled: result.socialEnabled,
+    showAuthors: result.showAuthors,
+  });
 }
 
 /** Takes an app that holds nothing out of the Studio. The answer names what it holds when there is something. */

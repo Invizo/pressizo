@@ -417,3 +417,16 @@ test("the settings stand in their order, and a folded section stays folded until
   await expect(section("website")).toHaveAttribute("open", "");
   await expect(page.locator("#post-date:visible")).toBeFocused();
 });
+
+test("the author is chosen under Status and is still there after a reload", async ({ page }) => {
+  await page.goto(`/posts/${postId}`);
+  const author = page.locator("#post-author:visible");
+  await expect(author.locator("option:checked")).toHaveText("Ana");
+  const name = await author.locator("option").nth(1).textContent();
+  await author.selectOption({ index: 1 });
+  await expect(page.getByText(`${name} is the author now.`)).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.reload();
+  await expect(author.locator("option:checked")).toHaveText(name!);
+  await expect(author.locator("option", { hasText: "Ana" })).toHaveCount(0);
+});

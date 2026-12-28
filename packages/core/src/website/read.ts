@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { media, posts, postSites } from "../db/schema";
+import { apps, media, posts, postSites } from "../db/schema";
 import { extractImages } from "../blog/checks";
 import { dateThere, isOnSite, onSite, slugThere } from "../blog/sites";
 import { blogFileName } from "../media/names";
@@ -8,7 +8,8 @@ import { imageUrl, matchImageUrl, SLUG_PATTERN, type SiteProfile } from "../site
 
 /**
  * The only code that reads posts for websites. Every query names its columns and asks for visible posts of one website, so
- * a draft, a note or a member cannot get into an answer by a mistake further up. ESLint keeps the routes from reading
+ * a draft, a note or a member cannot get into an answer by a mistake further up. The author's name goes out only where a
+ * member switched that on. ESLint keeps the routes from reading
  * the database themselves.
  */
 
@@ -19,6 +20,13 @@ type Site = Pick<SiteProfile, "imageUrl"> | null;
 const categoryThere = sql<
   string | null
 >`case when ${postSites.id} is null then ${posts.category} else ${postSites.category} end`;
+
+/** Only when this website may have it. A name that is an email address, as of a member without a name, never leaves. */
+const authorThere = (app: string) =>
+  sql<string | null>`case
+    when exists (select 1 from ${apps} where ${apps.slug} = ${app} and ${apps.showAuthors})
+      and ${posts.authorName} not like '%@%'
+    then nullif(trim(${posts.authorName}), '') end`;
 
 const inList = {
   id: posts.id,
@@ -51,7 +59,7 @@ export function readVisiblePosts(
   category: string | null = null,
 ) {
   return db
-    .select(inList)
+    .select({ ...inList, author: authorThere(app) })
     .from(posts)
     .leftJoin(postSites, onSite(app))
     .where(
@@ -83,7 +91,7 @@ export function readVisibleCategories(db: Read, app: string): Promise<{ name: st
 export async function readVisiblePost(db: Read, app: string, slug: string) {
   if (!SLUG_PATTERN.test(slug)) return null;
   const [row] = await db
-    .select({ ...inList, body: posts.body })
+    .select({ ...inList, author: authorThere(app), body: posts.body })
     .from(posts)
     .leftJoin(postSites, onSite(app))
     .where(and(visible(app), eq(slugThere, slug)))

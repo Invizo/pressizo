@@ -52,6 +52,12 @@ const { posts } = await res.json();
 Let the website keep each answer for a minute or longer. Every answer has an `ETag`: send it back as `If-None-Match`, and
 an unchanged answer comes as an empty 304.
 
+### Authors
+
+`author` is the name of who wrote the post. It is `null` until a member switches **Author names** on for the website, on
+Integrations. The author is chosen in the post editor, under Status. An email address is never sent, so a member without a
+name stays `null`.
+
 ### Categories
 
 A post on several websites has a category of its own on each. In every answer, `category` is the one of the website whose key

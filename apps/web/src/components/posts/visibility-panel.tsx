@@ -4,7 +4,7 @@ import { goesLive } from "@studio/core/blog/site";
 import type { SiteView } from "@studio/core/site/profile";
 import { Badge, Button, Field, Input, buttonClasses } from "@studio/ui";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useEditorWords } from "./editor-words";
 import { Fold } from "./fold";
 import { useReaderTime } from "../../lib/reader-time";
@@ -37,6 +37,8 @@ type Props = {
   branch: string | null;
   /** The editor's text was committed with the change. */
   onCommitted: () => void;
+  /** Stands at the end of the section. */
+  children?: ReactNode;
 };
 
 type Action = "visible" | "hidden" | "schedule" | "cancel_schedule";
@@ -61,6 +63,7 @@ export function VisibilityPanel({
   onGithub,
   branch,
   onCommitted,
+  children,
 }: Props) {
   const t = useEditorWords();
   const router = useRouter();
@@ -200,6 +203,7 @@ export function VisibilityPanel({
           {note.text}
         </p>
       ) : null}
+      {children}
     </Fold>
   );
 }

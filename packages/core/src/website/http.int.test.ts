@@ -87,6 +87,32 @@ describe("which posts leave the Studio", () => {
     expect(texts).not.toContain(fx.auth.ownerId);
   });
 
+  it("names the author only on the website where that is switched on, and never an address", async () => {
+    type Named = { posts: { slug: string; author: string | null }[] };
+    const names = async (app: string, k: string) => {
+      const res = await answerPosts(deps, ask(`${app}/posts`, k), app);
+      return Object.fromEntries(((await res.json()) as Named).posts.map((p) => [p.slug, p.author]));
+    };
+    const { key: notesKey } = await fx.makeKey("notes", { perMinute: 600 });
+    await fx.addPost({ slug: "named", authorName: " Olga Owner " });
+    await fx.addPost({ slug: "address", authorName: "owner@example.com" });
+    await fx.addPost({ slug: "nobody", authorName: "" });
+    await fx.addPost({ slug: "other", appSlug: "notes", authorName: "Nadia" });
+    expect(await names("shop", key)).toEqual({ named: null, address: null, nobody: null });
+    const before = (await one("named")).headers.get("etag");
+
+    await fx.auth.temp.sql`update apps set show_authors = true where slug = 'shop'`;
+    try {
+      expect(await names("shop", key)).toEqual({ named: "Olga Owner", address: null, nobody: null });
+      expect(await names("notes", notesKey)).toEqual({ other: null });
+      const after = await one("named");
+      expect(after.headers.get("etag")).not.toBe(before);
+      expect(((await after.json()) as { post: { author: string } }).post.author).toBe("Olga Owner");
+    } finally {
+      await fx.auth.temp.sql`update apps set show_authors = false where slug = 'shop'`;
+    }
+  });
+
   it("is gone from the very next answer after hiding, and does not follow the Blog switch", async () => {
     const id = await fx.addPost({ slug: "seen" });
     await fx.auth.temp.sql`update apps set blog_enabled = false where slug = 'shop'`;

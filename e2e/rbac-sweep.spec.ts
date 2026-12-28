@@ -134,6 +134,7 @@ const ROUTES: Record<string, Need> = {
   "GET /api/notifications": "signed-in",
   "POST /api/notifications": "signed-in",
   "POST /api/posts/[id]/approve": "blog.publish",
+  "POST /api/posts/[id]/author": "blog.publish",
   "POST /api/posts/[id]/delete": "blog.delete",
   "PUT /api/posts/[id]/draft": "blog.write",
   "GET /api/posts/[id]/history/[sha]": "blog.view",

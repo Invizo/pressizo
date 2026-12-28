@@ -16,6 +16,8 @@ export type AppView = {
   name: string;
   blog: boolean;
   social: boolean;
+  /** The website is told who wrote a post. */
+  authors: boolean;
   inSite: boolean;
   /** What keeps it from being removed. Null when it cannot be removed here: no permission, or its repository lists it. */
   holds: Holding[] | null;
@@ -23,10 +25,11 @@ export type AppView = {
   terms: AppTerm[];
 };
 
-type SwitchKey = "blog" | "social";
+type SwitchKey = "blog" | "social" | "authors";
 const SWITCHES: { key: SwitchKey; label: string; help: string }[] = [
   { key: "blog", label: t.appBlog, help: t.appBlogHelp },
   { key: "social", label: t.appSocial, help: t.appSocialHelp },
+  { key: "authors", label: t.appAuthors, help: t.appAuthorsHelp },
 ];
 
 export function AppCard({
@@ -43,9 +46,9 @@ export function AppCard({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [on, setOn] = useState({ blog: app.blog, social: app.social });
+  const [on, setOn] = useState({ blog: app.blog, social: app.social, authors: app.authors });
   // One flag per switch: Social must answer while Blog is still being saved.
-  const [saving, setSaving] = useState({ blog: false, social: false });
+  const [saving, setSaving] = useState({ blog: false, social: false, authors: false });
   const locked = !canApps || !app.inSite;
 
   async function change(key: SwitchKey, value: boolean) {
@@ -55,7 +58,7 @@ export function AppCard({
     setSaving((now) => ({ ...now, [key]: true }));
     const result = await send(`/api/apps/${app.slug}`, csrfToken, { [key]: value });
     setSaving((now) => ({ ...now, [key]: false }));
-    const what = key === "blog" ? t.appBlog : t.appSocial;
+    const what = SWITCHES.find((s) => s.key === key)!.label;
     if (!result.ok) {
       setOn((now) => ({ ...now, [key]: previous }));
       toast.show({ title: result.message ?? t.failed, tone: "error" });
@@ -72,7 +75,7 @@ export function AppCard({
 
   return (
     <li
-      aria-busy={saving.blog || saving.social}
+      aria-busy={saving.blog || saving.social || saving.authors}
       className={cn(
         "overflow-hidden rounded-lg border border-border transition-colors duration-(--motion-fast)",
         on.blog || on.social ? "bg-surface" : "bg-surface-2",

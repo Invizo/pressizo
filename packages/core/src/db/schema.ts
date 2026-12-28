@@ -240,6 +240,8 @@ export const apps = pgTable("apps", {
   name: text("name").notNull(),
   blogEnabled: boolean("blog_enabled").notNull().default(false),
   socialEnabled: boolean("social_enabled").notNull().default(false),
+  /** Whether the website API names the author of each post. Off until a member decides it. */
+  showAuthors: boolean("show_authors").notNull().default(false),
   /** False when the app has disappeared from the site's registry and folders. */
   inSite: boolean("in_site").notNull().default(true),
   /** Set when a member took the app out of the Studio. The row stays: deleted posts, roles and Activity still name it. */

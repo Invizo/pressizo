@@ -94,6 +94,7 @@ const gridora = {
   name: "Gridora",
   blog: false,
   social: true,
+  authors: false,
   inSite: true,
   holds: null,
   terms: [],

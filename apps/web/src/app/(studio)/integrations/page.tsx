@@ -153,6 +153,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           name: a.name,
           blog: a.blogEnabled,
           social: a.socialEnabled,
+          authors: a.showAuthors,
           inSite: a.inSite,
           holds: removable.includes(a.slug) ? (holdings.get(a.slug) ?? []) : null,
           terms: terms.get(a.slug) ?? [],

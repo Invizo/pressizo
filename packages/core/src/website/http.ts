@@ -87,6 +87,7 @@ function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: Reado
           height: cover.height,
         }
       : null,
+    author: row.author,
     category: row.category,
     tags: row.tags,
     seoTitle: row.seoTitle,

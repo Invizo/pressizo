@@ -14,6 +14,7 @@ The Status panel publishes ("Publish"), schedules, takes a published post back (
 - Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Publish" or "Schedule". The character count of the description always shows.
 - That press shows every error at its field, the list "Fix before saving to GitHub" and how many things are missing, moves focus to the first field with a problem and sends nothing. The messages then follow the text until a save works. The server checks the same rules again.
 - "Website" has the main website, and below it the category, tags, date and link the post has there. Another main website brings its own categories: the post keeps its category when that website has it too. "Add new category" stands under the list for members with `blog.categories` (Owners, Admins and Editors at the start); the new one is chosen at once.
+- Status ends with "Author". Members with `blog.publish` choose from the active members who may write for the main website; others read the name. It is stored at once, not with the text.
 - "Also publish on" lists the other websites the member may write for, when posts are kept in the Studio and there are any. A ticked one gets the same text, with its own category, tags, date and permalink.
 - The SEO title, tags and canonical address are not sent to every site. Each of those fields says so when it is the case.
 

@@ -35,6 +35,20 @@ describe("per-app blog and social switches", () => {
     ]);
   });
 
+  it("names authors to the website only after somebody switches it on", async () => {
+    await fx.db.insert(apps).values({ slug: "shop", name: "Shop" });
+    const shown = async () =>
+      (await fx.db.select().from(apps).where(eq(apps.slug, "shop"))).map((a) => [
+        a.showAuthors,
+        a.blogEnabled,
+      ]);
+    expect(await shown()).toEqual([[false, false]]);
+    expect(await setAppSwitch(fx.db, actor, "shop", { authors: true })).toMatchObject({ showAuthors: true });
+    expect(await shown()).toEqual([[true, false]]);
+    const log = await fx.db.select().from(activityLog).where(eq(activityLog.appSlug, "shop"));
+    expect(log.map((l) => [l.action, l.details])).toEqual([["app.authors_toggled", { on: true }]]);
+  });
+
   it("does nothing and logs nothing when the value is already set", async () => {
     await setAppSwitch(fx.db, actor, "gridora", { social: true });
     const count = (await fx.db.select().from(activityLog).where(eq(activityLog.appSlug, "gridora"))).length;

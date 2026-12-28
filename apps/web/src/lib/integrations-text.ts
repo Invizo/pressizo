@@ -147,10 +147,14 @@ export const integrationsText = {
   appSocial: "Social",
   appBlogHelp: "Write and publish posts for this app.",
   appSocialHelp: "Post and schedule on its connected accounts.",
-  appsEmptySwitches: "Each one then gets two switches:",
+  appAuthors: "Author names",
+  appAuthorsHelp: "Tell the website who wrote each post.",
+  appsEmptySwitches: "Each one then gets three switches:",
   appGone: "No longer on the site",
-  appSwitchedOn: (name: string, what: string) => `${what} is on for ${name}.`,
-  appSwitchedOff: (name: string, what: string) => `${what} is off for ${name}.`,
+  appSwitchedOn: (name: string, what: string) =>
+    `${what} ${what === "Author names" ? "are" : "is"} on for ${name}.`,
+  appSwitchedOff: (name: string, what: string) =>
+    `${what} ${what === "Author names" ? "are" : "is"} off for ${name}.`,
   removeApp: "Remove",
   removeAppLabel: (name: string) => `Remove ${name}`,
   removeAppTitle: (name: string) => `Remove ${name}?`,

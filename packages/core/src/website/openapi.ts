@@ -30,6 +30,10 @@ const listed = {
     }),
     "Null when the post has none, or its picture is not in the Studio's library.",
   ),
+  author: orNull(
+    { type: "string" },
+    "Who wrote it. Null while Author names is off for your website on Integrations, or when no name is known.",
+  ),
   category: orNull({ type: "string" }, "The post's category on your website, null when it has none there."),
   tags: { type: "array", items: { type: "string" }, description: "The post's tags. May be empty." },
   seoTitle: orNull({ type: "string" }, "A title for search engines, null when it is the same."),

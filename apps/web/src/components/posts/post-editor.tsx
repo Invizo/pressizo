@@ -51,6 +51,7 @@ import { richField } from "../ai/rich-field";
 import { useAiChoice } from "../ai/use-ai-choice";
 import { useTextareaField } from "../ai/use-textarea-field";
 import { BodyEditor, type BodyEditorHandle } from "./rich-editor";
+import { AuthorField, type AuthorChoice } from "./author-field";
 import { DeletePanel } from "./delete-panel";
 import { HistoryPanel } from "./history-panel";
 import { ModeSwitch } from "./mode-switch";
@@ -113,6 +114,7 @@ type Props = {
   websites?: Websites | null;
   /** The member may add a category to a website, here and on the Categories page. */
   canAddCategories?: boolean;
+  author?: AuthorChoice;
   /** Present when the member may use AI writing help; its `provider` is null without a key. */
   ai?: AiUse | null;
   /** Present when the member may make covers with AI; `from` is null while none of their keys can make a picture. */
@@ -161,6 +163,7 @@ export function PostEditor({
   images: initialImages,
   websites: websitesAtStart = null,
   canAddCategories = false,
+  author,
   ai: aiAtStart = null,
   coverAi = null,
 }: Props) {
@@ -755,7 +758,9 @@ export function PostEditor({
               onGithub={onGithub}
               branch={branch}
               onCommitted={committed}
-            />
+            >
+              {author ? <AuthorField postId={postId} csrfToken={csrfToken} author={author} /> : null}
+            </VisibilityPanel>
             <ReviewPanel
               postId={postId}
               csrfToken={csrfToken}

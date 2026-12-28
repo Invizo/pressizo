@@ -137,7 +137,7 @@ export const websiteText = {
 
   categoriesTitle: "Categories",
   categoriesBody:
-    "The categories of your published posts, for a menu on your website. A category that so far has only drafts is not in the list. You set them up for each site on Integrations.",
+    "The categories of your published posts, for a menu on your website. A category that so far has only drafts is not in the list. You set them up for each site on Categories.",
   categoriesFilter:
     "Add ?category= with a name to the address of all posts, and only its posts come. Check the name your visitor asks for against this list first, as the Next.js and Astro examples do. A made-up one then costs no extra request.",
   categoriesRenamed:
@@ -165,6 +165,7 @@ export const websiteText = {
   sentList: [
     "Published posts of the key's app, as last saved",
     "Title, description, date, category, tags and search fields",
+    "The author's name, only for sites with Author names switched on on Integrations",
     "The text, without scripts",
     "Pictures that a published post uses",
   ],
@@ -345,6 +346,7 @@ const examplePost = (host: string, app: string) => ({
     width: 1600,
     height: 900,
   },
+  author: null,
   category: "Guides",
   tags: ["stock"],
   seoTitle: null,

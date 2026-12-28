@@ -75,7 +75,7 @@ test("connect: install, choose repository and branch, see status and the site's 
   await expect(list).toHaveCount(4);
   await expect(list.first()).toContainText("FraudGuard");
   const switches = page.getByTestId("app-list").getByRole("switch");
-  await expect(switches).toHaveCount(8);
+  await expect(switches).toHaveCount(12);
   for (const box of await switches.all()) await expect(box).not.toBeChecked();
   for (const theme of THEMES) {
     await openInTheme(page, "/integrations", theme);

@@ -33,7 +33,7 @@ const STUDIO = words(`
   member.password_set member.password_changed member.picture_changed member.picture_removed
   member.name_changed member.email_change_requested member.email_change_failed member.email_changed
   post.made_visible post.created post.took_github_version post.saved post.moved post.sent_for_review post.approved post.sent_back
-  post.taken_back
+  post.taken_back post.author_changed
   post.made_hidden post.scheduled post.schedule_cancelled post.publish_failed post.restored post.deleted
   activity.exported
   network.setup_changed network.setup_cleared
@@ -57,7 +57,7 @@ const STUDIO = words(`
   github.installation_added github.installation_approved github.installation_declined github.installation_removed
   github.installation_uninstalled github.installation_suspended github.installation_unsuspended
   media.uploaded media.described media.deleted media.blog_copy
-  app.blog_toggled app.social_toggled app.added posts.storage_changed
+  app.blog_toggled app.social_toggled app.authors_toggled app.added posts.storage_changed
   app.category_added app.category_renamed app.category_removed app.tag_added app.tag_renamed app.tag_removed
   backup.settings_changed backup.started backup.deleted backup.downloaded
   backup.storage_added backup.storage_changed backup.storage_removed backup.import_requested backup.imported
