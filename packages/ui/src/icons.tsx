@@ -305,9 +305,9 @@ export const SelectorIcon = (p: IconProps) => (
 );
 
 /**
-  The Pressizo mark: a speech bubble (social posts) with a folded page corner (blog posts) and the P of Pressizo cut
-  out of it. One colour, the brand teal of the current theme; the fold is the same colour at half strength. The favicon
-  in apps/web/src/app/icon.svg is the same drawing: change both together.
+  The Pressizo mark: a sheet of paper running over a press roller, which makes the P. Its foot is cut like the tail of
+  a speech bubble. Bowl and roller share one centre. One colour, the coral of `--logo`. The favicon in apps/web/src/app/icon.svg and
+  docs/pictures/icon.svg are the same drawing: change all three together.
 */
 export function Logomark({ size = 28, ...props }: SVGProps<SVGSVGElement> & { size?: number }) {
   return (
@@ -315,16 +315,13 @@ export function Logomark({ size = 28, ...props }: SVGProps<SVGSVGElement> & { si
       viewBox="0 0 32 32"
       width={size}
       height={size}
-      fill="var(--color-primary)"
+      fill="var(--logo)"
       aria-hidden="true"
       focusable="false"
       {...props}
     >
-      <path
-        fillRule="evenodd"
-        d="M8 2h13.5L30 10.5V20a6 6 0 0 1-6 6H11.5l-6.9 5.1A1.6 1.6 0 0 1 2 29.8V8a6 6 0 0 1 6-6zM10.6 7.4h6.2a4.5 4.5 0 0 1 0 9H14v4.4h-3.4zM14 10.5v2.8h2.6a1.4 1.4 0 0 0 0-2.8z"
-      />
-      <path fillOpacity={0.5} d="M21.5 2 30 10.5h-5.5a3 3 0 0 1-3-3z" />
+      <path d="M5 13a11 11 0 1 1 11 11h-2v-5.3a5.8 5.8 0 1 0-3.8-5.7v12.3L5 30.5z" />
+      <circle cx="16" cy="13" r="3.2" />
     </svg>
   );
 }

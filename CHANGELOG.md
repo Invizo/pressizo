@@ -3,6 +3,15 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.9
+
+- **A new logo and a new brand colour.** The mark is a sheet of paper running over a press roller, which makes the P of
+  Pressizo, in coral. Links, the primary buttons and the focus ring are petrol in place of teal (light blue in dark), and the
+  text is navy. What is hovered, pressed or selected has a light petrol tint, and a link gets brighter under the pointer. The
+  colours of states, websites and networks did not change.
+
+To update, back up first, then deploy again. The database does not change.
+
 ## 0.1.8
 
 - **How long a website's key works.** A new key works 30 days, 90 days or until you end it ("Never ends"); one year is no longer

@@ -46,3 +46,28 @@ describe("docs/design-read.md", () => {
     expect(text).toMatch(/Lucide/);
   });
 });
+
+describe("the Pressizo mark", () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, "../../..", path), "utf8");
+  const drawing = (source: string) => [
+    ...[...source.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((m) => m[1]),
+    ...[...source.matchAll(/<circle ([^>]*?)\s*\/>/g)].map((m) => m[1]),
+  ];
+  const favicon = read("apps/web/src/app/icon.svg");
+  const component =
+    /export function Logomark[\s\S]*?\n}\n/.exec(read("packages/ui/src/icons.tsx"))?.[0] ?? "";
+  const css = read("packages/ui/src/tokens.css");
+
+  it("is the same drawing in the app, the favicon and the README", () => {
+    expect(drawing(favicon).length).toBeGreaterThan(1);
+    expect(drawing(component)).toEqual(drawing(favicon));
+    expect(read("docs/pictures/icon.svg")).toBe(favicon);
+  });
+
+  it("has the logo colour of each theme in the favicon, which cannot read the tokens", () => {
+    const brand = [...css.matchAll(/--logo: (#[0-9a-f]{6});/g)].map((m) => m[1]);
+    const fills = [...favicon.matchAll(/fill: (#[0-9a-f]{6});/g)].map((m) => m[1]);
+    expect(brand).toHaveLength(2);
+    expect(fills).toEqual(brand);
+  });
+});

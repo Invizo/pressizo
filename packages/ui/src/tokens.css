@@ -6,17 +6,18 @@
 @theme static {
   --color-bg: #fafafa;
   --color-surface: #ffffff;
-  --color-surface-2: #f4f6f5;
-  --color-hover: #f0f4f2;
-  --color-pressed: #e0eae6;
-  --color-border: #dfe5e2;
-  --color-input-border: #70847c;
-  --color-text: #1d3832;
-  --color-text-2: #46625a;
-  --color-link: #0b6f64;
-  --color-focus: #0b6f64;
-  --color-primary: #0b6f64;
-  --color-primary-hover: #095a51;
+  --color-surface-2: #f2f4f5;
+  --color-hover: #e6f0f4;
+  --color-pressed: #cfe1e8;
+  --color-border: #dde3e5;
+  --color-input-border: #687f87;
+  --color-text: #012b3a;
+  --color-text-2: #41606b;
+  --color-link: #004963;
+  --color-link-hover: #006a91;
+  --color-focus: #004963;
+  --color-primary: #004963;
+  --color-primary-hover: #012b3a;
   --color-on-primary: #ffffff;
   --color-crit: #8e0b21;
   --color-crit-bg: #fde8e6;
@@ -27,11 +28,14 @@
   --color-info-bg: #dcedfa;
   --color-warn: #574000;
   --color-warn-bg: #fff0bd;
-  --color-neutral-bg: #e8ecea;
+  --color-neutral-bg: #e4e9eb;
   --color-nav: #ffffff;
-  --color-nav-on: #e8f2ef;
+  --color-nav-on: #dcebf0;
 
-  --tint-sage: #cdeedb;
+  --tint-map: #e4edf0;
+
+  /* The mark alone: the one place of the coral, so red in the interface keeps its meaning. */
+  --logo: #fc4842;
 
   --app-gridora: #00806f;
   --app-odoosync: #7a4fd1;
@@ -40,7 +44,7 @@
   --app-none: #757575;
 
   --chart-blog: #046c46;
-  --chart-x: #1d3832;
+  --chart-x: #012b3a;
   --chart-linkedin: #3265f3;
   --chart-facebook: #5f3d8e;
   --chart-instagram: #f84b9f;
@@ -77,13 +81,13 @@
   --radius-panel: 24px;
 
   /* Tailwind copies shadow values into its utilities, so the values that change per theme sit behind a variable. */
-  --elevation-card: 0 1px 0 rgb(23 51 46 / 0.06), inset 0 0 0 1px rgb(23 51 46 / 0.1);
+  --elevation-card: 0 1px 0 rgb(1 43 58 / 0.06), inset 0 0 0 1px rgb(1 43 58 / 0.1);
   --shadow-card: var(--elevation-card);
-  --elevation-control: 0 1px 2px rgb(23 51 46 / 0.06), inset 0 0 0 1px rgb(23 51 46 / 0.18);
+  --elevation-control: 0 1px 2px rgb(1 43 58 / 0.06), inset 0 0 0 1px rgb(1 43 58 / 0.18);
   --shadow-control: var(--elevation-control);
   --elevation-pop: 0 20px 20px -8px rgb(26 26 26 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.08);
   --shadow-pop: var(--elevation-pop);
-  --elevation-panel: 0 1px 2px rgb(23 51 46 / 0.05), 0 12px 32px rgb(23 51 46 / 0.07);
+  --elevation-panel: 0 1px 2px rgb(1 43 58 / 0.05), 0 12px 32px rgb(1 43 58 / 0.07);
   --shadow-panel: var(--elevation-panel);
 
   /* The networks' own marks on Accounts, in their own colours. */
@@ -100,26 +104,27 @@
   --motion-link: 420ms;
 
   /* The arrow of a native dropdown, in the text colour. A picture cannot read a variable, so each theme has its own. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d3832' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23012b3a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  /* Neutral near-black, chosen by the owner (decision 267). The teal is the only hue that is not a status. */
+  /* Neutral near-black, chosen by the owner (decision 267). The light blue is the only hue in the interface that is not a status. */
   --color-bg: #0e0e0e;
   --color-surface: #1a1919;
   --color-surface-2: #212121;
-  --color-hover: #272626;
-  --color-pressed: #313030;
+  --color-hover: #1d282d;
+  --color-pressed: #293b43;
   --color-border: #2b2b2b;
   --color-input-border: #7d7c7c;
   --color-text: #ffffff;
   --color-text-2: #a3a3a3;
-  --color-link: #7fe0cf;
-  --color-focus: #7fe0cf;
-  --color-primary: #7fe0cf;
-  --color-primary-hover: #a0ecdf;
-  --color-on-primary: #0b2420;
+  --color-link: #7cc8e4;
+  --color-link-hover: #a5dbef;
+  --color-focus: #7cc8e4;
+  --color-primary: #7cc8e4;
+  --color-primary-hover: #a5dbef;
+  --color-on-primary: #012b3a;
   --color-crit: #ffb4ae;
   --color-crit-bg: #3d1518;
   --color-crit-fill: #d92d3a;
@@ -131,9 +136,11 @@
   --color-warn-bg: #3b3300;
   --color-neutral-bg: #272626;
   --color-nav: #1a1919;
-  --color-nav-on: #2c2b2b;
+  --color-nav-on: #23343b;
 
-  --tint-sage: #14231e;
+  --tint-map: #1c2326;
+
+  --logo: #ff6a63;
 
   --app-gridora: #3fc1ad;
   --app-odoosync: #b79cf2;

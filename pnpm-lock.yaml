@@ -436,6 +436,8 @@ importers:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(pg@8.23.1)(postgres@4.3.0)
 
+  packages/pro: {}
+
   packages/ui:
     dependencies:
       '@radix-ui/react-dialog':

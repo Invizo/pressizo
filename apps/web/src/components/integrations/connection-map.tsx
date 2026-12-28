@@ -109,7 +109,7 @@ export function ConnectionMap({ github, repository, githubLink, repositoryLink, 
       data-testid="connection-map"
       className={cn(
         "m-0 grid list-none grid-cols-3 rounded-md px-2 py-6 transition-colors duration-(--motion-link) desktop:px-8",
-        broken ? "bg-crit-bg" : "bg-[var(--tint-sage)]",
+        broken ? "bg-crit-bg" : "bg-[var(--tint-map)]",
       )}
     >
       <Stop state="done" icon={<Logomark size={30} />} title={t.mapStudio} detail={t.mapStudioDetail} />

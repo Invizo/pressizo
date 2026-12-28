@@ -29,7 +29,7 @@ export const maintenancePage = (): Response =>
 <title>${t.title}</title>
 <style>
 :root{color-scheme:light dark}
-body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#fafafa;color:#1d3832}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#fafafa;color:#012b3a}
 main{max-width:44ch;padding:24px}
 h1{font-size:20px;line-height:1.3;margin:0 0 8px}
 p{margin:0}

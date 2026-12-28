@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/Invizo/pressizo/actions/workflows/ci.yml"><img src="https://github.com/Invizo/pressizo/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/tag/Invizo/pressizo?label=version" alt="Version"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0b6f64" alt="License AGPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-004963" alt="License AGPL-3.0"></a>
 </p>
 
 <p align="center">

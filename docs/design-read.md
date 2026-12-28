@@ -1,6 +1,6 @@
 # Design Read
 
-Reading this as: a signed-in content studio app for a small marketing team who write blog posts and schedule social posts, in a calm sage, teal and forest-green utility style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+Reading this as: a signed-in content studio app for a small marketing team who write blog posts and schedule social posts, in a calm navy and petrol utility style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 
 Source: the approved prototype (claude.ai artifact 5wgHvsSJociu8D2tzfcEPi). The product owner asked for that look, so R-30 (no cloning) does not apply. Layout and tokens are re-created in `packages/ui`, not copied from its code.
 
@@ -12,9 +12,9 @@ Why these dials:
 
 Two places are set higher, both because they are visited once to set something up and not to work in for hours (owner requests, December 2026): the Integrations page and the network setup popup on Accounts are ENERGY 2 / RHYTHM 2 / MOTION 2. See "Integrations page" and "Network setup popup" below.
 
-The one deliberate accent is a deep teal: links, focus rings and the primary button (a darker forest teal) share the hue. The page behind the cards is a plain near-white: colour belongs to things that mean something, not to the background (owner request, December 2026). One soft tint, sage, sits behind the connection map on Integrations. The Home figures stand on plain white cards, as in the dashboard the owner chose as the reference (December 2026); colour on Home belongs to the lines of its charts and to a change for better or worse. Each app's own colour appears only on its small marker square (spec: studio-interface, "App colour use").
+The one deliberate accent is a deep petrol (a light blue in dark): links, focus rings and the primary button share the hue, and the text is a navy of the same family. The logo has a colour of its own, a coral, and is the only thing that has it: in the interface red means that something failed or will be deleted (decision 282). The page behind the cards is a plain near-white: colour belongs to things that mean something, not to the background (owner request, December 2026). One cool tint sits behind the connection map on Integrations. The Home figures stand on plain white cards, as in the dashboard the owner chose as the reference (December 2026); colour on Home belongs to the lines of its charts and to a change for better or worse. Each app's own colour appears only on its small marker square (spec: studio-interface, "App colour use").
 
-Dark is a neutral near-black with grey steps, chosen by the owner (decision 267). The teal is the only hue there that is not a status, so the action and a post in trouble are what the eye finds first.
+Dark is a neutral near-black with grey steps, chosen by the owner (decision 267). The light blue is the only hue there that is not a status, so the action and a post in trouble are what the eye finds first.
 
 What makes a screen this product's own is the line of a post: the network's own mark, the time in digits of equal width, and readable text of the post. The same three things in the same order stand on the calendar and the queue. A status has colour only when somebody has to act, always with a word.
 
@@ -24,35 +24,37 @@ Every colour is defined for light and dark in `packages/ui/src/tokens.css`. Ever
 
 Values are listed light / dark. Names are CSS variables.
 
-| Token                   | Light / dark          | Purpose                                                                                                        |
-| ----------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `--color-bg`            | `#fafafa` / `#0e0e0e` | Page background behind cards, so cards read as raised content.                                                 |
-| `--color-surface`       | `#ffffff` / `#1a1919` | Cards, inputs, dialogs, menus: anything the user reads or edits.                                               |
-| `--color-surface-2`     | `#f4f6f5` / `#212121` | Table headers, dialog headers, code blocks: quiet secondary areas.                                             |
-| `--color-hover`         | `#f0f4f2` / `#272626` | Hover background for rows, menu items and quiet buttons.                                                       |
-| `--color-pressed`       | `#e0eae6` / `#313030` | Active (pressed) and selected background.                                                                      |
-| `--color-border`        | `#dfe5e2` / `#2b2b2b` | Hairlines between rows and around cards; decorative, not a control edge.                                       |
-| `--color-input-border`  | `#70847c` / `#7d7c7c` | Edge of inputs, selects and checkboxes; must reach 3:1 so controls can be found.                               |
-| `--color-text`          | `#1d3832` / `#ffffff` | Body text and headings.                                                                                        |
-| `--color-text-2`        | `#46625a` / `#a3a3a3` | Help text, labels and metadata; still 4.5:1 on every surface.                                                  |
-| `--color-link`          | `#0b6f64` / `#7fe0cf` | Links and the single accent: the same teal as the primary button, so one hue means "you can act here".         |
-| `--color-focus`         | `#0b6f64` / `#7fe0cf` | Focus ring on every control; 3:1 against every surface it sits on.                                             |
-| `--color-primary`       | `#0b6f64` / `#7fe0cf` | Fill of the one primary action on a screen.                                                                    |
-| `--color-primary-hover` | `#095a51` / `#a0ecdf` | Hover fill of the primary button.                                                                              |
-| `--color-on-primary`    | `#ffffff` / `#0b2420` | Text on the primary fill.                                                                                      |
-| `--color-crit`          | `#8e0b21` / `#ffb4ae` | Error text and destructive wording on a critical background.                                                   |
-| `--color-crit-bg`       | `#fde8e6` / `#3d1518` | Background of error banners, badges and field errors.                                                          |
-| `--color-crit-fill`     | `#c70a24` / `#d92d3a` | Fill of the destructive button and the unread count chip.                                                      |
-| `--color-ok`            | `#0c5132` / `#a6f4c5` | Success text on a success background.                                                                          |
-| `--color-ok-bg`         | `#d3f5e2` / `#0f3a2b` | Background of success banners, badges and published states.                                                    |
-| `--color-info`          | `#0a4f78` / `#b3dbff` | Information text on an information background.                                                                 |
-| `--color-info-bg`       | `#dcedfa` / `#0e3140` | Background of notices and drop targets.                                                                        |
-| `--color-warn`          | `#574000` / `#ffe680` | Warning text (needs attention, pending approval).                                                              |
-| `--color-warn-bg`       | `#fff0bd` / `#3b3300` | Background of warnings and the "previewing as" strip.                                                          |
-| `--color-neutral-bg`    | `#e8ecea` / `#272626` | Background of neutral badges (status without a colour meaning).                                                |
-| `--color-nav`           | `#ffffff` / `#1a1919` | Sidebar panel and the phone menu.                                                                              |
-| `--color-nav-on`        | `#e8f2ef` / `#2c2b2b` | Fill of the current sidebar item; paired with heavier weight and a teal icon so colour is not the only marker. |
-| `--tint-sage`           | `#cdeedb` / `#14231e` | Soft green behind the connection map on Integrations.                                                          |
+| Token                   | Light / dark          | Purpose                                                                                                                      |
+| ----------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--color-bg`            | `#fafafa` / `#0e0e0e` | Page background behind cards, so cards read as raised content.                                                               |
+| `--color-surface`       | `#ffffff` / `#1a1919` | Cards, inputs, dialogs, menus: anything the user reads or edits.                                                             |
+| `--color-surface-2`     | `#f2f4f5` / `#212121` | Table headers, dialog headers, code blocks: quiet secondary areas.                                                           |
+| `--color-hover`         | `#e6f0f4` / `#1d282d` | Hover background for rows, menu items and quiet buttons: a tint of the accent, so what answers to the pointer belongs to it. |
+| `--color-pressed`       | `#cfe1e8` / `#293b43` | Active (pressed) and selected background.                                                                                    |
+| `--color-border`        | `#dde3e5` / `#2b2b2b` | Hairlines between rows and around cards; decorative, not a control edge.                                                     |
+| `--color-input-border`  | `#687f87` / `#7d7c7c` | Edge of inputs, selects and checkboxes; must reach 3:1 so controls can be found.                                             |
+| `--color-text`          | `#012b3a` / `#ffffff` | Body text and headings.                                                                                                      |
+| `--color-text-2`        | `#41606b` / `#a3a3a3` | Help text, labels and metadata; still 4.5:1 on every surface.                                                                |
+| `--color-link`          | `#004963` / `#7cc8e4` | Links and the single accent: the same petrol as the primary button, so one hue means "you can act here".                     |
+| `--color-link-hover`    | `#006a91` / `#a5dbef` | A link under the pointer: one step brighter, in the same hue.                                                                |
+| `--color-focus`         | `#004963` / `#7cc8e4` | Focus ring on every control; 3:1 against every surface it sits on.                                                           |
+| `--color-primary`       | `#004963` / `#7cc8e4` | Fill of the one primary action on a screen.                                                                                  |
+| `--color-primary-hover` | `#012b3a` / `#a5dbef` | Hover fill of the primary button.                                                                                            |
+| `--color-on-primary`    | `#ffffff` / `#012b3a` | Text on the primary fill.                                                                                                    |
+| `--color-crit`          | `#8e0b21` / `#ffb4ae` | Error text and destructive wording on a critical background.                                                                 |
+| `--color-crit-bg`       | `#fde8e6` / `#3d1518` | Background of error banners, badges and field errors.                                                                        |
+| `--color-crit-fill`     | `#c70a24` / `#d92d3a` | Fill of the destructive button and the unread count chip.                                                                    |
+| `--color-ok`            | `#0c5132` / `#a6f4c5` | Success text on a success background.                                                                                        |
+| `--color-ok-bg`         | `#d3f5e2` / `#0f3a2b` | Background of success banners, badges and published states.                                                                  |
+| `--color-info`          | `#0a4f78` / `#b3dbff` | Information text on an information background.                                                                               |
+| `--color-info-bg`       | `#dcedfa` / `#0e3140` | Background of notices and drop targets.                                                                                      |
+| `--color-warn`          | `#574000` / `#ffe680` | Warning text (needs attention, pending approval).                                                                            |
+| `--color-warn-bg`       | `#fff0bd` / `#3b3300` | Background of warnings and the "previewing as" strip.                                                                        |
+| `--color-neutral-bg`    | `#e4e9eb` / `#272626` | Background of neutral badges (status without a colour meaning).                                                              |
+| `--color-nav`           | `#ffffff` / `#1a1919` | Sidebar panel and the phone menu.                                                                                            |
+| `--color-nav-on`        | `#dcebf0` / `#23343b` | Fill of the current sidebar item; paired with heavier weight and a petrol icon so colour is not the only marker.             |
+| `--tint-map`            | `#e4edf0` / `#1c2326` | Quiet ground behind the connection map on Integrations; cool, so the red of a broken connection stands out.                  |
+| `--logo`                | `#fc4842` / `#ff6a63` | The mark and nothing else. Never a button, link, text or badge: there red means an error.                                    |
 
 ## Type
 
@@ -143,16 +145,16 @@ Each network's own mark has its own colour, with the value Simple Icons lists fo
 
 Each channel has one colour in every chart of Home, whatever the filter shows, so a line never changes colour when another one goes. Every pair of the eight was checked, not only neighbours, because lines cross: at least 15 apart for full colour vision and 8 for red and green blindness (OKLab, x100), and 3:1 against the card, in both themes. X is the one line without a hue; its lightness sets it apart. Colour is never the only sign: every line also has its own mark (disc, square, diamond, triangle, filled or hollow) in the legend, at its highest point and at the day under the pointer, and the legend can show one channel alone.
 
-| Token               | Light / dark          | Purpose                                                    |
-| ------------------- | --------------------- | ---------------------------------------------------------- |
-| `--chart-blog`      | `#046c46` / `#207b54` | Line of the blog. A green next to the Studio's own.        |
-| `--chart-x`         | `#1d3832` / `#ffffff` | Line of X. The text ink, as in the owner's reference.      |
-| `--chart-linkedin`  | `#3265f3` / `#1777b8` | Line of LinkedIn. Blue, the hue people know it by.         |
-| `--chart-facebook`  | `#5f3d8e` / `#7c64fe` | Line of Facebook. Violet, because LinkedIn holds the blue. |
-| `--chart-instagram` | `#f84b9f` / `#c72da2` | Line of Instagram.                                         |
-| `--chart-youtube`   | `#b71c0e` / `#de1d3f` | Line of YouTube.                                           |
-| `--chart-bluesky`   | `#3d9bc3` / `#2aa9a9` | Line of Bluesky (hidden for now, decision 205).            |
-| `--chart-threads`   | `#be7f49` / `#bb8b45` | Line of Threads (hidden for now, decision 205).            |
+| Token               | Light / dark          | Purpose                                                                          |
+| ------------------- | --------------------- | -------------------------------------------------------------------------------- |
+| `--chart-blog`      | `#046c46` / `#207b54` | Line of the blog. A green, the hue it had when the Studio's own colour was teal. |
+| `--chart-x`         | `#012b3a` / `#ffffff` | Line of X. The text ink, as in the owner's reference.                            |
+| `--chart-linkedin`  | `#3265f3` / `#1777b8` | Line of LinkedIn. Blue, the hue people know it by.                               |
+| `--chart-facebook`  | `#5f3d8e` / `#7c64fe` | Line of Facebook. Violet, because LinkedIn holds the blue.                       |
+| `--chart-instagram` | `#f84b9f` / `#c72da2` | Line of Instagram.                                                               |
+| `--chart-youtube`   | `#b71c0e` / `#de1d3f` | Line of YouTube.                                                                 |
+| `--chart-bluesky`   | `#3d9bc3` / `#2aa9a9` | Line of Bluesky (hidden for now, decision 205).                                  |
+| `--chart-threads`   | `#be7f49` / `#bb8b45` | Line of Threads (hidden for now, decision 205).                                  |
 
 ## Motion
 
@@ -164,11 +166,11 @@ Each channel has one colour in every chart of Home, whatever the filter shows, s
 
 ## Integrations page
 
-Reading this as: a setup screen for an Owner who joins the Studio to GitHub once, and later checks that it still works, in the Studio's sage and teal style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+Reading this as: a setup screen for an Owner who joins the Studio to GitHub once, and later checks that it still works, in the Studio's navy and petrol style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
 - Focal point and motif: the connection map (`connection-map.tsx`), the road a post takes from the Studio through GitHub to the blog repository. A part has a dashed edge until it exists, a ring while it is the step on screen, and a tick once it is done, so the picture is the setup progress. The three parts are the real ones, not a template of three steps; each also says its state in words for screen readers.
 - It answers to the person: the repository and the branch appear in the map while they are chosen, before anything is sent, and it says when an account waits for approval.
-- Colour with a meaning: sage while things are being joined or work, the critical background and a broken line when GitHub took the access away.
+- Colour with a meaning: the quiet ground while things are being joined or work, the critical background and a broken line when GitHub took the access away.
 - Motion with a purpose: a line fills once when its part is connected. While the Studio reads from GitHub, a mark runs from the repository to the Studio, at most five times (4.5 seconds). Nothing moves on its own.
 - The page shows one button, "Connect with GitHub". It goes to GitHub at once: the account or organization is chosen there, never in the Studio. One small line under the button prepares for GitHub's first page, which says "Create GitHub App" and names the person's own account.
 - What the App can do stands in that window, because the person is about to agree to exactly that on GitHub. It matches `buildManifest()`.
@@ -177,7 +179,7 @@ Reading this as: a setup screen for an Owner who joins the Studio to GitHub once
 
 ## Accounts list
 
-Reading this as: the page of a small team that sets a network up once and later only asks "which account posts for which app, and does it still work", in the Studio's sage and teal style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+Reading this as: the page of a small team that sets a network up once and later only asks "which account posts for which app, and does it still work", in the Studio's navy and petrol style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 
 - Focal point: the ticks. Accounts down, apps across, so the question is answered by looking and changed where it is read. No other page of the Studio has this shape.
 - One list from the first visit to daily use. A network's row holds what it needs now: the setup, the first sign-in, or its accounts. Nothing moves to another place on the way.
@@ -190,7 +192,7 @@ Reading this as: the page of a small team that sets a network up once and later 
 
 ## Network setup popup
 
-Reading this as: a guide for an Owner who has the network's developer portal open in another tab and moves between the two, in the Studio's sage and teal style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+Reading this as: a guide for an Owner who has the network's developer portal open in another tab and moves between the two, in the Studio's navy and petrol style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
 - Focal point and motif: the road from Integrations, standing up. A step has a dashed edge until it is done, a ring while it is open, and then a tick with a filled line to the next step. The number of steps is what the network needs, three for X and five for Threads.
 - One step is open at a time, because the person does one thing in the portal at a time. Every step can be opened in any order, so someone who already has an app goes straight to the last one.
@@ -218,9 +220,11 @@ The bell stands in front of "Notifications" in the top bar. A phone has no room 
 
 ## Logo
 
-A combination mark: the drawn mark plus "Pressizo" in Bricolage Grotesque. The mark (`Logomark` in `packages/ui/src/icons.tsx`) is a speech bubble (social posts) with a folded page corner (blog posts) and the P of Pressizo cut out of it. The owner asked for a logo made with UI/UX Pro: its brief for this product was a geometric lettermark with negative space in at most two colours, and the mark was drawn to that brief by hand as SVG, not generated.
+A combination mark: the drawn mark plus "Pressizo" in Bricolage Grotesque. The mark (`Logomark` in `packages/ui/src/icons.tsx`) is a sheet of paper running over a press roller, and the sheet makes the P of Pressizo. Its foot is cut at a slant like the tail of a speech bubble: the press for the blog, the bubble for the social posts. The owner asked for a new logo and colour made with UI/UX Pro after looking at Postiz and similar tools. It was drawn by hand as SVG, not generated.
 
-It uses one colour, the brand teal of the current theme, with the fold at half strength, and holds its shape down to 16px. The favicon (`apps/web/src/app/icon.svg`) is the same drawing. Trademark clearance has not been checked, neither for the mark nor for the name Pressizo.
+It replaced a P cut out of a teal speech bubble, because Publer has a P in a teal shape and Postiz a P on a card. The new P stands free, with no card, shield or bubble around it, and the bowl stays open where the sheet ends.
+
+It uses one colour, a coral (`--logo`), in one weight. The bowl, the space inside it and the roller share one centre, so the gap around the roller is even, and the roller is still a separate dot at 16px. Leave free space around it of at least the width of its stem. Do not put it in a gradient, tilt it, or close the bowl. The favicon (`apps/web/src/app/icon.svg`) and the picture in the README (`docs/pictures/icon.svg`) are the same drawing, and a test keeps the three in step. Trademark clearance has not been checked, neither for the mark nor for the name Pressizo.
 
 ## Writing
 

@@ -74,11 +74,14 @@ const APP_COLOURS = ["--app-gridora", "--app-odoosync", "--app-fraudguard", "--a
 export const PAIRS: Pair[] = [
   ...READING_SURFACES.map((bg) => text("--color-text", bg)),
   text("--color-text", "--color-neutral-bg"),
-  text("--color-text", "--tint-sage"),
-  text("--color-text-2", "--tint-sage"),
+  text("--color-text", "--tint-map"),
+  text("--color-text-2", "--tint-map"),
   ...READING_SURFACES.map((bg) => text("--color-text-2", bg)),
   ...["--color-bg", "--color-surface", "--color-surface-2", "--color-hover"].map((bg) =>
     text("--color-link", bg),
+  ),
+  ...["--color-bg", "--color-surface", "--color-surface-2", "--color-hover"].map((bg) =>
+    text("--color-link-hover", bg),
   ),
   text("--color-on-primary", "--color-primary"),
   text("--color-on-primary", "--color-primary-hover"),
@@ -98,11 +101,13 @@ export const PAIRS: Pair[] = [
   ui("--color-primary", "--color-bg"),
   ui("--color-crit-fill", "--color-surface"),
   // The connection map on Integrations: its lines, its current part and its words, on both of its backgrounds.
-  ui("--color-primary", "--tint-sage"),
-  ui("--color-input-border", "--tint-sage"),
+  ui("--color-primary", "--tint-map"),
+  ui("--color-input-border", "--tint-map"),
   ui("--color-primary", "--color-crit-bg"),
   text("--color-text", "--color-crit-bg"),
   text("--color-text-2", "--color-crit-bg"),
+  // The mark: in the sidebar, on a page without one, and on its tile in the connection map.
+  ...["--color-nav", "--color-bg", "--color-surface"].map((bg) => ui("--logo", bg)),
   // The networks' marks on Accounts, in a row and in the block of accounts just found.
   ...["x", "linkedin", "facebook", "instagram", "youtube", "bluesky", "threads"].flatMap((network) =>
     ["--color-surface", "--color-surface-2"].map((bg) => ui(`--mark-${network}`, bg)),
