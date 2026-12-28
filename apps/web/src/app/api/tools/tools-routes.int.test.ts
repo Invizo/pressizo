@@ -12,14 +12,19 @@ import { hashAccessToken } from "@studio/core/tools/tokens";
 import { TEST_SECRET } from "@studio/core/testing/auth-fixture";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { connectionsText } from "../../../lib/connections-text";
+import { toolsText } from "../../../lib/tools-text";
 import { createWebFixture, type SignedIn, type WebFixture } from "../../../testing/web-fixture";
 
 type Handler = (request: Request) => Promise<Response>;
 type WithId = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
 
 /** The page reads the member from the request it renders for. */
-const page = vi.hoisted(() => ({ cookie: "" }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: page.cookie }) }));
+const page = vi.hoisted(() => ({ cookie: "", chosen: "" }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ cookie: page.cookie }),
+  cookies: async () => ({ get: () => (page.chosen ? { value: page.chosen } : undefined) }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
   redirect: (to: string) => {
@@ -37,7 +42,7 @@ let saveSettings: Handler;
 let create: Handler;
 let endToken: WithId;
 let endApp: WithId;
-let Page: () => Promise<React.ReactElement>;
+let Page: (props: { searchParams: Promise<{ app?: string }> }) => Promise<React.ReactElement>;
 /** The log is append-only, so each test looks past the entries of the tests before it. */
 let before: Set<unknown>;
 
@@ -237,10 +242,12 @@ describe("ending access", () => {
 });
 
 describe("what the page sends to each role", () => {
-  async function render(who: SignedIn): Promise<string> {
+  async function render(who: SignedIn, chosen = ""): Promise<string> {
     page.cookie = who.cookie;
+    page.chosen = chosen;
     const { ToastProvider } = await import("@studio/ui");
-    return renderToStaticMarkup(createElement(ToastProvider, null, await Page()));
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    return renderToStaticMarkup(createElement(ToastProvider, null, tree));
   }
   const SETTINGS = "Who may create their own connection";
   const CREATE = "Create a connection";
@@ -301,6 +308,13 @@ describe("what the page sends to each role", () => {
     const forAdmin = await render(admin);
     for (const text of ["Shop texts", "Test writer", "Pause"]) expect(forAdmin).toContain(text);
     expect(await render(editor)).not.toContain("Shop texts");
+    // An empty list does not say that nobody has one when another app is chosen.
+    const forNotes = await render(admin, "notes");
+    expect(forNotes).not.toContain("Shop texts");
+    expect(forNotes).toContain(connectionsText.othersEmptyFor("Notes"));
+    expect(forNotes).not.toContain(connectionsText.othersEmpty);
+    expect(forNotes).toContain(toolsText.hiddenTools(1));
+    expect(await render(editor, "notes")).not.toContain(toolsText.hiddenTools(1));
   });
 
   it("shows a member their own tools, who manages everyone's with names, and nobody a token", async () => {
@@ -323,6 +337,17 @@ describe("what the page sends to each role", () => {
     for (const text of ["Writer script", "Admin script", "Test writer", "Test admin"])
       expect(forOwner).toContain(text);
     expect(forOwner + forWriter).not.toContain(token);
+    // With an app chosen: what reaches it, and how many do not.
+    const forNotes = await render(owner, "notes");
+    for (const text of ["Admin script", "Owner script", SETTINGS, toolsText.onlyApp("Notes")])
+      expect(forNotes).toContain(text);
+    // The Writer works on Shop only, so what they connected without a limit does not reach Notes either.
+    for (const text of ["Writer script", "Test client"]) expect(forNotes).not.toContain(text);
+    expect(forNotes).toContain(toolsText.hiddenTools(2));
+    const forShop = await render(owner, "shop");
+    expect(forShop).toContain("Writer script");
+    expect(forShop).toContain("Test client");
+    expect(forShop).not.toContain("not shown");
     // Previewing a role shows what that role sees.
     await fx.preview(owner, "writer");
     const previewing = await render(owner);

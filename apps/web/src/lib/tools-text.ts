@@ -4,6 +4,13 @@ export const toolsText = {
   intro:
     "Use the Studio from Claude, ChatGPT, another tool or a script. A tool acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
 
+  onlyApp: (name: string) =>
+    `Only connections and tokens that reach ${name} are shown. Who may create them is the same for every app.`,
+  hiddenTools: (n: number) =>
+    n === 1
+      ? "1 connection or token for other apps is not shown."
+      : `${n} connections and tokens for other apps are not shown.`,
+
   // Workspace settings (Owner)
   settingsHeading: "Who may create their own connection",
   settingsOff: "Connected tools are off. Choose who may create a connection, then save.",

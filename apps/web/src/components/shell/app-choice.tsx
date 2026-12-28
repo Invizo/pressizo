@@ -42,7 +42,7 @@ export function AppChoiceProvider({
   function choose(slug: string, href?: string) {
     remember(slug);
     setChosen(slug);
-    if (href) router.push(href, { scroll: false });
+    if (href) router.push(href, { scroll: href.split("?")[0] !== pathname });
     else if (followsApp(pathname) && (params.has("app") || params.has("offset"))) {
       const rest = new URLSearchParams(params);
       rest.delete("app");

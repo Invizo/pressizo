@@ -51,6 +51,8 @@ export type ConnectionRowView = {
 
 type Shared = {
   apps: readonly AppOption[];
+  /** The name of the app that is chosen, so that an empty list does not speak for the others. */
+  only: string | null;
   address: string;
   timeZone: string;
   readOnly: boolean;
@@ -83,7 +85,9 @@ export function OwnConnections({
             {t.ownHeading}
           </h2>
           <p className="max-w-[70ch] text-text-2">
-            {rows.length > 0 ? t.ownIntro : `${t.ownEmpty} ${create ? t.ownEmptyMay : t.ownEmptyMayNot}`}
+            {rows.length > 0
+              ? t.ownIntro
+              : `${shared.only ? t.ownEmptyFor(shared.only) : t.ownEmpty} ${create ? t.ownEmptyMay : t.ownEmptyMayNot}`}
           </p>
         </div>
         {create ? <CreateConnection {...create} /> : null}
@@ -130,7 +134,9 @@ export function OthersConnections({
           >
             {t.othersHeading}
           </h2>
-          <p className="max-w-[70ch] text-text-2">{rows.length > 0 ? t.othersIntro : t.othersEmpty}</p>
+          <p className="max-w-[70ch] text-text-2 [overflow-wrap:anywhere]">
+            {rows.length > 0 ? t.othersIntro : shared.only ? t.othersEmptyFor(shared.only) : t.othersEmpty}
+          </p>
         </div>
         {rows.length >= SEARCH_FROM ? (
           <Input

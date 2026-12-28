@@ -17,9 +17,11 @@ import {
   OwnConnections,
   type ConnectionRowView,
 } from "../../../components/tools/connections";
+import { OnlyApp } from "../../../components/tools/only-app";
 import { ApiParts } from "../../../components/tools/parts";
 import type { Person } from "../../../components/tools/people-picker";
 import { ToolSettingsForm, ToolsState } from "../../../components/tools/settings";
+import { onlyApp } from "../../../lib/chosen-app";
 import { connectionsText as c } from "../../../lib/connections-text";
 import { guardPage } from "../../../lib/guard";
 import { mcpAddress, tokenDeps } from "../../../lib/tools";
@@ -42,9 +44,10 @@ const personOf = (p: ToolPerson): Person => ({
 
 /**
  * Open to every member: whether tools are on, their own connections and tokens. "workspace.tools" adds everyone's,
- * "workspace.setup" the setting. While an Owner previews another role, the page shows what that role would see.
+ * "workspace.setup" the setting. While an Owner previews another role, the page shows what that role would see. With an
+ * app chosen in the sidebar, the lists hold what reaches that app.
  */
-export default async function ApiAndMcpPage() {
+export default async function ApiAndMcpPage({ searchParams }: { searchParams: Promise<{ app?: string }> }) {
   const guard = await guardPage(undefined, "/api-and-mcp");
   const { session } = guard;
   const seen = { member: session.member, role: session.preview ?? session.role };
@@ -60,7 +63,12 @@ export default async function ApiAndMcpPage() {
     listGrants(deps, whose),
     listAccessTokens(deps, whose),
     db()
-      .select({ slug: appsTable.slug, name: appsTable.name, removedAt: appsTable.removedAt })
+      .select({
+        slug: appsTable.slug,
+        name: appsTable.name,
+        inSite: appsTable.inSite,
+        removedAt: appsTable.removedAt,
+      })
       .from(appsTable),
     manages || isOwner ? listToolPeople(db()) : [],
     manages || isOwner
@@ -71,10 +79,15 @@ export default async function ApiAndMcpPage() {
   const names = new Map(allApps.map((a) => [a.slug, a.name]));
   const appNames = (slugs: readonly string[]) => slugs.map((slug) => names.get(slug) ?? slug).join(", ");
   const scope = session.member.appScope;
-  const ownApps = allApps
+  const reachable = allApps
     .filter((a) => !a.removedAt && (!scope || scope.includes(a.slug)))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ slug, name }) => ({ slug, name }));
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const ownApps = reachable.map(({ slug, name }) => ({ slug, name }));
+  const only = await onlyApp(
+    (await searchParams).app,
+    // The apps of the switcher.
+    reachable.filter((a) => a.inSite),
+  );
 
   const me: Person = {
     id: session.member.id,
@@ -87,6 +100,22 @@ export default async function ApiAndMcpPage() {
     apps: scope,
   };
   const people = everyone.map(personOf);
+  /** What has no limit of its own still ends at the apps of its member. */
+  const reachesOnly = ({ apps, member }: { apps?: readonly string[] | null; member: { id: string } }) =>
+    !only ||
+    [apps, member.id === me.id ? scope : people.find((p) => p.id === member.id)?.apps].every(
+      (limit) => !limit || limit.includes(only.slug),
+    );
+  const [shownConnections, shownGrants, shownTokens] = [
+    connections.filter(reachesOnly),
+    grants.filter(reachesOnly),
+    tokens.filter(reachesOnly),
+  ];
+  const hidden =
+    connections.length +
+    grants.length +
+    tokens.length -
+    (shownConnections.length + shownGrants.length + shownTokens.length);
   const roles = allRoles
     .map((r) => ({ id: r.id, name: r.name, isOwner: r.key === "owner" }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -147,7 +176,7 @@ export default async function ApiAndMcpPage() {
       },
     };
   };
-  const connectionRows = connections.map(connectionRow);
+  const connectionRows = shownConnections.map(connectionRow);
   const ownConnections = connectionRows.filter((r) => r.person.id === me.id);
   const othersConnections = connectionRows
     .filter((r) => r.person.id !== me.id)
@@ -179,7 +208,7 @@ export default async function ApiAndMcpPage() {
     member: memberOf(k.member),
     mayEnd: isOwner || !k.member.isOwner || k.member.id === me.id,
   });
-  const rows = [...grants.map(appRow), ...tokens.map(tokenRow)];
+  const rows = [...shownGrants.map(appRow), ...shownTokens.map(tokenRow)];
   const own = rows.filter((r) => r.member === null);
   const others = rows.filter((r) => r.member !== null);
 
@@ -227,6 +256,13 @@ export default async function ApiAndMcpPage() {
       <ApiParts current="/api-and-mcp" />
       <div className="grid gap-4">
         <p className="max-w-[80ch] text-text-2">{t.intro}</p>
+        {only ? (
+          <OnlyApp
+            text={t.onlyApp(only.name)}
+            hidden={hidden > 0 ? t.hiddenTools(hidden) : null}
+            href="/api-and-mcp"
+          />
+        ) : null}
         {isOwner ? (
           <ToolSettingsForm key={JSON.stringify(saved)} saved={saved} csrfToken={csrfToken} {...selectable} />
         ) : (
@@ -238,6 +274,7 @@ export default async function ApiAndMcpPage() {
             create={mayConnect ? create : null}
             asks={asks}
             address={address}
+            only={only?.name ?? null}
             {...shared}
           />
         ) : null}
@@ -246,6 +283,7 @@ export default async function ApiAndMcpPage() {
             rows={othersConnections}
             create={mayConnect ? null : create}
             address={address}
+            only={only?.name ?? null}
             {...shared}
           />
         ) : null}

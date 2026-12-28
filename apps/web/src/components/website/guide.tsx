@@ -65,7 +65,7 @@ function Part({
 }
 
 const Words = ({ children }: { children: ReactNode }) => (
-  <p className="max-w-[70ch] text-text-2">{children}</p>
+  <p className="max-w-[70ch] text-text-2 [overflow-wrap:anywhere]">{children}</p>
 );
 
 function Fields({ title, rows }: { title?: string; rows: readonly FieldRow[] }) {
@@ -131,19 +131,23 @@ const answers = (
 /** For whoever builds the website, with or without the right to make keys. It holds nothing about single keys. */
 export function WebsiteGuide({
   apps,
+  only,
   startWith,
   host,
   limits,
   reference,
 }: {
   apps: readonly AppOption[];
+  /** The website that is chosen in the sidebar. The examples are for it, and there is nothing left to choose here. */
+  only: AppOption | null;
   /** The app of the newest key, so the examples fit the key that was just made. */
   startWith?: string | undefined;
   host: string;
   limits: WebsiteLimits;
   reference: WebsiteReference;
 }) {
-  const [app, setApp] = useState((apps.find((a) => a.slug === startWith) ?? apps[0])?.slug ?? NO_APP);
+  const [picked, setPicked] = useState((apps.find((a) => a.slug === startWith) ?? apps[0])?.slug ?? NO_APP);
+  const app = only?.slug ?? picked;
   const [language, setLanguage] = useState<string>(LANGUAGES[0].id);
   const address = `${host}/api/content/v1/${app}/posts`;
   const request = (examples: Record<Language, (app: string) => string>) => {
@@ -161,15 +165,15 @@ export function WebsiteGuide({
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="grid min-w-0 flex-1 basis-72 gap-1">
             <h2 className="font-display text-lg font-strong">{t.guideTitle}</h2>
-            <Words>{t.guideIntro}</Words>
+            <Words>{only ? t.guideIntroFor(only.name) : t.guideIntro}</Words>
           </div>
-          {apps.length > 0 ? (
+          {!only && apps.length > 0 ? (
             <div className="w-full max-w-60">
               <Field id="guide-app" label={t.appLabel}>
                 <Select
                   options={apps.map((a) => ({ value: a.slug, label: a.name }))}
                   value={app}
-                  onValueChange={setApp}
+                  onValueChange={setPicked}
                 />
               </Field>
             </div>

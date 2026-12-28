@@ -170,8 +170,16 @@ export async function listWebsiteKeys(deps: Pick<KeyDeps, "db" | "now">): Promis
   }));
 }
 
-export async function countWorkingKeys(db: Pick<Db, "$count">, now: Date): Promise<number> {
-  return db.$count(websiteKeys, and(isNull(websiteKeys.endedAt), gt(websiteKeys.expiresAt, now)));
+/** Of every app, or of one. */
+export async function countWorkingKeys(db: Pick<Db, "$count">, now: Date, app?: string): Promise<number> {
+  return db.$count(
+    websiteKeys,
+    and(
+      isNull(websiteKeys.endedAt),
+      gt(websiteKeys.expiresAt, now),
+      app === undefined ? undefined : eq(websiteKeys.appSlug, app),
+    ),
+  );
 }
 
 /** Ends a key for good, from its next request on. */

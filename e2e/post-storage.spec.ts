@@ -8,7 +8,7 @@ const clean = () =>
     await sql`delete from post_versions`;
     await sql`delete from post_revisions`;
     await sql`delete from posts`;
-    await sql`delete from apps where slug = 'paper-boat'`;
+    await sql`delete from apps where slug in ('paper-boat', 'tin-kite')`;
     await sql`delete from repo_connection`;
     await sql`delete from connection_credentials where "group" = 'github_app'`;
     await sql`delete from settings where key = 'posts.storage'`;
@@ -62,7 +62,23 @@ test("adds an app from the app switcher, on the desktop and in the phone's menu"
   await dialog.getByLabel("Name of the site or product").fill("Paper Boat");
   await dialog.getByRole("button", { name: "Add site or product" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "App: Paper Boat" })).toBeFocused();
+  // The first one leads to the page where it is set up. On a phone the menu makes room for it.
+  await expect(page).toHaveURL(/\/integrations$/);
+  await expect(page.getByTestId("app-list").getByText("Paper Boat")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#main")).toBeFocused();
+  await shot(page, "first-website");
+
+  // The next one stays where the member is.
+  await page.goto("/posts");
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "App: Paper Boat" }).click();
+  await page.getByRole("menuitem", { name: "Add new app" }).click();
+  await dialog.getByLabel("Name of the site or product").fill("Tin Kite");
+  await dialog.getByRole("button", { name: "Add site or product" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "App: Tin Kite" })).toBeFocused();
+  await expect(page).toHaveURL(/\/posts$/);
 });
 
 test("on the own server: add an app, write, save and publish a post without GitHub", async ({ page }) => {

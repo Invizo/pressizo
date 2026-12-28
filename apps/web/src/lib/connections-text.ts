@@ -9,12 +9,14 @@ export const connectionsText = {
   ownIntro:
     "A connection is an address with its own code. A tool that uses it signs in as you and stays inside the limits below.",
   ownEmpty: "You have no connection yet.",
+  ownEmptyFor: (app: string) => `You have no connection that reaches ${app}.`,
   ownEmptyMay:
     "Create one to use the Studio from Claude, ChatGPT, Codex or another tool. You choose what it may do first.",
   ownEmptyMayNot: "When somebody makes one for you, it appears here.",
   othersHeading: "Connections of other members",
   othersIntro: "You manage these. A change applies to the next call of the tool.",
   othersEmpty: "No other member has a connection.",
+  othersEmptyFor: (app: string) => `No other member has a connection that reaches ${app}.`,
   search: "Find a person or connection",
   searchEmpty: (typed: string) => `Nothing matches “${typed}”.`,
   person: (name: string, role: string) => `${name}, ${role}`,

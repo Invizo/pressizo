@@ -64,6 +64,7 @@ const APPS = [
 ];
 const ADDRESS = "https://studio.example.com/mcp";
 const shared = {
+  only: null,
   apps: APPS,
   address: ADDRESS,
   timeZone: "UTC",

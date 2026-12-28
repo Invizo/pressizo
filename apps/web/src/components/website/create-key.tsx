@@ -45,6 +45,8 @@ export function CreateKey({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ field: string | undefined; message: string } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  // The apps change with the choice in the sidebar, and this window stays: it may be showing a key.
+  const app = apps.some((a) => a.slug === form.app) ? form.app : start.app;
   const errorOf = (field: string) => (problem?.field === field ? problem.message : undefined);
 
   async function submit(event: FormEvent) {
@@ -54,7 +56,7 @@ export function CreateKey({
     setProblem(null);
     const result = await send<Made>("POST", "/api/website-keys", csrfToken, {
       name: form.name,
-      app: form.app,
+      app,
       perMinute: Number(form.perMinute),
       days: Number(form.days),
     });
@@ -123,8 +125,8 @@ export function CreateKey({
             <Field id="website-key-app" label={t.appLabel} help={t.appHelp} error={errorOf("app")}>
               <Select
                 options={apps.map((a) => ({ value: a.slug, label: a.name }))}
-                value={form.app}
-                onValueChange={(app) => setForm({ ...form, app })}
+                value={app}
+                onValueChange={(slug) => setForm({ ...form, app: slug })}
               />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">

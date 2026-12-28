@@ -19,6 +19,7 @@ function Probe() {
       <output>{app || "every app"}</output>
       <button onClick={() => choose("tin-kite")}>Tin Kite</button>
       <button onClick={() => choose("")}>All</button>
+      <button onClick={() => choose("tin-kite", "/integrations")}>Tin Kite, elsewhere</button>
       <AppLink app="" href="/posts?status=hidden">
         Clear
       </AppLink>
@@ -76,6 +77,20 @@ describe("the choice of app", () => {
     expect(shown()).toBe("tin-kite");
     press("Tin Kite");
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api-and-mcp", "/api-and-mcp/website"])("counts on %s", (path) => {
+    show(`${path}?app=paper-boat`, "tin-kite");
+    expect(shown()).toBe("paper-boat");
+    press("Tin Kite");
+    expect(router.push).toHaveBeenCalledWith(path, { scroll: false });
+  });
+
+  it("opens another page at its top", () => {
+    show("/posts");
+    press("Tin Kite, elsewhere");
+    expect(document.cookie).toContain(`${APP_COOKIE}=tin-kite`);
+    expect(router.push).toHaveBeenCalledWith("/integrations", { scroll: true });
   });
 
   it("is cleared by a link that shows every app", () => {

@@ -10,6 +10,7 @@ import YourWebsiteError from "../../app/(studio)/api-and-mcp/website/error";
 import YourWebsiteLoading from "../../app/(studio)/api-and-mcp/website/loading";
 import { websiteReference } from "../../lib/website-reference";
 import { categoriesAnswer, listAnswer, postAnswer, websiteText as t } from "../../lib/website-text";
+import { OnlyApp } from "../tools/only-app";
 import { WebsiteGuide } from "./guide";
 import { WebsiteAccess, WebsiteForMembers, type KeyRow } from "./website-access";
 
@@ -63,6 +64,7 @@ const element = (over: Partial<ComponentProps<typeof WebsiteAccess>> = {}) => (
       apps={APPS}
       timeZone="UTC"
       httpsNeeded={null}
+      only={null}
       csrfToken="csrf"
       {...over}
     />
@@ -155,9 +157,29 @@ describe("the state of website access", () => {
     expect(screen.getByText(t.siteFirstBody)).toBeTruthy();
   });
 
+  it("with one website chosen says that the pause is for all of them", async () => {
+    show({ rows: [row()], only: "Shop" });
+    expect(screen.queryByRole("button", { name: t.pause })).toBeNull();
+    await press(t.pauseAll);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(t.pauseBody)).toBeTruthy();
+    await userEvent.click(dialog.getByRole("button", { name: t.pauseAll }));
+    await waitFor(() => expect(calls[0]?.body).toEqual({ paused: true }));
+  });
+
+  it("leads to Integrations when the Blog of the chosen website is off", () => {
+    show({ apps: [], only: "Shop" });
+    expect(heading().textContent).toBe(t.blogOffTitle("Shop"));
+    expect(screen.getByText(t.blogOffBody)).toBeTruthy();
+    expect(screen.queryByText(t.siteFirstBody)).toBeNull();
+    expect(screen.queryByRole("button", { name: t.create })).toBeNull();
+    expect(screen.getByRole("link", { name: t.toIntegrations })).toBeTruthy();
+  });
+
   it("says in the guide where the key comes from", () => {
     render(
       <WebsiteGuide
+        only={null}
         apps={[]}
         host="https://studio.test"
         limits={{ wrongKeys: 1, places: 1, pictures: 1 }}
@@ -182,6 +204,16 @@ describe("making a key", () => {
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
     expect(screen.getByText("Give the key a name.")).toBeTruthy();
     expect(document.activeElement).toBe(name);
+  });
+
+  it("is for the website that is chosen now, not for the one from before", async () => {
+    const { rerender } = show();
+    rerender(element({ apps: [APPS[1]!], only: "Notes" }));
+    answer = { status: 201, body: MADE };
+    await press(t.create);
+    await userEvent.type(screen.getByRole("textbox", { name: t.nameLabel }), "Notes website");
+    await press(t.createSubmit);
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ app: "notes" }));
   });
 
   it("shows a refusal that belongs to no field", async () => {
@@ -217,10 +249,11 @@ describe("making a key", () => {
 
 describe("the guide", () => {
   const LIMITS = { wrongKeys: 30, places: 20, pictures: 300 };
-  const guide = (apps = APPS) =>
+  const guide = (apps = APPS, only: (typeof APPS)[number] | null = null) =>
     render(
       <WebsiteGuide
         apps={apps}
+        only={only}
         host="https://studio.example.com"
         limits={LIMITS}
         reference={websiteReference()}
@@ -238,6 +271,14 @@ describe("the guide", () => {
     // One choice of language counts for every request.
     expect(code("Request: One post")).toMatch(/^curl .*\n.*\/shop\/posts\/sync-stock"$/);
     expect(document.body.innerHTML).not.toContain("ivz_web_");
+  });
+
+  it("is for the chosen website, without a second menu to choose one", () => {
+    guide(APPS, APPS[1]);
+    expect(request()).toContain("/api/content/v1/notes/posts");
+    expect(document.body.textContent).not.toContain("/api/content/v1/shop/");
+    expect(screen.getByText(t.guideIntroFor("Notes"))).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: t.appLabel })).toBeNull();
   });
 
   it("shows a menu of categories and the posts of one", async () => {
@@ -318,8 +359,18 @@ describe("the guide", () => {
 });
 
 describe("other states of the page", () => {
+  it("names the one website that is shown and leads back to all of them", () => {
+    render(<OnlyApp text={t.onlyApp("Shop")} hidden={t.hiddenKeys(1)} href="/api-and-mcp/website" />);
+    expect(screen.getByText(`${t.onlyApp("Shop")} ${t.hiddenKeys(1)}`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: t.showAllApps }).getAttribute("href")).toBe(
+      "/api-and-mcp/website",
+    );
+    cleanup();
+    render(<OnlyApp text={t.onlyApp("Shop")} hidden={null} href="/api-and-mcp/website" />);
+    expect(screen.getByText(t.onlyApp("Shop"))).toBeTruthy();
+  });
   it("tells a member who may not manage keys who can, and nothing else", () => {
-    render(<WebsiteForMembers connected />);
+    render(<WebsiteForMembers connected only={null} />);
     expect(heading().textContent).toBe(t.memberTitle(true));
     expect(screen.queryByRole("button")).toBeNull();
   });

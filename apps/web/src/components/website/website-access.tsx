@@ -40,11 +40,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** For whoever may not manage keys: whether a website is connected, and nothing about single keys. */
-export function WebsiteForMembers({ connected }: { connected: boolean }) {
+export function WebsiteForMembers({ connected, only }: { connected: boolean; only: string | null }) {
   return (
     <section className={card}>
       <div className="grid gap-1">
-        <h2 className="text-md font-strong">{t.memberTitle(connected)}</h2>
+        <h2 className="text-md font-strong [overflow-wrap:anywhere]">
+          {t.memberTitle(connected, only ?? undefined)}
+        </h2>
         <p className="max-w-[70ch] text-text-2">{t.memberBody}</p>
       </div>
     </section>
@@ -56,13 +58,17 @@ export function WebsiteAccess({
   rows,
   paused,
   apps,
+  only,
   timeZone,
   httpsNeeded,
   csrfToken,
 }: {
   rows: readonly KeyRow[];
   paused: boolean;
+  /** The apps that can have a key: those whose Blog is on. With one website chosen, it alone or nothing. */
   apps: readonly AppOption[];
+  /** The name of the website that is chosen, or null for all of them. */
+  only: string | null;
   timeZone: string;
   /** Why no key can be made at this address, or null. */
   httpsNeeded: string | null;
@@ -90,6 +96,9 @@ export function WebsiteAccess({
   const hot = rows.filter((r) => r.busy);
   const state = paused ? "paused" : hot.length > 0 ? "busy" : rows.length === 0 ? "empty" : "live";
   const siteFirst = !httpsNeeded && apps.length === 0;
+  const siteFirstTitle = only ? t.blogOffTitle(only) : t.siteFirstTitle;
+  const siteFirstBody = only ? t.blogOffBody : t.siteFirstBody;
+  const pauseWord = only ? t.pauseAll : t.pause;
   const createButton = httpsNeeded ? null : siteFirst ? (
     <Link href="/integrations#apps-heading" className={buttonClasses("primary", "min-h-9 px-4")}>
       {t.toIntegrations}
@@ -114,13 +123,13 @@ export function WebsiteAccess({
             ref={heading}
             tabIndex={-1}
             id="website-access"
-            className="font-display text-lg font-strong tracking-tight outline-none"
+            className="font-display text-lg font-strong tracking-tight outline-none [overflow-wrap:anywhere]"
           >
             {
               {
                 paused: t.pausedTitle,
                 busy: t.busyTitle,
-                empty: siteFirst ? t.siteFirstTitle : t.emptyTitle,
+                empty: siteFirst ? siteFirstTitle : t.emptyTitle,
                 live: t.statusTitle(working),
               }[state]
             }
@@ -137,7 +146,7 @@ export function WebsiteAccess({
               {
                 paused: t.pausedBody,
                 busy: t.busyBody,
-                empty: siteFirst ? t.siteFirstBody : t.emptyBody,
+                empty: siteFirst ? siteFirstBody : t.emptyBody,
                 live: working === 0 ? t.statusEnded : t.statusBody,
               }[state]
             }
@@ -157,11 +166,11 @@ export function WebsiteAccess({
         ) : rows.length > 0 ? (
           <EndAccess
             words={{
-              button: t.pause,
-              label: t.pause,
+              button: pauseWord,
+              label: pauseWord,
               title: t.pauseTitle,
               body: t.pauseBody,
-              confirm: t.pause,
+              confirm: pauseWord,
               busy: t.pausing,
             }}
             disabled={busy}
@@ -222,7 +231,7 @@ export function WebsiteAccess({
             <p className="max-w-[70ch]">{httpsNeeded}</p>
           </div>
         ) : siteFirst && state !== "empty" ? (
-          <p className="max-w-[70ch] text-text-2">{t.siteFirstBody}</p>
+          <p className="max-w-[70ch] text-text-2">{siteFirstBody}</p>
         ) : null}
       </div>
       <CreateKey

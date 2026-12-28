@@ -162,8 +162,8 @@ describe("attention list", () => {
     try {
       const { items } = await list(fx.ownerGuard);
       expect(items.map((i) => [i.kind, i.id, i.title, i.href])).toEqual([
-        ["website_busy", busy, "Over its limit", "/api-and-mcp/website"],
-        ["website_ends", ending, "Ends soon", "/api-and-mcp/website"],
+        ["website_busy", busy, "Over its limit", "/api-and-mcp/website?app=gridora"],
+        ["website_ends", ending, "Ends soon", "/api-and-mcp/website?app=gridora"],
       ]);
       expect(items[0]!.detail).toMatch(/^1,840 requests/);
       expect(items[1]!.detail).toMatch(/works until .*2 Jan|works until .*Jan 2027/);

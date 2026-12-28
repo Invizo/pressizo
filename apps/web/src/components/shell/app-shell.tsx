@@ -158,6 +158,7 @@ export function AppShell({ context, children }: { context: ShellContext; childre
                           apps={context.apps}
                           addApp={context.addApp}
                           csrfToken={context.csrfToken}
+                          onNavigate={() => setMenuOpen(false)}
                         />
                         <nav aria-label={messages.shell.studioNav}>
                           <NavList

@@ -134,13 +134,15 @@ export async function attentionList(
 
     const { busy, ending } = await websiteAlerts(db, now);
     const page = { href: "/api-and-mcp/website", at: null };
+    // For the app of the key, or the page would show the website that is chosen in the sidebar.
+    const pageOf = (k: { app: string }) => ({ ...page, href: `${page.href}?app=${k.app}` });
     for (const k of busy)
       items.push({
         kind: "website_busy",
         id: k.id,
         title: k.name,
         detail: `${k.numbers.refusedLastHour.toLocaleString("en-GB")} requests with this key were refused in the last hour`,
-        ...page,
+        ...pageOf(k),
       });
     for (const k of ending)
       items.push({
@@ -148,7 +150,7 @@ export async function attentionList(
         id: k.id,
         title: k.name,
         detail: `The key of this website works until ${when(k.expiresAt)}. Make a new one before that`,
-        ...page,
+        ...pageOf(k),
       });
     // Without a key nobody asks for the posts, so the pause changes nothing yet.
     if ((await websiteAccessPaused(db)) && (await countWorkingKeys(db, now)) > 0)

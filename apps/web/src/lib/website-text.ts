@@ -19,14 +19,24 @@ export const websiteText = {
   toolsPart: "AI tools and scripts",
   intro: "Let your website show the published posts of this Studio. It asks for them with a key of its own.",
 
+  onlyApp: (name: string) => `Only ${name} is shown.`,
+  hiddenKeys: (n: number) =>
+    n === 1 ? "1 key of another app is not shown." : `${n} keys of other apps are not shown.`,
+  showAllApps: "Show all apps",
+
   emptyTitle: "Give your website a key",
   emptyBody:
     "With it, your website reads the published posts of one app. It cannot see drafts or scheduled posts, and it cannot change anything.",
   siteFirstTitle: "Add your site first",
   siteFirstBody:
     "Every key belongs to one site or product. Add yours on Integrations, with its Blog on. Then you create the key here.",
+  blogOffTitle: (name: string) => `The Blog of ${name} is off`,
+  blogOffBody: "A key reads the Blog of an app. Switch it on on Integrations, then create the key here.",
   toIntegrations: "Open Integrations",
-  memberTitle: (connected: boolean) => (connected ? "Website access is set up" : "No website is connected"),
+  memberTitle: (connected: boolean, name?: string) =>
+    connected
+      ? `Website access is set up${name ? ` for ${name}` : ""}`
+      : `No website is connected${name ? ` to ${name}` : ""}`,
   memberBody:
     "Only an Owner makes and ends keys. The guide below is open to everyone, for whoever builds the website.",
   httpsTitle: "Set up https first",
@@ -43,6 +53,8 @@ export const websiteText = {
   pausedBody:
     "Every key gets the answer 503 and no post leaves the Studio. Websites that keep a copy go on showing it.",
   pause: "Pause website access",
+  /** The same button while one website is chosen, because it stops the others too. */
+  pauseAll: "Pause all websites",
   pauseTitle: "Pause website access?",
   pauseBody:
     "All websites get no more posts until you resume. Use it when requests come in that you do not know.",
@@ -95,6 +107,7 @@ export const websiteText = {
   // The guide
   guideTitle: "Connect it",
   guideIntro: "For whoever builds the website. The examples use the app you choose here.",
+  guideIntroFor: (name: string) => `For whoever builds the website. The examples are for ${name}.`,
   onThisPage: "On this page",
   description: "OpenAPI file",
   request: "Request",

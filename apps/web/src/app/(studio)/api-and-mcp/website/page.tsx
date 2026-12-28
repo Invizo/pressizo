@@ -15,9 +15,11 @@ import {
 } from "@studio/core/website/keys";
 import type { Metadata } from "next";
 import { PageHeader } from "../../../../components/page-header";
+import { OnlyApp } from "../../../../components/tools/only-app";
 import { ApiParts } from "../../../../components/tools/parts";
 import { WebsiteGuide } from "../../../../components/website/guide";
 import { WebsiteAccess, WebsiteForMembers } from "../../../../components/website/website-access";
+import { onlyApp } from "../../../../lib/chosen-app";
 import { guardPage } from "../../../../lib/guard";
 import { workspaceZone } from "../../../../lib/time-zone";
 import { toolsText } from "../../../../lib/tools-text";
@@ -27,17 +29,28 @@ import { websiteText as t } from "../../../../lib/website-text";
 export const metadata: Metadata = { title: t.heading };
 export const dynamic = "force-dynamic";
 
-/** Keys are read for Owners ("workspace.setup") only. Everybody else gets the guide, and whether any key works. */
-export default async function YourWebsitePage() {
+/**
+ * Keys are read for Owners ("workspace.setup") only. Everybody else gets the guide, and whether any key works. With a
+ * website chosen in the sidebar the page is about that one, and the keys of the others are not sent.
+ */
+export default async function YourWebsitePage({ searchParams }: { searchParams: Promise<{ app?: string }> }) {
   const { session } = await guardPage(undefined, "/api-and-mcp");
   const isOwner = effectivePermissions(session).includes("workspace.setup");
   const scope = session.member.appScope;
-  const apps = (await db().select().from(appsTable))
-    .filter((a) => !a.removedAt && a.blogEnabled && (!scope || scope.includes(a.slug)))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ slug, name }) => ({ slug, name }));
+  const reachable = (await db().select().from(appsTable))
+    .filter((a) => !a.removedAt && (!scope || scope.includes(a.slug)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const chosen = await onlyApp(
+    (await searchParams).app,
+    // The apps of the switcher.
+    reachable.filter((a) => a.inSite),
+  );
+  const only = chosen && { slug: chosen.slug, name: chosen.name };
+  const apps = reachable.filter((a) => a.blogEnabled).map(({ slug, name }) => ({ slug, name }));
   const { APP_URL } = config();
-  const keys = isOwner ? await listWebsiteKeys({ db: db() }) : [];
+  const allKeys = isOwner ? await listWebsiteKeys({ db: db() }) : [];
+  const keys = only ? allKeys.filter((k) => k.app === only.slug) : allKeys;
+  const hidden = allKeys.length - keys.length;
 
   return (
     <>
@@ -45,14 +58,25 @@ export default async function YourWebsitePage() {
       <ApiParts current="/api-and-mcp/website" />
       <div data-wide className="@container grid gap-4">
         <p className="max-w-[80ch] text-text-2">{t.intro}</p>
+        {only ? (
+          <OnlyApp
+            text={t.onlyApp(only.name)}
+            hidden={hidden > 0 ? t.hiddenKeys(hidden) : null}
+            href="/api-and-mcp/website"
+          />
+        ) : null}
         {isOwner ? (
-          await ownersPart(keys, apps, csrfTokenFor(session.session.csrfSecret), APP_URL)
+          await ownersPart(keys, apps, only, csrfTokenFor(session.session.csrfSecret), APP_URL)
         ) : (
-          <WebsiteForMembers connected={(await countWorkingKeys(db(), new Date())) > 0} />
+          <WebsiteForMembers
+            connected={(await countWorkingKeys(db(), new Date(), only?.slug)) > 0}
+            only={only?.name ?? null}
+          />
         )}
         <WebsiteGuide
           key={keys[0]?.app}
           apps={apps}
+          only={only}
           startWith={keys[0]?.app}
           host={new URL(APP_URL).origin}
           limits={{ wrongKeys: WRONG_KEYS.limit, places: PLACES, pictures: PICTURES_A_MINUTE }}
@@ -66,6 +90,7 @@ export default async function YourWebsitePage() {
 async function ownersPart(
   keys: KeyView[],
   apps: { slug: string; name: string }[],
+  only: { slug: string; name: string } | null,
   csrfToken: string,
   appUrl: string,
 ) {
@@ -87,7 +112,8 @@ async function ownersPart(
         expired: k.expired,
       }))}
       paused={paused}
-      apps={apps}
+      apps={only ? apps.filter((a) => a.slug === only.slug) : apps}
+      only={only?.name ?? null}
       timeZone={zone}
       httpsNeeded={keysAreSafeAt(appUrl) ? null : KEY_MESSAGES.https}
       csrfToken={csrfToken}

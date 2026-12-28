@@ -145,6 +145,73 @@ test("a website reads a visible post with its picture until the post is hidden o
   await website.dispose();
 });
 
+test("API & MCP shows the website that is chosen in the sidebar, and only that one", async ({ page }) => {
+  await makeKey(page, "Paper Boat website");
+  await page.getByRole("button", { name: "I have copied it" }).click();
+  const main = page.getByRole("main");
+  /** The switcher stands in the sidebar, on a phone in the menu. */
+  const pick = async (name: string) => {
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    const phone = await menu.isVisible();
+    if (phone) await menu.click();
+    await page.getByRole("button", { name: /^App: / }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name: `App: ${name}` })).toBeVisible();
+    if (phone)
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: /^Close/ })
+        .click();
+  };
+  const look = async (name: string) => {
+    for (const theme of THEMES) {
+      await openInTheme(page, new URL(page.url()).pathname, theme);
+      expect(await seriousViolations(page), name).toEqual([]);
+      expect(await fits(page), name).toBe(true);
+      await shot(page, `${name}-${theme}`);
+    }
+  };
+
+  await pick("Empty Shelf");
+  await expect(main).toContainText("Only Empty Shelf is shown. 1 key of another app is not shown.");
+  await expect(main.getByRole("heading", { name: "Give your website a key" })).toBeVisible();
+  await expect(main).not.toContainText("Paper Boat");
+  await expect(main).toContainText("/api/content/v1/empty-shelf/posts");
+  await expect(main.getByRole("combobox", { name: "App" })).toHaveCount(0);
+  await look("chosen-empty");
+  await page.getByRole("button", { name: "Create a key" }).click();
+  await expect(page.getByRole("dialog").getByRole("combobox", { name: "App" })).toContainText("Empty Shelf");
+  await page.getByLabel("Name", { exact: true }).fill("Shelf website");
+  await page.getByRole("button", { name: "Create key" }).click();
+  await page.getByRole("button", { name: "I have copied it" }).click();
+  await expect(main.getByRole("list", { name: "Keys of websites" }).getByRole("listitem")).toHaveCount(1);
+  await expect(main).toContainText("Empty Shelf, key ends in");
+  await expect(main.getByRole("button", { name: "Pause all websites" })).toBeVisible();
+  await look("chosen");
+
+  // The other tab follows too, and the reminder on Home opens the website it is about.
+  await page.getByRole("link", { name: "AI tools and scripts" }).click();
+  await expect(main).toContainText("Only connections and tokens that reach Empty Shelf are shown.");
+  await look("chosen-tools");
+  await withDb(
+    (sql) => sql`insert into website_key_counts (key_id, at, answered, refused)
+      select id, now() - interval '5 minutes', 10, 1840 from website_keys where name = 'Paper Boat website'`,
+  );
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: /Paper Boat website/ })
+    .first()
+    .click();
+  await page.waitForURL(`**${PAGE}?app=paper-boat`);
+  await expect(main).toContainText("The key of Paper Boat website is over its limit.");
+  await expect(main).not.toContainText("Shelf website");
+
+  await main.getByRole("link", { name: "Show all apps" }).click();
+  await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
+  await expect(main.getByRole("list", { name: "Keys of websites" }).getByRole("listitem")).toHaveCount(2);
+  await expect(main.getByRole("link", { name: "Show all apps" })).toHaveCount(0);
+});
+
 test("without a site the pages lead to adding one, and then to the key", async ({ page }) => {
   const others = await withDb(async (sql) => {
     await sql`delete from apps where slug in ('paper-boat', 'empty-shelf')`;

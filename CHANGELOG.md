@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.7
+
+- **API & MCP shows the website chosen in the sidebar.** "Your website" lists the keys of that website, creates keys for it and
+  writes the examples for it. "AI tools and scripts" lists the connections and access tokens that reach it. The page says how
+  many others are not shown and leads to all of them. A reminder on Home about a key opens the page for its website.
+- **The first website leads to Integrations.** Adding it in the sidebar opens the page where its categories and its key are set
+  up. Adding another one stays on the page.
+
+To update, back up first, then deploy again. The database does not change.
+
 ## 0.1.6
 
 - **One choice of website for the lists.** The app switcher in the sidebar now works: Posts with Drafts and Trash, Calendar,

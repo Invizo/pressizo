@@ -45,7 +45,7 @@ export const messages = {
     themeSystem: "System",
     appLabel: (name: string) => `App: ${name}`,
     allApps: "All apps",
-    showContentFor: "Shown on Posts, Calendar, Content plan and Home",
+    showContentFor: "Shown on Posts, Calendar, Content plan, API & MCP and Home",
     noApps: "No apps yet. They appear here after GitHub is connected.",
     addApp: "Add new app",
     addAppElsewhere:

@@ -40,11 +40,14 @@ export function AppSwitcher({
   addApp,
   csrfToken,
   collapsed = false,
+  onNavigate,
 }: {
   apps: ShellApp[];
   addApp: ShellContext["addApp"];
   csrfToken: string;
   collapsed?: boolean;
+  /** Another page opens: the menu of a phone, where this stands too, has to close. */
+  onNavigate?: () => void;
 }) {
   const [adding, setAdding] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -125,7 +128,12 @@ export function AppSwitcher({
           onOpenChange={setAdding}
           byName={addApp === "by-name"}
           csrfToken={csrfToken}
-          onAdded={(slug) => choose(slug)}
+          onAdded={(slug) => {
+            if (apps.length > 0) return choose(slug);
+            // The first one: its categories, its Blog and its key are set up there.
+            choose(slug, "/integrations");
+            onNavigate?.();
+          }}
           onClosed={() => trigger.current?.focus()}
         />
       ) : null}
