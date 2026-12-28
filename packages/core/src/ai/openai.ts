@@ -49,7 +49,21 @@ const CODES = {
 /** A conversation as the items the API reads. An earlier answer goes back as it came, with its reasoning. */
 const itemsOf = (messages: readonly AgentMessage[]): unknown[] =>
   messages.flatMap((message): unknown[] => {
-    if (message.role === "user") return [{ role: "user", content: message.text }];
+    if (message.role === "user")
+      return [
+        {
+          role: "user",
+          content: message.pictures?.length
+            ? [
+                { type: "input_text", text: message.text },
+                ...message.pictures.map(({ mime, data }) => ({
+                  type: "input_image",
+                  image_url: `data:${mime};base64,${data}`,
+                })),
+              ]
+            : message.text,
+        },
+      ];
     if (message.role === "results")
       return message.results.map((r) => ({ type: "function_call_output", call_id: r.id, output: r.text }));
     if (Array.isArray(message.raw)) return message.raw;

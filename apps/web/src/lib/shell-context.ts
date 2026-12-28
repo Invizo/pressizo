@@ -43,6 +43,8 @@ export type ShellContext = {
   canPreview: boolean;
   /** Where the assistant's answers come from, or null for a member who may not use AI writing help. */
   assistant: AiUse | null;
+  /** May add images and videos to Files. */
+  canUpload: boolean;
 };
 
 /**
@@ -74,6 +76,7 @@ export async function findShellContext(): Promise<ShellContext | null> {
     visibleHrefs: visibleHrefs(permissions),
     previewRoleName: session.preview?.name ?? null,
     canSetUp: !session.preview && session.role.permissions.includes("workspace.setup"),
+    canUpload: !session.preview && permissions.includes("blog.upload"),
     canPreview: session.role.permissions.includes("workspace.roles"),
     // A preview only reads, and every message is stored.
     assistant:

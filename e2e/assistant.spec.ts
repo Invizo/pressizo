@@ -44,7 +44,7 @@ async function connectKey(page: Page) {
 }
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Assistant" });
-const closedField = (page: Page) => page.locator("[data-assistant-field] button");
+const closedField = (page: Page) => page.locator("[data-assistant-open]");
 const isPhone = (page: Page) => page.evaluate(() => matchMedia("(max-width: 760px)").matches);
 const noSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -178,6 +178,63 @@ test("Home has the field in the page, and a post is mentioned with @", async ({ 
   await expect(home).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Close the assistant" }).click();
   await expect(home.getByRole("button", { name: /Back to the chat/ })).toBeVisible();
+});
+
+/** A small picture as the clipboard gives it. */
+const pastePicture = (field: Locator) =>
+  field.evaluate(async (el) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 30 });
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "#336699";
+    pen.fillRect(0, 0, 40, 30);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([blob!], "image.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+
+test("a pasted image and an uploaded text go to the assistant, and the answer is copied with an icon", async ({
+  page,
+  context,
+}) => {
+  await connectKey(page);
+  await page.goto("/posts");
+  await closedField(page).click();
+  await pastePicture(panel(page).getByLabel("Message", { exact: true }));
+  const attached = panel(page).getByRole("list", { name: "Attached files" });
+  const picture = attached.getByRole("link");
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .not.toBe(0);
+  const id = /[0-9a-f-]{36}/.exec((await picture.getAttribute("href"))!)![0];
+
+  await panel(page).getByRole("button", { name: "Add to the message" }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Upload files" }).click();
+  await (
+    await choosing
+  ).setFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("The van is new.") });
+  await expect(attached.getByText("notes.md")).toBeVisible();
+  expect(await noSideways(page)).toBe(true);
+  await say(panel(page), "What do you see?");
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: What do you see?");
+  await expect(attached.getByRole("link")).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: /^Remove / })).toHaveCount(0);
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await panel(page).getByRole("button", { name: "Copy answer" }).click();
+  await expect(panel(page).getByText("Copied", { exact: true })).toBeAttached();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("What do you see?");
+  await withDb((sql) => sql`delete from media where id = ${id}`);
+});
+
+test("on a computer a message can be sent from the foot of the page", async ({ page }) => {
+  await connectKey(page);
+  await page.goto("/posts");
+  test.skip(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "a button on touch screens");
+  await say(page.locator("[data-assistant-field]"), "Hello from below");
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: Hello from below");
 });
 
 test("the panel stands beside the page, expands over it, and Escape goes back", async ({ page }) => {

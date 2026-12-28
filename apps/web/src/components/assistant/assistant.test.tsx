@@ -2,7 +2,7 @@
 import type { AiUse } from "@studio/core/ai/catalogue";
 import type { AnswerLine, ChangeView } from "@studio/core/assistant/types";
 import { TooltipProvider } from "@studio/ui";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +33,7 @@ const change = (id: string, over: Partial<ChangeView> = {}): ChangeView => ({
   ...over,
 });
 
-type Call = { path: string; method: string; body: Record<string, unknown> | null };
+type Call = { path: string; method: string; body: Record<string, unknown> | null; name?: string };
 type Open = { say: (...lines: AnswerLine[]) => Promise<void>; signal: AbortSignal };
 let calls: Call[];
 let open: Open[];
@@ -54,7 +54,8 @@ beforeEach(() => {
     calls.push({
       path,
       method: init.method ?? "GET",
-      body: init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null,
+      body: typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : null,
+      ...(init.body instanceof File ? { name: init.body.name } : {}),
     });
     const answer = answers[path];
     if (answer) return answer();
@@ -80,10 +81,16 @@ afterEach(() => {
 });
 
 const USE: AiUse = { connected: ["openai"], provider: "openai", model: "a-model" };
-function show(use: AiUse | null = USE) {
+function show(use: AiUse | null = USE, canUpload = true) {
   return render(
     <TooltipProvider>
-      <AssistantProvider use={use} csrfToken="t" timeZone="UTC" visibleHrefs={["/posts"]}>
+      <AssistantProvider
+        use={use}
+        csrfToken="t"
+        timeZone="UTC"
+        visibleHrefs={["/posts"]}
+        canUpload={canUpload}
+      >
         <div>
           <main id="main" />
           <AssistantField />
@@ -93,10 +100,10 @@ function show(use: AiUse | null = USE) {
     </TooltipProvider>,
   );
 }
-const user = userEvent.setup();
+const user = userEvent.setup({ applyAccept: false });
 const field = () => screen.getByLabelText<HTMLTextAreaElement>("Message");
 async function begin() {
-  await user.click(screen.getByRole("button", { name: "Ask the assistant" }));
+  await user.click(screen.getByRole("button", { name: "Open the assistant" }));
 }
 const CHAT = { chat: { id: "c1", title: "Hello" } };
 
@@ -203,6 +210,115 @@ describe("the assistant's panel", () => {
     await user.click(screen.getByRole("button", { name: "Discard" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+  });
+});
+
+describe("files in a message", () => {
+  const picture = (name = "van.png") => new File(["x"], name, { type: "image/png" });
+  const uploads = () => calls.filter((c) => c.path === "/api/media" && c.method === "POST");
+  const media = (kind = "image") =>
+    Response.json({ media: { id: "m1", kind, fileName: "van.png" }, created: true }, { status: 201 });
+  const paste = (files: File[], text = "") =>
+    act(async () => {
+      fireEvent.paste(field(), { clipboardData: { files, getData: () => text } });
+    });
+  const choose = (...files: File[]) =>
+    user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, files);
+
+  it("sends a pasted picture, even without words, and shows it in the chat", async () => {
+    answers["/api/media"] = () => media();
+    show();
+    await begin();
+    await paste([picture()]);
+    await screen.findByRole("button", { name: "Remove van.png" });
+    expect(uploads()).toMatchObject([{ name: "van.png" }]);
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(open).toHaveLength(1));
+    expect(calls.at(-1)!.body).toMatchObject({ files: [{ id: "m1" }] });
+    expect(calls.at(-1)!.body).not.toHaveProperty("text");
+    expect(screen.queryByRole("button", { name: "Remove van.png" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open van.png" }).getAttribute("href")).toBe(
+      "/api/media/m1/file",
+    );
+  });
+
+  it("leaves pasted words alone when a program adds a picture of them", async () => {
+    show();
+    await begin();
+    await paste([picture("image.png")], "Two cells of a table");
+    expect(uploads()).toEqual([]);
+  });
+
+  it("reads a text file here and sends its words with the message", async () => {
+    show();
+    await begin();
+    await choose(new File(["The van is new."], "notes.md", { type: "" }));
+    await screen.findByRole("button", { name: "Remove notes.md" });
+    await user.type(field(), "Use this{Enter}");
+    await waitFor(() => expect(open).toHaveLength(1));
+    expect(calls.at(-1)!.body).toMatchObject({
+      text: "Use this",
+      files: [{ name: "notes.md", text: "The van is new." }],
+    });
+    expect(uploads()).toEqual([]);
+  });
+
+  it("takes an upload out of Files again when it is removed before sending", async () => {
+    answers["/api/media"] = () => media();
+    show();
+    await begin();
+    await choose(picture());
+    await user.click(await screen.findByRole("button", { name: "Remove van.png" }));
+    expect(calls.at(-1)).toMatchObject({ path: "/api/media/m1", method: "DELETE" });
+    expect(screen.queryByText("van.png")).toBeNull();
+  });
+
+  it("says why a file is not taken", async () => {
+    answers["/api/media"] = () => Response.json({ message: "This image is too large." }, { status: 422 });
+    show();
+    await begin();
+    await choose(new File(["x"], "offer.pdf", { type: "application/pdf" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^offer.pdf cannot be attached/);
+    await choose(picture());
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("van.png: This image is too large."),
+    );
+  });
+
+  it("does not offer images to a role that adds nothing to Files", async () => {
+    show(USE, false);
+    await begin();
+    await user.click(screen.getByRole("button", { name: "Add to the message" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Add a text file",
+      "Mention a post",
+    ]);
+    await user.keyboard("{Escape}");
+    await choose(picture());
+    expect((await screen.findByRole("alert")).textContent).toContain("Your role does not add images");
+    expect(uploads()).toEqual([]);
+  });
+});
+
+describe("the closed field", () => {
+  it("sends from the foot of the page and opens the panel", async () => {
+    show();
+    await user.type(field(), "Hello{Enter}");
+    await waitFor(() => expect(open).toHaveLength(1));
+    expect(screen.getByRole("complementary", { name: "Assistant" })).toBeTruthy();
+    expect(calls[0]!.body).toMatchObject({ text: "Hello" });
+  });
+
+  it("copies an answer with an icon button that says what it does", async () => {
+    show();
+    await user.type(field(), "Hello{Enter}");
+    await waitFor(() => expect(open).toHaveLength(1));
+    await open[0]!.say(CHAT, { text: "Good morning" }, { done: "write" });
+    const copy = screen.getByRole("button", { name: "Copy answer" });
+    expect(copy.textContent).toBe("");
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe("Good morning");
+    expect(screen.getByText("Copied")).toBeTruthy();
   });
 });
 

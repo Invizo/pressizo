@@ -1,5 +1,12 @@
 import type { AiProviderId } from "@studio/core/ai/catalogue";
-import { type AgentCall, type AgentTool, type AiProvider } from "@studio/core/ai/provider";
+import {
+  AiError,
+  type AgentCall,
+  type AgentPicture,
+  type AgentPiece,
+  type AgentTool,
+  type AiProvider,
+} from "@studio/core/ai/provider";
 import {
   addMessages,
   addStep,
@@ -19,6 +26,7 @@ import type { Operation, StudioDeps } from "../operation";
 import { failure, runOperation, type CallError } from "../run";
 import { schemasOf } from "../schema";
 import { aboutChange } from "./about";
+import { picturesOf } from "./files";
 import { assistantInstruction, messagesFor } from "./instructions";
 
 /**
@@ -123,20 +131,44 @@ export async function answer(turn: Turn): Promise<{ next: "write" | "decide" | "
   const tools = toolsOf(turn.operations);
   const instruction = assistantInstruction(studio.timeZone);
   const messages = [...turn.messages];
+  let pictures = await picturesOf(studio, turn.caller, messages);
+
+  /** The Studio does not know which models can see. One that refuses pictures is asked again without them. */
+  async function* ask(): AsyncGenerator<AgentPiece> {
+    const converse = (seen: ReadonlyMap<string, AgentPicture>) =>
+      provider.api.converse({
+        credential: provider.key,
+        model: provider.model,
+        instruction,
+        messages: messagesFor(messages, turn.changes, {
+          provider: provider.id,
+          model: provider.model,
+          timeZone: studio.timeZone,
+          pictures: seen,
+        }),
+        tools,
+        signal: turn.signal,
+      });
+    let some = false;
+    try {
+      for await (const piece of converse(pictures)) {
+        some = true;
+        yield piece;
+      }
+    } catch (error) {
+      const refused = error instanceof AiError && ["rejected", "model_unavailable"].includes(error.kind);
+      if (some || pictures.size === 0 || !refused) throw error;
+      pictures = new Map();
+      yield* converse(pictures);
+    }
+  }
+
   for (let step = 1; step <= ASSISTANT_LIMITS.steps; step++) {
     let written = "";
     let whole: Extract<StoredMessage, { role: "assistant" }> | null = null;
     const by = { provider: provider.id, model: provider.model };
     try {
-      const pieces = provider.api.converse({
-        credential: provider.key,
-        model: provider.model,
-        instruction,
-        messages: messagesFor(messages, turn.changes, { ...by, timeZone: studio.timeZone }),
-        tools,
-        signal: turn.signal,
-      });
-      for await (const piece of pieces) {
+      for await (const piece of ask()) {
         if ("text" in piece) {
           // A step without anything to show stands between two texts, which would run into each other.
           line({ text: `${!written && textLast ? "\n\n" : ""}${piece.text}` });

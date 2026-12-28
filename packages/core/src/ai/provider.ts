@@ -92,8 +92,10 @@ export type AgentTool = { name: string; description: string; input: Record<strin
 /** `input` is the JSON as the model wrote it. It may be broken. */
 export type AgentCall = { id: string; name: string; input: string };
 export type AgentResult = { id: string; name: string; text: string; failed: boolean };
+/** A picture as base64. */
+export type AgentPicture = { mime: "image/jpeg"; data: string };
 export type AgentMessage =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; pictures?: AgentPicture[] }
   /**
    * `raw` is the answer as the provider sent it, with the thinking it wants back unchanged. It is good only for the
    * same provider and model; without it the answer is built from the text and the calls.

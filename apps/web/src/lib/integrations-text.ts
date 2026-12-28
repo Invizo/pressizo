@@ -155,6 +155,12 @@ export const integrationsText = {
     `${what} ${what === "Author names" ? "are" : "is"} on for ${name}.`,
   appSwitchedOff: (name: string, what: string) =>
     `${what} ${what === "Author names" ? "are" : "is"} off for ${name}.`,
+  renameApp: "Rename",
+  renameAppLabel: (name: string) => `Rename ${name}`,
+  renameAppBody: "The Studio shows this name everywhere. Links, posts and the website key stay as they are.",
+  appName: "Name",
+  saveAppName: "Save name",
+  appRenamed: (name: string) => `The app is now called ${name}.`,
   removeApp: "Remove",
   removeAppLabel: (name: string) => `Remove ${name}`,
   removeAppTitle: (name: string) => `Remove ${name}?`,

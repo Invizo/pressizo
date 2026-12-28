@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChangeView, ChatView, Mention } from "@studio/core/assistant/types";
+import type { Attachment, ChangeView, ChatView, Mention } from "@studio/core/assistant/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { assistantText as t } from "../../lib/assistant-text";
 import { handIn } from "../../lib/hand-in";
@@ -17,7 +17,8 @@ import {
 } from "./conversation";
 import { call, sendMessage } from "./stream";
 
-export type Outgoing = { text: string; mentions: Mention[] };
+export type Outgoing = { text: string; mentions: Mention[]; files: Attachment[] };
+export const NOTHING: Outgoing = { text: "", mentions: [], files: [] };
 
 const BUSY_WAIT_MS = 500;
 const BUSY_TRIES = 8;
@@ -71,7 +72,7 @@ export function useConversation({
     const stop = new AbortController();
     stopper.current = stop;
     let began = false;
-    update((c) => asked(c, message?.text ?? null));
+    update((c) => asked(c, message));
     await handIn();
     let sent: Awaited<ReturnType<typeof sendMessage>>;
     for (let attempt = 1; ; attempt += 1) {
@@ -81,7 +82,15 @@ export function useConversation({
         signal: stop.signal,
         body: {
           ...(before.chat ? { chat: before.chat.id } : {}),
-          ...(message ? { text: message.text, mentions: message.mentions } : {}),
+          ...(message
+            ? {
+                ...(message.text ? { text: message.text } : {}),
+                mentions: message.mentions,
+                files: message.files.map((f) =>
+                  f.kind === "text" ? { name: f.name, text: f.text } : { id: f.id },
+                ),
+              }
+            : {}),
           page: here(),
           provider: ai.provider,
           model: ai.model,

@@ -1,4 +1,4 @@
-import { mockAnswer, type MockCall, turnOf } from "../ai/agent";
+import { mockAnswer, type MockCall, refusesPicture, turnOf } from "../ai/agent";
 import { MOCK_PICTURE } from "../ai/picture";
 import { type Ctx, bearer, body, send, sendEvents } from "../http";
 import { defineRoutes } from "../routes";
@@ -155,6 +155,8 @@ export const openaiApi = defineRoutes("openai", [
       if (b.model === "missing-model")
         return apiError(ctx, 404, "model_not_found", `The model ${b.model} does not exist.`);
       if (agent) {
+        if (refusesPicture(b.model, b.input as unknown[]))
+          return apiError(ctx, 400, "invalid_request", "This model does not take pictures.");
         const answer = mockAnswer(agent);
         return sendEvents(ctx, responseEvents(key, answer.text, answer.calls), { named: true });
       }

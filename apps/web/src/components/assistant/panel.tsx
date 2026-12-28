@@ -14,25 +14,13 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { assistantText as t, suggestionsFor } from "../../lib/assistant-text";
+import { assistantText as t } from "../../lib/assistant-text";
 import type { Assistant } from "./assistant";
 import { Composer } from "./composer";
 import { History } from "./history";
+import { Suggestions } from "./suggestions";
 import { Thread } from "./thread";
-
-const PHONE = "(max-width: 760px)";
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const read = () => setMatches(media.matches);
-    read();
-    media.addEventListener("change", read);
-    return () => media.removeEventListener("change", read);
-  }, [query]);
-  return matches;
-}
+import { PHONE, useMedia } from "./use-media";
 
 /** While the panel fills the window, the keyboard and screen readers must not reach the page under it. */
 function useCover(panel: RefObject<HTMLElement | null>, covers: boolean) {
@@ -133,7 +121,7 @@ export function AssistantPanel({ assistant }: { assistant: Assistant }) {
             ].join(" "),
       )}
     >
-      <header className="flex flex-none items-center gap-0.5 border-b border-border py-2 pl-3 pr-2">
+      <header className="flex flex-none items-center gap-0.5 py-2 pl-3 pr-2">
         <h2 className="mr-auto min-w-0">
           <button
             type="button"
@@ -182,27 +170,10 @@ export function AssistantPanel({ assistant }: { assistant: Assistant }) {
         <>
           <Thread
             conversation={conversation}
-            empty={
-              <Start
-                headingId={`${id}-start`}
-                suggestions={suggestionsFor(pathname, assistant.visibleHrefs)}
-                onPick={(text) => {
-                  if (!text.endsWith(" ") && ai.model) conversation.send({ text, mentions: [] });
-                  else assistant.setDraft({ text, mentions: [] });
-                  // A phone opens its keyboard only when there is something to add.
-                  if (text.endsWith(" ") || !window.matchMedia("(pointer: coarse)").matches)
-                    requestAnimationFrame(focusField);
-                }}
-              />
-            }
+            empty={<Start assistant={assistant} field={field} headingId={`${id}-start`} />}
           />
           <div className="mx-auto w-full max-w-[50rem] flex-none px-3 pb-3 phone:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <Composer
-              assistant={assistant}
-              field={field}
-              onSend={(message) => conversation.send(message)}
-              note={ai.model ? t.sees(AI_PROVIDERS[ai.provider!].name) : t.modelNeeded}
-            />
+            <Composer assistant={assistant} field={field} onSend={conversation.send} />
           </div>
         </>
       )}
@@ -233,34 +204,26 @@ function HeaderButton({
   );
 }
 
-/** An empty chat: what can be done here, to pick from. */
+/** An empty chat: what can be done here, right above the field. */
 function Start({
+  assistant,
+  field,
   headingId,
-  suggestions,
-  onPick,
 }: {
+  assistant: Assistant;
+  field: RefObject<HTMLTextAreaElement | null>;
   headingId: string;
-  suggestions: ReturnType<typeof suggestionsFor>;
-  onPick: (text: string) => void;
 }) {
+  const { ai } = assistant;
   return (
-    <div className="m-auto grid w-full max-w-md gap-4 py-6">
-      <h3 id={headingId} className="px-1 font-display text-lg font-strong tracking-tight">
+    <div className="mt-auto grid gap-3">
+      <h3 id={headingId} className="font-display text-lg font-strong tracking-tight">
         {t.heading}
       </h3>
-      <ul aria-labelledby={headingId} className="m-0 grid list-none gap-2 p-0">
-        {suggestions.map((s) => (
-          <li key={s.label}>
-            <button
-              type="button"
-              onClick={() => onPick(s.text)}
-              className="min-h-10 w-full rounded-lg bg-surface px-3 py-2 text-left text-sm shadow-control transition-colors duration-(--motion-fast) hover:bg-hover active:bg-pressed motion-reduce:transition-none touch:min-h-tap"
-            >
-              {s.label}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Suggestions assistant={assistant} field={field} labelledBy={headingId} />
+      {ai.provider && ai.model ? (
+        <p className="max-w-[60ch] text-xs text-text-2">{t.sees(AI_PROVIDERS[ai.provider].name)}</p>
+      ) : null}
     </div>
   );
 }

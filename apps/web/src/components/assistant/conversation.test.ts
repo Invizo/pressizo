@@ -26,7 +26,7 @@ const change = (id: string, status: ChangeView["status"] = "waiting"): ChangeVie
 });
 const hear = (c: Conversation, ...lines: AnswerLine[]) => lines.reduce(received, c);
 const waiting = hear(
-  asked(EMPTY, "Two ideas"),
+  asked(EMPTY, { text: "Two ideas", files: [] }),
   { chat: { id: "c1", title: "Two ideas" } },
   { changes: [change("a"), change("b")] },
   { done: "decide" },
@@ -35,7 +35,7 @@ const waiting = hear(
 describe("the chat on the screen", () => {
   it("joins the pieces of one text and starts anew after a step", () => {
     const c = hear(
-      asked(EMPTY, "What is new?"),
+      asked(EMPTY, { text: "What is new?", files: [] }),
       { chat: { id: "c1", title: "What is new?" } },
       { text: "I am " },
       { text: "looking." },
@@ -63,15 +63,15 @@ describe("the chat on the screen", () => {
   });
 
   it("marks a text that was cut off, and offers to go on", () => {
-    const cut = brokeOff(hear(asked(EMPTY, "Hi"), { text: "Half" }), null);
+    const cut = brokeOff(hear(asked(EMPTY, { text: "Hi", files: [] }), { text: "Half" }), null);
     expect(cut.entries.at(-1)).toEqual({ kind: "assistant", text: "Half", stopped: true });
     expect([cut.error, mayGoOn(cut)]).toEqual([null, true]);
-    const failed = received(asked(EMPTY, "Hi"), { error: "busy", message: "Too busy." });
+    const failed = received(asked(EMPTY, { text: "Hi", files: [] }), { error: "busy", message: "Too busy." });
     expect([failed.error, failed.working]).toEqual(["Too busy.", false]);
   });
 
   it("passes over waiting changes when the person writes something else", () => {
-    const c = asked(waiting, "Never mind");
+    const c = asked(waiting, { text: "Never mind", files: [] });
     const card = c.entries.find((e) => e.kind === "changes")!;
     expect(card.kind === "changes" && card.changes.map((x) => x.status)).toEqual(["discarded", "discarded"]);
   });

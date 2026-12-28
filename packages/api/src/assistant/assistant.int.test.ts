@@ -17,6 +17,8 @@ import {
   rateLimitCounters,
   roles,
 } from "@studio/core/db/schema";
+import { uploadMedia } from "@studio/core/media/service";
+import { jpegWithGps } from "@studio/core/media/testing";
 import { enterRequest } from "@studio/core/logging/context";
 import type { GuardSession } from "@studio/core/rbac/authorize";
 import { mockAiUrls } from "../../../../tools/mock-servers/src/ai/urls";
@@ -154,6 +156,55 @@ describe("a message to the assistant", () => {
     resetAll();
     await tell(owner, { text: "And now?", chat: first.chat });
     expect(JSON.stringify(listRequests({ service: "openai" }).map((r) => r.body))).toContain("pelican");
+  });
+
+  it("takes attached files: the model sees a picture and reads a text", async () => {
+    const up = await uploadMedia(
+      fx.studio.media(),
+      { memberId: owner.member.id, email: owner.member.email, name: owner.member.name, ip: null },
+      { app: null, fileName: "van.jpg", bytes: await jpegWithGps(3000, 1500) },
+    );
+    if (!up.ok) throw new Error(up.message);
+    const files = [{ id: up.media.id }, { name: "notes.md", text: "The van is new." }];
+    const told = await tell(owner, { files });
+    expect(told.status).toBe(200);
+    const asked = () =>
+      listRequests({ service: "openai" })
+        .filter((r) => r.path === "/v1/responses")
+        .map((r) => JSON.stringify((r.body as { input: unknown }).input));
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]).toContain(`with the file ID ${up.media.id}.`);
+    expect(asked()[0]).toContain("The van is new.");
+    expect(asked()[0]).toContain("data:image/jpeg;base64,");
+    expect(asked()[0]).not.toContain("You cannot see");
+
+    const { body } = await view(owner, told.chat);
+    expect(body.title).toBe(up.media.fileName);
+    expect(body.entries[0]).toEqual({
+      kind: "user",
+      text: "",
+      files: [
+        { kind: "image", id: up.media.id, name: up.media.fileName },
+        { kind: "text", name: "notes.md" },
+      ],
+    });
+
+    // A model that refuses pictures is asked again without them, and told so.
+    resetAll();
+    const blind = await tell(owner, { text: "And this?", files, model: "blind-model" });
+    expect(blind.text).toContain("Suggestion: And this?");
+    expect(asked()).toHaveLength(2);
+    expect(asked()[1]).not.toContain("base64");
+    expect(asked()[1]).toContain("You cannot see this image.");
+  });
+
+  it("refuses files that are gone or too long, and stores nothing", async () => {
+    const before = (await fx.auth.db.select().from(assistantChats)).length;
+    const gone = { files: [{ id: "00000000-0000-4000-8000-000000000001" }] };
+    expect(await tell(owner, { text: "Look", ...gone })).toMatchObject({ status: 422, error: "file_gone" });
+    const long = { name: "a.txt", text: "a".repeat(40_000) };
+    expect((await tell(owner, { text: "Read", files: [long, long] })).status).toBe(422);
+    expect(await fx.auth.db.select().from(assistantChats)).toHaveLength(before);
   });
 
   it("offers only the tools of the member's role", async () => {

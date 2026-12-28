@@ -142,6 +142,7 @@ const LABELS: Record<string, string> = {
   "github.disconnected": "disconnected GitHub",
   "posts.storage_changed": "changed where posts are kept",
   "app.added": "added an app",
+  "app.renamed": "renamed an app",
   "app.removed": "removed an app",
   "app.category_added": "added a category to an app",
   "app.category_renamed": "renamed a category of an app",

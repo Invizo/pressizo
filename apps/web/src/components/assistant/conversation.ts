@@ -1,4 +1,10 @@
-import type { AnswerLine, ChangeView, ChatEntry, ChatView } from "@studio/core/assistant/types";
+import type {
+  AnswerLine,
+  AttachmentView,
+  ChangeView,
+  ChatEntry,
+  ChatView,
+} from "@studio/core/assistant/types";
 
 /** The chat on the screen: what the server has, and what arrives while an answer is written. */
 export type Conversation = {
@@ -43,9 +49,18 @@ const discardWaiting = (entries: ChatEntry[]): ChatEntry[] =>
   );
 
 /** A message goes out, or the assistant goes on. A new message passes over changes that still wait. */
-export const asked = (c: Conversation, text: string | null): Conversation => ({
+export const asked = (
+  c: Conversation,
+  message: { text: string; files: AttachmentView[] } | null,
+): Conversation => ({
   ...c,
-  entries: text === null ? c.entries : [...discardWaiting(c.entries), { kind: "user", text }],
+  entries:
+    message === null
+      ? c.entries
+      : [
+          ...discardWaiting(c.entries),
+          { kind: "user", text: message.text, ...(message.files.length > 0 ? { files: message.files } : {}) },
+        ],
   working: true,
   error: null,
 });

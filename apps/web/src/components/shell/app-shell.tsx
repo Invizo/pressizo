@@ -81,6 +81,7 @@ export function AppShell({ context, children }: { context: ShellContext; childre
               csrfToken={context.csrfToken}
               timeZone={context.timeZone}
               visibleHrefs={context.visibleHrefs}
+              canUpload={context.canUpload}
             >
               <div className="flex min-h-dvh">
                 <aside

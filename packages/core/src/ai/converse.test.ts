@@ -91,6 +91,18 @@ describe.each(MODELS)("a conversation with tools at %s (%s)", (id, model) => {
     expect(JSON.stringify(sent())).toContain("Hi.");
   });
 
+  it("sends a picture beside the words", async () => {
+    const { text } = await talk(id, model, [
+      { role: "user", text: "What is this?", pictures: [{ mime: "image/jpeg", data: "QUJD" }] },
+    ]);
+    expect(text).toBe("Suggestion: What is this?");
+    const { content } = (sent().messages ?? sent().input).at(-1);
+    expect(content).toHaveLength(2);
+    expect(JSON.stringify(content)).toMatch(
+      /"data:image\/jpeg;base64,QUJD"|"media_type":"image\/jpeg","data":"QUJD"/,
+    );
+  });
+
   it("throws the Studio's own error when the provider refuses or breaks off", async () => {
     const hello: AgentMessage[] = [{ role: "user", text: "Hello again to you" }];
     await expect(talk(id, model, hello, "wrong")).rejects.toMatchObject({ kind: "invalid_key" });

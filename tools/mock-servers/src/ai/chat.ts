@@ -137,7 +137,7 @@ async function answerChat(ctx: Ctx, service: Service): Promise<void> {
     if (key === `sk-mock-${problem}`) return fail(ctx, service, problem);
   const { model, messages, stream, tools } = body<ChatBody>(ctx);
   const system = messages?.find((m) => m.role === "system")?.content;
-  const user = lastSaid(messages);
+  const user = Array.isArray(tools) ? turnOf(messages ?? []).said : lastSaid(messages);
   if (typeof model !== "string" || typeof user !== "string") return fail(ctx, service, "invalid");
   // Command Code serves Claude models only at /messages.
   if (

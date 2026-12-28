@@ -36,9 +36,10 @@ With `stream: true` the answer has status 200 and one JSON object per line: `{"t
 
 The assistant answers questions about the Studio and prepares changes in it, with the member's own key. Code: `packages/api/src/assistant/` (the turn, the card, the routes), `packages/core/src/assistant/` (what is stored), `converse` in `packages/core/src/ai/`, and `apps/web/src/components/assistant/`.
 
-- The provider gets the instruction, the operations the member may use, this chat, the address of the open page, and everything the assistant reads in the Studio to answer. The note under the field says so and names the provider.
+- The provider gets the instruction, the operations the member may use, this chat, the address of the open page, and everything the assistant reads in the Studio to answer. The menu of the models and an empty chat say so and name the provider.
 - `POST /api/assistant/messages` answers with one JSON object per line: `chat`, `text`, `step` (something was read), `changes` (cards to decide), and at the end `done` or `error`. `POST /api/assistant/changes` applies or discards.
 - An answer takes at most 12 rounds of asking and reading, with 20 calls each; a longer one stops and offers "Go on". One result is cut after 60,000 characters, a chat is full at 300,000. The limit of 20 requests a minute is shared with the writing help.
+- A message takes up to 6 files (`files`: `{"id"}` of something in Files, or `{"name", "text"}`), texts together up to 60,000 characters. A picture goes to the provider as a JPEG of at most 1300 px, the newest 6 of a chat with every request: `image` for Claude, `input_image` for OpenAI, `image_url` for the others. A video is only named. A model that refuses pictures is asked again without them and told that it cannot see them.
 - Chats are stored for their member alone and deleted 90 days after the last message.
 
 | Provider      | Tool call and result                        | What has to go back unchanged                           |
@@ -51,7 +52,7 @@ The assistant answers questions about the Studio and prepares changes in it, wit
 
 When a member goes on with another provider or model, the reasoning of the one before is left out. Not every model can use tools; its refusal is shown in the chat. Not verified with real keys.
 
-In the mock the message decides what the model does: a line `use <tool> <json>` calls a tool, `then` starts the next round, and `$id` and `$revision` stand for those of the last result.
+In the mock a model with "blind" in its name refuses pictures, and the message decides what the model does: a line `use <tool> <json>` calls a tool, `then` starts the next round, and `$id` and `$revision` stand for those of the last result.
 
 ## Ideas and outlines on the plan
 

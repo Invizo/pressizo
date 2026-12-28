@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@studio/core/ai/provider";
+import type { AgentMessage, AgentPicture } from "@studio/core/ai/provider";
 import type { AiProviderId } from "@studio/core/ai/catalogue";
 import { formatInZone } from "@studio/core/blog/time";
 import type { ChangeRow } from "@studio/core/assistant/store";
@@ -22,16 +22,30 @@ export const assistantInstruction = (timeZone: string): string =>
     "Do not make up facts, numbers, names or quotes. Say it when you do not know or when a tool failed, and why.",
     "When the request can mean very different things, ask one short question.",
     "Answer in the language the person writes in. Be brief: a few sentences or a short list. Markdown works, without images and tables. Link to an item by its page as a path: [title](/posts/ID) for a blog post, [first words](/compose?post=ID) for a social post. Do not show IDs otherwise.",
+    "A picture or video the person attaches is already in Files. Use its ID for a social post, and get_file for its address in a blog post. When a picture you can see has no description, offer to write one with describe_file.",
+    "Never write an em dash. Use a comma, a colon or a full stop.",
     "You cannot make or upload pictures, change settings, members or keys, or see the public website. Say where the person finds that: Settings, Team, Integrations or Files in the menu.",
   ].join("\n");
 
-const spokenMessage = (message: Extract<StoredMessage, { role: "user" }>, timeZone: string): string => {
+type Pictures = ReadonlyMap<string, AgentPicture>;
+type Said = Extract<StoredMessage, { role: "user" }>;
+
+const spokenMessage = (message: Said, timeZone: string, pictures: Pictures): string => {
+  const files = message.files ?? [];
   const facts = [
     `Now: ${formatInZone(new Date(message.at), timeZone, "EEEE d MMMM yyyy, HH:mm")} (${timeZone}).`,
     ...(message.page ? [`The person is on the page ${message.page}.`] : []),
     ...(message.mentions ?? []).map((m) => `"@${m.title}" is ${m.path}.`),
+    ...files.map((f) =>
+      f.kind === "text"
+        ? `The person attached the text file "${f.name}", which follows their message.`
+        : `The person attached the ${f.kind} "${f.name}" with the file ID ${f.id}.${pictures.has(f.id) ? "" : ` You cannot see this ${f.kind}.`}`,
+    ),
   ];
-  return `[${facts.join(" ")}]\n\n${message.text}`;
+  const texts = files.flatMap((f) =>
+    f.kind === "text" ? [`\n\n[Start of "${f.name}"]\n${f.text}\n[End of "${f.name}"]`] : [],
+  );
+  return `[${facts.join(" ")}]\n\n${message.text}${texts.join("")}`;
 };
 
 const NOT_YET = "The person has not decided yet.";
@@ -43,14 +57,32 @@ const NOT_YET = "The person has not decided yet.";
 export function messagesFor(
   stored: readonly StoredMessage[],
   changes: readonly ChangeRow[],
-  { provider, model, timeZone }: { provider: AiProviderId; model: string; timeZone: string },
+  {
+    provider,
+    model,
+    timeZone,
+    pictures = new Map(),
+  }: {
+    provider: AiProviderId;
+    model: string;
+    timeZone: string;
+    /** What the model gets to see, by the ID of the file. */
+    pictures?: Pictures;
+  },
 ): AgentMessage[] {
   const byId = new Map(changes.map((c) => [c.id, c]));
   const out: AgentMessage[] = [];
   let own = true;
   for (const message of stored) {
     if (message.role === "user") {
-      out.push({ role: "user", text: spokenMessage(message, timeZone) });
+      const seen = (message.files ?? []).flatMap((f) =>
+        f.kind === "text" ? [] : (pictures.get(f.id) ?? []),
+      );
+      out.push({
+        role: "user",
+        text: spokenMessage(message, timeZone, pictures),
+        ...(seen.length > 0 ? { pictures: seen } : {}),
+      });
     } else if (message.role === "assistant") {
       own = message.provider === provider && message.model === model && message.raw !== undefined;
       if (own || message.calls.length === 0)

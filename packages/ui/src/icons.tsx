@@ -117,6 +117,20 @@ export const CollapseIcon = (p: IconProps) => (
     <path d="M15.7 8.8h-4.5V4.3M11.2 8.8 16 4M4.3 11.2h4.5v4.5M8.8 11.2 4 16" />
   </Glyph>
 );
+/** The assistant's panel beside the page: a window with its right part marked. */
+export const SidePanelIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <rect x="3.5" y="4" width="13" height="12" rx="2.6" />
+    <path d="M12.6 7.2v5.6" />
+  </Glyph>
+);
+/** Copies the answer above it. */
+export const CopyIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <rect x="7.5" y="7.5" width="9" height="9" rx="1.8" />
+    <path d="M4.9 12.5h-.2a1.2 1.2 0 0 1-1.2-1.2V5.3a1.8 1.8 0 0 1 1.8-1.8h6a1.2 1.2 0 0 1 1.2 1.2v.2" />
+  </Glyph>
+);
 /** More options of one row. */
 export const MoreIcon = (p: IconProps) => (
   <Glyph {...p} strokeWidth={2.6}>

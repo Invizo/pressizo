@@ -6,6 +6,12 @@ import type { AiProviderId } from "../ai/catalogue";
 export const ASSISTANT_LIMITS = {
   textChars: 40_000,
   mentions: 10,
+  /** Files with one message. */
+  files: 6,
+  /** All attached texts of one message together. */
+  fileChars: 60_000,
+  /** The newest pictures of a chat go along with every question to the model, older ones only by name. */
+  pictures: 6,
   titleChars: 80,
   /** Everything said in one chat, as it is stored. Above it the person starts a new one. */
   chatChars: 300_000,
@@ -22,6 +28,13 @@ export const ASSISTANT_LIMITS = {
 /** Something of the Studio the person pointed at, by its page. */
 export type Mention = { title: string; path: string };
 
+/** What the person added to a message: a file of the library, or a text that was only read in the browser. */
+export type Attachment =
+  { kind: "image" | "video"; id: string; name: string } | { kind: "text"; name: string; text: string };
+/** The same as the chat shows it, without the text. */
+export type AttachmentView =
+  { kind: "image" | "video"; id: string; name: string } | { kind: "text"; name: string };
+
 /** One message as it is stored. Nothing in it is changed afterwards. */
 export type StoredMessage =
   | {
@@ -31,6 +44,7 @@ export type StoredMessage =
       page: string | null;
       at: string;
       mentions?: Mention[];
+      files?: Attachment[];
     }
   | {
       role: "assistant";
@@ -77,7 +91,7 @@ export type ChangeView = ChangeAbout & {
 };
 
 export type ChatEntry =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; files?: AttachmentView[] }
   | { kind: "assistant"; text: string; stopped: boolean }
   | { kind: "steps"; steps: string[] }
   | { kind: "changes"; changes: ChangeView[] };

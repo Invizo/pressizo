@@ -1,3 +1,4 @@
+import { nameFromAddress } from "../apps/add";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -151,5 +152,40 @@ describe("migration 0029: a permission for categories and tags", () => {
       "Site keeper": 1,
       Writer: 0,
     });
+  });
+});
+
+/** Migration 0032. The rule for new apps is nameFromAddress() in apps/add.ts; both must give the same names. */
+describe("migration 0032: names of apps that were web addresses", () => {
+  const typed = [
+    "https://example.com/my-app/",
+    "https://example.com/tools/stock_sync?a=1",
+    "http://www.example.org",
+    "https://example.net/",
+    "example.com",
+    "Shop https://example.com",
+  ];
+  let temp: TempDatabase;
+  beforeAll(async () => {
+    temp = await createTempDatabase();
+    await migrateUpTo(temp, 32);
+    for (const [i, name] of typed.entries())
+      await temp.sql`insert into apps (slug, name) values (${`app-${i}`}, ${name})`;
+    await runMigrations(temp.url);
+  });
+  afterAll(async () => temp?.drop());
+
+  it("gives them a name and leaves the others alone", async () => {
+    const rows = await temp.sql<{ name: string }[]>`select name from apps order by slug`;
+    const names = rows.map((r) => r.name);
+    expect(names).toEqual([
+      "My app",
+      "Stock sync",
+      "example.org",
+      "example.net",
+      "example.com",
+      "Shop https://example.com",
+    ]);
+    expect(typed.map(nameFromAddress)).toEqual(names);
   });
 });

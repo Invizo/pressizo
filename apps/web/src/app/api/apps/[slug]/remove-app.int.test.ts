@@ -40,3 +40,18 @@ describe("DELETE /api/apps/{slug}", () => {
     expect((await remove(owner, "shop")).status).toBe(404);
   });
 });
+
+describe("PATCH /api/apps/{slug}", () => {
+  const rename = async (who: SignedIn | null, slug: string, name: unknown) =>
+    (await import("./route")).PATCH(
+      fx.request(`/api/apps/${slug}`, who, { method: "PATCH", body: JSON.stringify({ name }) }),
+      { params: Promise.resolve({ slug }) },
+    );
+
+  it("renames for a member who may set up apps, inside their own apps", async () => {
+    expect((await rename(await fx.signIn("editor"), "full", "New")).status).toBe(403);
+    expect((await rename(await fx.signIn("admin", ["shop"]), "full", "New")).status).toBe(404);
+    const done = await rename(await fx.signIn("owner"), "full", "Full house");
+    expect([done.status, await done.json()]).toEqual([200, { slug: "full", name: "Full house" }]);
+  });
+});

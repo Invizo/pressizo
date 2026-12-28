@@ -36,7 +36,7 @@ export const storageText = {
   failed: "That did not work. Nothing was changed. Try again.",
   addApp: "Add site or product",
   addAppLabel: "Name of the site or product",
-  addAppHelp: "For example the name of your website.",
+  addAppHelp: "The name people know it by. A pasted web address becomes a name.",
   addingApp: "Adding",
   appAdded: (name: string) => `${name} was added.`,
   appsHelp: "Turn Blog and Social on or off for each one.",

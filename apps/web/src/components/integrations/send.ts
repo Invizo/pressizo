@@ -4,7 +4,7 @@ export async function send(
   path: string,
   csrfToken: string,
   body?: unknown,
-  method: "POST" | "DELETE" = "POST",
+  method: "POST" | "PATCH" | "DELETE" = "POST",
 ): Promise<SendResult> {
   try {
     const res = await fetch(path, {

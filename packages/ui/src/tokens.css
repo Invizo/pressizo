@@ -89,6 +89,9 @@
   --shadow-pop: var(--elevation-pop);
   --elevation-panel: 0 1px 2px rgb(1 43 58 / 0.05), 0 12px 32px rgb(1 43 58 / 0.07);
   --shadow-panel: var(--elevation-panel);
+  --elevation-field:
+    0 0 0 1px rgb(1 43 58 / 0.12), 0 1px 2px rgb(1 43 58 / 0.05), 0 6px 20px rgb(1 43 58 / 0.08);
+  --shadow-field: var(--elevation-field);
 
   /* The networks' own marks on Accounts, in their own colours. */
   --mark-x: #000000;
@@ -161,6 +164,7 @@
   --elevation-control: inset 0 0 0 1px #454444;
   --elevation-pop: 0 20px 20px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.1);
   --elevation-panel: inset 0 0 0 1px #2b2b2b;
+  --elevation-field: 0 0 0 1px #454444, 0 6px 20px rgb(0 0 0 / 0.4);
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 8 4.5 4.5L14.5 8'/%3E%3C/svg%3E");
 
   --mark-x: #ffffff;

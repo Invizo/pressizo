@@ -1,12 +1,12 @@
 "use client";
 
-import { AI_PROVIDERS } from "@studio/core/ai/catalogue";
 import { buttonClasses } from "@studio/ui";
 import Link from "next/link";
 import { useRef } from "react";
 import { assistantText as t } from "../../lib/assistant-text";
 import { useAssistant } from "./assistant";
 import { Composer } from "./composer";
+import { chipButton, Suggestions } from "./suggestions";
 
 /** On Home the assistant's field is part of the page. It makes room for the panel when that is open. */
 export function HomeAssistant() {
@@ -30,22 +30,19 @@ export function HomeAssistant() {
       </section>
     );
   return (
-    <section aria-label={t.homeLabel} className="grid gap-2">
-      <Composer
-        assistant={assistant}
-        field={field}
-        note={ai.model ? t.sees(AI_PROVIDERS[ai.provider].name) : t.modelNeeded}
-        onSend={assistant.ask}
-      />
+    <section aria-label={t.homeLabel} className="mx-auto grid w-full max-w-3xl gap-3">
+      <Composer assistant={assistant} field={field} onSend={assistant.ask} />
       {conversation.chat ? (
-        <button
-          type="button"
-          onClick={assistant.open}
-          className="w-fit px-2 text-left text-sm text-link underline underline-offset-2 hover:text-link-hover touch:min-h-tap"
-        >
+        <button type="button" onClick={assistant.open} className={`${chipButton} justify-self-center`}>
           {t.backToChat}: {conversation.chat.title}
         </button>
-      ) : null}
+      ) : (
+        <Suggestions
+          assistant={assistant}
+          field={field}
+          className="justify-center phone:-mx-3 phone:flex-nowrap phone:justify-start phone:overflow-x-auto phone:px-3 phone:py-1 phone:[&>li]:flex-none"
+        />
+      )}
     </section>
   );
 }

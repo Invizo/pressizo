@@ -133,3 +133,22 @@ describe("your website, on Integrations", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 });
+
+describe("renaming an app", () => {
+  it("sends the new name and says how the app is called now", async () => {
+    const calls = answer(200, { slug: "shop", name: "Corner shop" });
+    show([]);
+    await userEvent.click(screen.getByRole("button", { name: t.renameAppLabel("Shop") }));
+    const field = screen.getByLabelText<HTMLInputElement>(t.appName);
+    expect(field.value).toBe("Shop");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Corner shop{Enter}");
+    await screen.findByText(t.appRenamed("Corner shop"));
+    expect(calls).toHaveBeenCalledWith("/api/apps/shop", expect.objectContaining({ method: "PATCH" }));
+  });
+
+  it("is not offered where the repository says which apps there are", () => {
+    show(null);
+    expect(screen.queryByRole("button", { name: t.renameAppLabel("Shop") })).toBeNull();
+  });
+});

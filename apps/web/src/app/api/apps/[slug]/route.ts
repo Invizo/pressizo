@@ -1,4 +1,5 @@
 import { jsonResponse } from "@studio/core/auth/http";
+import { renameApp } from "@studio/core/apps/add";
 import { removeApp } from "@studio/core/apps/remove";
 import { setAppSwitch } from "@studio/core/apps/switches";
 import { db } from "@studio/core/db/client";
@@ -28,6 +29,17 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     socialEnabled: result.socialEnabled,
     showAuthors: result.showAuthors,
   });
+}
+
+/** Body { name }: another name for an app of a Studio that keeps its posts itself. */
+export async function PATCH(request: Request, { params }: Context): Promise<Response> {
+  const { slug } = await params;
+  const guard = await guardRequest(request, "workspace.apps", { app: slug });
+  if (!guard.ok) return guard.response;
+  const { name } = await readJsonBody(request);
+  const result = await renameApp(db(), appActor(guard.session, request), slug, name);
+  if (!result.ok) return jsonResponse(result.status, { error: result.code, message: result.message });
+  return jsonResponse(200, { slug: result.slug, name: result.name });
 }
 
 /** Takes an app that holds nothing out of the Studio. The answer names what it holds when there is something. */

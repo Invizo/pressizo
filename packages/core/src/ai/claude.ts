@@ -87,7 +87,19 @@ function objectOf(json: string): Record<string, unknown> {
 
 const messagesOf = (messages: readonly AgentMessage[], thinking: boolean) =>
   messages.map((message) => {
-    if (message.role === "user") return { role: "user", content: message.text };
+    if (message.role === "user")
+      return {
+        role: "user",
+        content: message.pictures?.length
+          ? [
+              ...message.pictures.map(({ mime, data }) => ({
+                type: "image",
+                source: { type: "base64", media_type: mime, data },
+              })),
+              { type: "text", text: message.text },
+            ]
+          : message.text,
+      };
     if (message.role === "results")
       return {
         role: "user",

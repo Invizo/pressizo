@@ -93,27 +93,28 @@ A 4px base with seven steps. Page padding is 24px on desktop and 12px to 16px on
 
 ## Radius
 
-Three radii, never a pill on a container, plus one larger radius for the sidebar panel alone. Small stays small so controls look like controls.
+Three radii, never a pill on a container, plus one larger radius for the two panels beside the page and what belongs to the chat. Small stays small so controls look like controls.
 
-| Token            | Value | Purpose                                                       |
-| ---------------- | ----- | ------------------------------------------------------------- |
-| `--radius-sm`    | 6px   | Tags, keyboard hints, inline chips inside a control.          |
-| `--radius-md`    | 8px   | Buttons, inputs, selects, badges, menu items.                 |
-| `--radius-lg`    | 12px  | Cards, dialogs and sheets: the containers.                    |
-| `--radius-panel` | 24px  | The floating sidebar panel only, as in the owner's reference. |
+| Token            | Value | Purpose                                                                                                                                                                                        |
+| ---------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--radius-sm`    | 6px   | Tags, keyboard hints, inline chips inside a control.                                                                                                                                           |
+| `--radius-md`    | 8px   | Buttons, inputs, selects, badges, menu items.                                                                                                                                                  |
+| `--radius-lg`    | 12px  | Cards, dialogs and sheets: the containers.                                                                                                                                                     |
+| `--radius-panel` | 24px  | The sidebar and the assistant's panel, the message field, the person's own words and the suggestions. A field of one row is round at this size, which sets it apart from the fields of a form. |
 
 ## Elevation
 
 Almost everything sits flat on the page. Only things that float above it get a shadow (R-12). Cards and buttons use an inset hairline instead of a drop shadow.
 
-| Token                                                                             | Purpose                                                                                                                                                                                                |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--shadow-card`                                                                   | Cards: a one-pixel inset edge plus a faint bottom line; the card is part of the page.                                                                                                                  |
-| `--shadow-control`                                                                | Buttons and quiet controls: an even inset edge and, in light, one pixel of lift, so they read as pressable without a heavy bottom line.                                                                |
-| `--shadow-pop`                                                                    | Dialogs, sheets, menus and toasts: the only drop shadow, because they cover the page.                                                                                                                  |
-| `--shadow-panel`                                                                  | The sidebar panel: a soft lift, because it stands off the page edge; in dark mode an inset edge instead.                                                                                               |
-| `--elevation-card`, `--elevation-control`, `--elevation-pop`, `--elevation-panel` | The value behind each shadow above, one for light and one for dark. Tailwind copies shadow values into its classes, so only a variable behind them can follow the theme.                               |
-| `--select-arrow`                                                                  | The small arrow in native dropdowns, one drawing for light and one for dark, because a background picture cannot take the text colour. It is the same shape as the arrow of the Studio's own dropdown. |
+| Token                                                                                                  | Purpose                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--shadow-card`                                                                                        | Cards: a one-pixel inset edge plus a faint bottom line; the card is part of the page.                                                                                                                  |
+| `--shadow-control`                                                                                     | Buttons and quiet controls: an even inset edge and, in light, one pixel of lift, so they read as pressable without a heavy bottom line.                                                                |
+| `--shadow-pop`                                                                                         | Dialogs, sheets, menus and toasts: the only drop shadow, because they cover the page.                                                                                                                  |
+| `--shadow-panel`                                                                                       | The sidebar panel: a soft lift, because it stands off the page edge; in dark mode an inset edge instead.                                                                                               |
+| `--shadow-field`                                                                                       | The assistant's message field: a hairline and a soft lift, because it stands over the end of the page and is no field of a form. In dark a lighter hairline does most of the work.                     |
+| `--elevation-card`, `--elevation-control`, `--elevation-pop`, `--elevation-panel`, `--elevation-field` | The value behind each shadow above, one for light and one for dark. Tailwind copies shadow values into its classes, so only a variable behind them can follow the theme.                               |
+| `--select-arrow`                                                                                       | The small arrow in native dropdowns, one drawing for light and one for dark, because a background picture cannot take the text colour. It is the same shape as the arrow of the Studio's own dropdown. |
 
 Backdrop blur is not used anywhere (R-10).
 
@@ -206,9 +207,12 @@ Reading this as: a guide for an Owner who has the network's developer portal ope
 
 Reading this as: a helper that stands beside the work, for the same small marketing team, in the arrangement of Shopify's Sidekick because the owner asked for it by name, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 
-- Closed it is one field at the foot of the page, 448 px wide and centred. It takes room at the end of the page, so it never lies on the last button for good. On Home it is a part of the page, above "Needs your attention".
+- Closed it is one row at the foot of the page, 512 px wide and centred: add, the words, send, a thin line, and the icon that opens the panel. What is sent from it opens the panel too. It takes room at the end of the page, so it never lies on the last button for good. On a touch screen it is one button, because the chat fills the screen there. On Home it is a part of the page, above "Needs your attention", with suggestions under it until there is a chat, on a phone in one row to swipe, so the page itself stays in view.
+- The field has no edge like the fields of a form, only a hairline and a soft shadow. With the focus it gets one line of 2 px in the colour of form borders, not a border and a ring: it has the focus most of the time, and the accent there would pull the eye off the answer. The model stands in it as quiet text, because it is a setting and not the next step.
+- Who gets to read the chat is said in the menu of the models, where the provider is chosen, and once in an empty chat. Under the field it was read at every message and then by nobody.
+- Files stand above the words as small chips, a picture with its picture. "Copy" is an icon: the answer above says what is copied, and the tooltip and the screen reader say the word.
 - Open it is a panel 384 px wide with the shape and shadow of the sidebar, so the page stands between the two. Under 1240 px there is no room for three columns and it lies over the right side of the page; on a phone it fills the window.
-- The accent is on Apply, or on "Start review" when several changes wait. The person's words stand in a tinted box on the right. The assistant's stand free on the left, without a picture, a name or a sparkle: it is a tool, not a person.
+- The accent is on Apply, or on "Start review" when several changes wait. The person's words stand in a grey box on the right, grey because the blue tint means hovered or selected. The assistant's stand free on the left, without a picture, a name or a sparkle: it is a tool, not a person.
 - What was read is a small grey line with a tick, so the person can see where an answer comes from.
 
 ## People and their pictures
@@ -225,7 +229,7 @@ Two belong to the figures on Home: a line that climbs and one that falls, in fro
 
 Two were added for the connection map on Integrations, where a tile without a picture would not read as a place: a repository (a bound book with a bookmark, drawn on the same grid) and GitHub's own mark, unchanged, from its Octicons set (MIT). The GitHub mark is not redrawn in our stroke, because a redrawn logo is a wrong logo, and it appears only where the Studio names its connection to GitHub.
 
-Five belong to the assistant: an arrow up (send), a square (stop), two arrows apart and two together (expand and collapse), and three dots (options of one chat). The first two stand in a round button in the field, the only round buttons with a colour, because that place has no room for a word; each has its name for screen readers.
+Seven belong to the assistant: an arrow up (send), a square (stop), two arrows apart and two together (expand and collapse), three dots (options of one chat), a window with its right part marked (opens the panel, which stands there) and two sheets (copy the answer above; the owner asked for the icon in place of the word). The first two stand in a round button in the field, the only round buttons with a colour, because that place has no room for a word; each has its name for screen readers.
 
 The bell stands in front of "Notifications" in the top bar. A phone has no room for that word beside the menu, search and theme buttons, so there the bell stands alone with the word as its accessible name and the unread count beside it.
 

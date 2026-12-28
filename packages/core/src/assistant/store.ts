@@ -235,7 +235,14 @@ export function viewOf(
   const byId = new Map(changes.map((c) => [c.id, c]));
   const entries: ChatEntry[] = [];
   for (const message of messages) {
-    if (message.role === "user") entries.push({ kind: "user", text: message.text });
+    if (message.role === "user")
+      entries.push({
+        kind: "user",
+        text: message.text,
+        ...(message.files
+          ? { files: message.files.map((f) => (f.kind === "text" ? { kind: f.kind, name: f.name } : f)) }
+          : {}),
+      });
     else if (message.role === "assistant") {
       if (message.text || message.stopped)
         entries.push({ kind: "assistant", text: message.text, stopped: message.stopped === true });

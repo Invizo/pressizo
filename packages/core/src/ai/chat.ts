@@ -30,7 +30,21 @@ type ChatAnswer = {
 
 const messagesOf = (messages: readonly AgentMessage[]): unknown[] =>
   messages.flatMap((message): unknown[] => {
-    if (message.role === "user") return [{ role: "user", content: message.text }];
+    if (message.role === "user")
+      return [
+        {
+          role: "user",
+          content: message.pictures?.length
+            ? [
+                { type: "text", text: message.text },
+                ...message.pictures.map(({ mime, data }) => ({
+                  type: "image_url",
+                  image_url: { url: `data:${mime};base64,${data}` },
+                })),
+              ]
+            : message.text,
+        },
+      ];
     if (message.role === "results")
       return message.results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.text }));
     return [message.raw ?? spoken(message.text, message.calls)];

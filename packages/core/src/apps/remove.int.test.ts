@@ -20,7 +20,7 @@ import type { GuardSession } from "../rbac/authorize";
 import { storeStorage } from "../site/storage";
 import { createWebsiteFixture, type WebsiteFixture } from "../website/testing";
 import { createWebsiteKey, endWebsiteKey } from "../website/keys";
-import { addApp } from "./add";
+import { addApp, renameApp } from "./add";
 import { lockApp } from "./lock";
 import { appHoldings, removeApp } from "./remove";
 import { setAppSwitch } from "./switches";
@@ -235,5 +235,30 @@ describe("bringing it back", () => {
     expect(await addApp(fx.auth.db, actor, "Shop")).toMatchObject({ ok: true, slug: "shop" });
     expect(await app()).toMatchObject({ removedAt: null, inSite: true, blogEnabled: true });
     expect(await addApp(fx.auth.db, actor, "Shop")).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("the name of an app", () => {
+  it("is taken from a pasted web address", async () => {
+    expect(await addApp(fx.auth.db, actor, "https://example.com/tools/stock-sync/")).toMatchObject({
+      ok: true,
+      slug: "stock-sync",
+      name: "Stock sync",
+    });
+    expect(await addApp(fx.auth.db, actor, "https://www.example.com")).toMatchObject({ name: "example.com" });
+  });
+
+  it("can be changed without changing the short name, and is not used twice", async () => {
+    expect(await renameApp(fx.auth.db, actor, "stock-sync", " StockSync ")).toEqual({
+      ok: true,
+      slug: "stock-sync",
+      name: "StockSync",
+    });
+    expect(await renameApp(fx.auth.db, actor, "example-com", "stocksync")).toMatchObject({ status: 409 });
+    expect(await addApp(fx.auth.db, actor, "stocksync")).toMatchObject({ ok: false, status: 409 });
+    expect(await renameApp(fx.auth.db, actor, "example-com", " ")).toMatchObject({ status: 422 });
+    expect(await renameApp(fx.auth.db, actor, "nothing", "Other")).toMatchObject({ status: 404 });
+    const [entry] = await fx.auth.db.select().from(activityLog).where(eq(activityLog.action, "app.renamed"));
+    expect(entry).toMatchObject({ appSlug: "stock-sync", targetLabel: "StockSync" });
   });
 });

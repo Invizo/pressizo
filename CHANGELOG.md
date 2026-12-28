@@ -3,6 +3,20 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.13
+
+- **A calmer assistant.** The message field is one round shape without a double frame. At the foot of the page you can write and send
+  at once, and the icon at its end opens the panel. The model is quiet text in the field, and its menu says who gets to read the
+  chat. "Copy" is an icon.
+- **Files for the assistant.** Paste a copied image, drop files on the field, or choose "Upload files" behind the plus. It takes
+  images, MP4 videos and text files (TXT, MD, CSV), six in one message. Images and videos also go into Files, so the assistant can
+  put them in a post. Not every model can see images; the assistant says so when yours cannot.
+- **Names instead of addresses.** An app that was added with a web address as its name now has a name: `https://example.com/my-app/`
+  becomes "My app". "Rename" on Integrations changes the name of an app whose posts are kept in the Studio. Links, keys and the
+  website API stay as they are.
+
+To update, back up first, then deploy again. The database changes once by itself: app names that are web addresses become names.
+
 ## 0.1.12
 
 - **An assistant on every page.** Ask it about your posts, or say what to do: "Write a social post about this blog post", "What goes

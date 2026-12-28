@@ -1,9 +1,10 @@
 "use client";
 
 import type { ChatEntry } from "@studio/core/assistant/types";
-import { Button, CheckIcon, LoadingState } from "@studio/ui";
+import { Button, CheckIcon, CopyIcon, LoadingState, Tooltip } from "@studio/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { assistantText as t } from "../../lib/assistant-text";
+import { AttachmentList } from "./attachment-list";
 import { ChangeCard } from "./change-card";
 import { countSteps, mayGoOn } from "./conversation";
 import { Markdown } from "./markdown";
@@ -93,11 +94,14 @@ function Entry({
 }) {
   if (entry.kind === "user")
     return (
-      <li className="grid">
-        <p className="m-0 max-w-[85%] justify-self-end whitespace-pre-wrap rounded-lg bg-pressed px-3 py-2 text-sm [overflow-wrap:anywhere]">
-          <span className="sr-only">{t.you}: </span>
-          {entry.text}
-        </p>
+      <li className="grid justify-items-end gap-1.5 pl-10">
+        <span className="sr-only">{t.you}: </span>
+        {entry.files ? <AttachmentList files={entry.files} className="justify-end" /> : null}
+        {entry.text ? (
+          <p className="m-0 whitespace-pre-wrap rounded-panel bg-neutral-bg px-4 py-2.5 text-sm [overflow-wrap:anywhere]">
+            {entry.text}
+          </p>
+        ) : null}
       </li>
     );
   if (entry.kind === "steps")
@@ -130,27 +134,35 @@ function Entry({
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [label, setLabel] = useState<string>(t.copy);
+  const [result, setResult] = useState<"copied" | "failed" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
     clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(text);
-      setLabel(t.copied);
+      setResult("copied");
     } catch {
-      setLabel(t.copyFailed);
+      setResult("failed");
     }
-    timer.current = setTimeout(() => setLabel(t.copy), 2500);
+    timer.current = setTimeout(() => setResult(null), 2500);
   }
   return (
-    <button
-      type="button"
-      aria-live="polite"
-      onClick={() => void copy()}
-      className="-ml-1.5 w-fit rounded-md px-1.5 py-0.5 text-xs text-text-2 hover:bg-hover hover:text-text touch:min-h-tap"
-    >
-      {label}
-    </button>
+    <div className="-ml-1.5 flex items-center gap-1 touch:-ml-3.5">
+      <Tooltip content={t.copy} side="bottom">
+        <button
+          type="button"
+          aria-label={t.copy}
+          onClick={() => void copy()}
+          className="grid size-7 flex-none place-items-center rounded-md text-text-2 hover:bg-hover hover:text-text active:bg-pressed touch:size-tap"
+        >
+          {result === "copied" ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+        </button>
+      </Tooltip>
+      {/* The check mark says it to the eye, so only a failure needs words on the screen. */}
+      <span role="status" className={result === "failed" ? "text-xs text-crit" : "sr-only"}>
+        {result === "copied" ? t.copied : result === "failed" ? t.copyFailed : ""}
+      </span>
+    </div>
   );
 }

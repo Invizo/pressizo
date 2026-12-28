@@ -21,7 +21,12 @@ import {
   viewOf,
   type ChatRow,
 } from "@studio/core/assistant/store";
-import { ASSISTANT_LIMITS, type AnswerLine, type StoredMessage } from "@studio/core/assistant/types";
+import {
+  ASSISTANT_LIMITS,
+  type AnswerLine,
+  type Attachment,
+  type StoredMessage,
+} from "@studio/core/assistant/types";
 import { jsonResponse } from "@studio/core/auth/http";
 import { setVia } from "@studio/core/logging/context";
 import { logger } from "@studio/core/logging/logger";
@@ -31,6 +36,7 @@ import { z } from "zod";
 import type { StudioDeps } from "../operation";
 import { assistantCaller, assistantOperations, titleOfOperation } from "./caller";
 import { decide, PASSED_OVER } from "./decide";
+import { attached } from "./files";
 import { mentionable } from "./mentions";
 import { answer, type Turn } from "./turn";
 
@@ -48,6 +54,8 @@ export const ASSISTANT_MESSAGES = {
   nothing: "There is nothing to go on with. Write a message.",
   invalid: "Nothing was sent. Reload the page and try again.",
   textTooLong: `Your message is too long: keep it under ${ASSISTANT_LIMITS.textChars.toLocaleString("en-US")} characters.`,
+  filesTooLong: `The attached texts are too long: keep them under ${ASSISTANT_LIMITS.fileChars.toLocaleString("en-US")} characters together.`,
+  fileGone: "An attached file is no longer in Files. Remove it from the message and try again.",
   failed: "Something went wrong. Try again.",
   goOn: "Go on where you stopped.",
 } as const;
@@ -77,6 +85,18 @@ const askSchema = z.object({
     .array(z.object({ title: z.string().trim().min(1).max(300), path }))
     .max(ASSISTANT_LIMITS.mentions)
     .default([]),
+  files: z
+    .array(
+      z.union([
+        z.object({ id: z.uuid() }),
+        z.object({
+          name: z.string().trim().min(1).max(200),
+          text: z.string().min(1).max(ASSISTANT_LIMITS.fileChars),
+        }),
+      ]),
+    )
+    .max(ASSISTANT_LIMITS.files)
+    .default([]),
   /** What the page named to the person: their text goes there or nowhere. */
   provider: z.enum(AI_PROVIDER_IDS),
   model: z.string().refine(isModelId),
@@ -98,6 +118,12 @@ export async function handleMessage(
         : ASSISTANT_MESSAGES.invalid,
     );
   const input = parsed.data;
+  const written = input.files.reduce((sum, f) => sum + ("text" in f ? f.text.length : 0), 0);
+  if (written > ASSISTANT_LIMITS.fileChars) return refused(422, "invalid", ASSISTANT_MESSAGES.filesTooLong);
+  const caller = assistantCaller(session, ip);
+  const files = await attached(studio, caller, input.files);
+  if (!files) return refused(422, "file_gone", ASSISTANT_MESSAGES.fileGone);
+  const said = input.text !== undefined || files.length > 0;
   const { db, now } = studio;
   const memberId = session.member.id;
   const key = await readKey(ai, memberId, input.provider);
@@ -117,15 +143,15 @@ export async function handleMessage(
     }
     chat = found;
   } else {
-    if (!input.text) return refused(422, "invalid", ASSISTANT_MESSAGES.nothing);
+    if (!said) return refused(422, "invalid", ASSISTANT_MESSAGES.nothing);
     const limit = await consume(db, LIMITS.aiSuggest, memberId, now());
     if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
-    chat = await startChat(db, memberId, input.text, now());
+    chat = await startChat(db, memberId, input.text ?? files[0]!.name, now());
   }
 
   let messages: StoredMessage[];
   try {
-    const ready = await prepare(studio, chat, input);
+    const ready = await prepare(studio, chat, { ...input, files });
     if (ready instanceof Response) {
       await releaseChat(db, chat.id);
       return ready;
@@ -136,7 +162,6 @@ export async function handleMessage(
     throw error;
   }
 
-  const caller = assistantCaller(session, ip);
   setVia(caller.via);
   const model = fixedModel(ai, input.provider) ?? input.model;
   const changes = await changesOf(db, chat.id);
@@ -170,7 +195,7 @@ export async function handleMessage(
 async function prepare(
   studio: StudioDeps,
   chat: ChatRow,
-  input: z.output<typeof askSchema>,
+  input: Omit<z.output<typeof askSchema>, "files"> & { files: Attachment[] },
 ): Promise<StoredMessage[] | Response> {
   const { db, now } = studio;
   await endBroken(db, chat.id, now());
@@ -182,7 +207,7 @@ async function prepare(
     changes.reduce((sum, c) => sum + (c.result?.length ?? 0), 0);
   if (said > ASSISTANT_LIMITS.chatChars) return refused(409, "too_long", ASSISTANT_MESSAGES.tooLong);
   let { text } = input;
-  if (!text) {
+  if (text === undefined && input.files.length === 0) {
     const next = nextOf(messages, changes);
     if (next !== "go_on")
       return refused(409, next, next === "decide" ? ASSISTANT_MESSAGES.decide : ASSISTANT_MESSAGES.nothing);
@@ -192,10 +217,11 @@ async function prepare(
   } else await discardChanges(db, chat.id, PASSED_OVER, now());
   const message: StoredMessage = {
     role: "user",
-    text,
+    text: text ?? "",
     page: input.page,
     at: now().toISOString(),
     ...(input.mentions.length > 0 ? { mentions: input.mentions } : {}),
+    ...(input.files.length > 0 ? { files: input.files } : {}),
   };
   await addMessages(db, chat.id, [message], now());
   return [...messages, message];

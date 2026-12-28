@@ -12,11 +12,24 @@ export type MockTurn = { said: string; step: number; result: string | null };
 type Item = Record<string, unknown>;
 const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value ?? ""));
 
+/** A person's words, alone or beside pictures. Undefined for the results of tools, which Claude sends as a user too. */
+export function wordsOf(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  const part = Array.isArray(content)
+    ? (content as Item[]).find((p) => p.type === "text" || p.type === "input_text")
+    : undefined;
+  return typeof part?.text === "string" ? part.text : undefined;
+}
+
+/** Whether a picture is in the conversation. A model with "blind" in its name refuses one, as real ones do. */
+export const refusesPicture = (model: unknown, messages: readonly unknown[]): boolean =>
+  /blind/.test(String(model)) && /"type":"(?:image|image_url|input_image)"/.test(JSON.stringify(messages));
+
 /** Reads the messages of any of the three formats: Claude's, OpenAI's items, and the chat API's. */
 export function turnOf(messages: readonly unknown[]): MockTurn {
   const items = messages as readonly Item[];
-  const start = items.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
-  const turn: MockTurn = { said: text(items[start]?.content), step: 0, result: null };
+  const start = items.findLastIndex((m) => m.role === "user" && wordsOf(m.content) !== undefined);
+  const turn: MockTurn = { said: wordsOf(items[start]?.content) ?? "", step: 0, result: null };
   let calling = false;
   for (const item of items.slice(start + 1)) {
     const parts = Array.isArray(item.content) ? (item.content as Item[]) : [];

@@ -9,6 +9,7 @@ import { markerColour } from "../../lib/apps";
 import { integrationsText as t } from "../../lib/integrations-text";
 import { TermsRow } from "./terms-row";
 import { RemoveApp } from "./remove-app";
+import { RenameApp } from "./rename-app";
 import { send } from "./send";
 
 export type AppView = {
@@ -89,7 +90,12 @@ export function AppCard({
         />
         <p className="min-w-0 flex-1 font-display text-md font-strong [overflow-wrap:anywhere]">{app.name}</p>
         {app.inSite ? null : <Badge tone="warn">{t.appGone}</Badge>}
-        {app.holds ? <RemoveApp app={app} holds={app.holds} csrfToken={csrfToken} /> : null}
+        {app.holds ? (
+          <div className="flex flex-none gap-2">
+            {app.inSite ? <RenameApp app={app} csrfToken={csrfToken} /> : null}
+            <RemoveApp app={app} holds={app.holds} csrfToken={csrfToken} />
+          </div>
+        ) : null}
       </div>
       {SWITCHES.map(({ key, label, help }) => {
         const id = `app-${app.slug}-${key}`;

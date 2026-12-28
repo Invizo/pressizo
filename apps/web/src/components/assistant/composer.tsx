@@ -1,5 +1,6 @@
 "use client";
 
+import { AI_PROVIDERS } from "@studio/core/ai/catalogue";
 import { ASSISTANT_LIMITS, type Mention } from "@studio/core/assistant/types";
 import {
   ArrowUpIcon,
@@ -12,16 +13,31 @@ import {
   PlusIcon,
   StopIcon,
 } from "@studio/ui";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { aiText } from "../../lib/ai-text";
 import { assistantText as t } from "../../lib/assistant-text";
 import { ModelPicker } from "../ai/model-picker";
 import type { Assistant } from "./assistant";
+import { AttachmentList } from "./attachment-list";
 import { call } from "./stream";
-import type { Outgoing } from "./use-conversation";
+import { NOTHING, type Outgoing } from "./use-conversation";
 
 export type MentionItem = Mention & { kind: "blog" | "social" };
 const SEARCH_MS = 200;
+
+export const roundButton =
+  "grid size-8 flex-none place-items-center rounded-full text-text-2 hover:bg-hover hover:text-text data-[state=open]:bg-hover touch:size-tap";
+
+const nameOf = (message: Outgoing) => message.text || message.files.map((file) => file.name).join(", ");
 
 /** The words after an "@" right before the cursor, or null when nobody is mentioning anything. */
 export function mentionAt(text: string, caret: number): { from: number; search: string } | null {
@@ -33,20 +49,28 @@ export function mentionAt(text: string, caret: number): { from: number; search: 
 export function Composer({
   assistant,
   field,
-  note,
+  bar,
   onSend,
 }: {
   assistant: Assistant;
   field: RefObject<HTMLTextAreaElement | null>;
-  note: string;
+  /** Puts all in one row, with this at its end. */
+  bar?: ReactNode;
   onSend: (message: Outgoing) => void;
 }) {
-  const { ai, draft, setDraft, conversation } = assistant;
+  const { ai, draft, setDraft, attachments, conversation } = assistant;
   const id = useId();
+  const picker = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
   const { working, queue, next } = conversation;
   const text = draft.text.trim();
   const tooLong = text.length > ASSISTANT_LIMITS.textChars;
-  const ready = text !== "" && !tooLong && ai.model !== null && !conversation.elsewhere;
+  const ready =
+    (text !== "" || draft.files.length > 0) &&
+    attachments.uploading.length === 0 &&
+    !tooLong &&
+    ai.model !== null &&
+    !conversation.elsewhere;
   const mention = useMentions(draft.text, field);
 
   /** Send and Stop take each other's place, so the keyboard goes on in the field. Not on a phone: it would open. */
@@ -57,8 +81,10 @@ export function Composer({
   function send() {
     if (!ready) return;
     const mentions = draft.mentions.filter((m) => text.includes(`@${m.title}`));
-    setDraft({ text: "", mentions: [] });
-    onSend({ text, mentions });
+    const { files } = draft;
+    setDraft(NOTHING);
+    attachments.sent();
+    onSend({ text, mentions, files });
     toField();
   }
 
@@ -68,6 +94,7 @@ export function Composer({
     const caret = at.from + item.title.length + 2;
     const rest = draft.text.slice(at.from + at.search.length + 1);
     setDraft({
+      ...draft,
       text: `${draft.text.slice(0, at.from)}@${item.title} ${rest.trimStart()}`,
       mentions: [
         ...draft.mentions.filter((m) => m.path !== item.path),
@@ -90,6 +117,15 @@ export function Composer({
       field.current?.setSelectionRange(next.length, next.length);
       mention.read();
     });
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...event.clipboardData.files];
+    // A copied file also brings its name as text, and a copied part of a document a picture of itself.
+    const words = event.clipboardData.getData("text/plain").trim();
+    if (files.length === 0 || (words && !files.some((file) => words.includes(file.name)))) return;
+    event.preventDefault();
+    attachments.add(files);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -115,6 +151,93 @@ export function Composer({
     send();
   }
 
+  const uploadLabel = attachments.canUpload ? t.upload : t.uploadText;
+  const problems = [
+    tooLong ? t.tooLong(ASSISTANT_LIMITS.textChars) : null,
+    attachments.problem,
+    ai.error ? aiText.modelNotSaved(ai.error) : null,
+  ].filter((problem) => problem !== null);
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={t.more} className={roundButton}>
+        <PlusIcon size={18} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DropdownMenuItem onSelect={() => picker.current?.click()}>{uploadLabel}</DropdownMenuItem>
+        {attachments.canUpload ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              toField();
+              void attachments.paste();
+            }}
+          >
+            {t.pasteImage}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem onSelect={startMention}>{t.mention}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const words = (
+    <>
+      <label htmlFor={`${id}-text`} className="sr-only">
+        {t.message}
+      </label>
+      <textarea
+        id={`${id}-text`}
+        ref={field}
+        rows={1}
+        value={draft.text}
+        placeholder={t.placeholder}
+        aria-describedby={ai.model ? undefined : `${id}-note`}
+        aria-autocomplete="list"
+        aria-controls={mention.items.length > 0 ? `${id}-mentions` : undefined}
+        aria-activedescendant={mention.items.length > 0 ? `${id}-m${mention.active}` : undefined}
+        onChange={(e) => {
+          setDraft({ ...draft, text: e.target.value });
+          mention.read();
+        }}
+        onSelect={mention.read}
+        onBlur={mention.close}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+        className={cn(
+          "field-sizing-content max-h-48 w-full min-w-0 resize-none border-0 bg-transparent text-sm text-text outline-none placeholder:text-text-2 touch:text-base",
+          bar ? "min-h-8 flex-1 px-1 py-1.5" : "min-h-10 px-2.5 py-2",
+        )}
+      />
+    </>
+  );
+  const action =
+    working && !text && draft.files.length === 0 ? (
+      <button
+        key="stop"
+        type="button"
+        aria-label={t.stop}
+        onClick={(e) => {
+          // The second click of a double click on Send.
+          if (e.detail > 1) return;
+          conversation.stop();
+          toField();
+        }}
+        className="grid size-8 flex-none place-items-center rounded-full bg-primary text-on-primary hover:bg-primary-hover touch:size-tap"
+      >
+        <StopIcon size={16} />
+      </button>
+    ) : (
+      <button
+        key="send"
+        type="button"
+        aria-label={t.send}
+        disabled={!ready}
+        onClick={send}
+        className="grid size-8 flex-none place-items-center rounded-full bg-primary text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-neutral-bg disabled:text-text-2 touch:size-tap"
+      >
+        <ArrowUpIcon size={18} />
+      </button>
+    );
+
   return (
     <div className="grid gap-2">
       {queue.length > 0 ? (
@@ -126,11 +249,11 @@ export function Composer({
             >
               <span className="min-w-0 flex-1 truncate">
                 {next === "decide" ? t.queuedAfter : t.queued}:{" "}
-                <span className="text-text">{message.text}</span>
+                <span className="text-text">{nameOf(message)}</span>
               </span>
               <button
                 type="button"
-                aria-label={t.unqueue(message.text)}
+                aria-label={t.unqueue(nameOf(message))}
                 onClick={() => conversation.unqueue(i)}
                 className="grid size-7 flex-none place-items-center rounded-md hover:bg-hover hover:text-text touch:size-tap"
               >
@@ -173,91 +296,83 @@ export function Composer({
             )}
           </div>
         ) : null}
-        <div className="grid gap-1 rounded-panel border border-input-border bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus">
-          <label htmlFor={`${id}-text`} className="sr-only">
-            {t.message}
-          </label>
-          <textarea
-            id={`${id}-text`}
-            ref={field}
-            rows={1}
-            value={draft.text}
-            placeholder={t.placeholder}
-            aria-describedby={`${id}-note`}
-            aria-autocomplete="list"
-            aria-controls={mention.items.length > 0 ? `${id}-mentions` : undefined}
-            aria-activedescendant={mention.items.length > 0 ? `${id}-m${mention.active}` : undefined}
-            onChange={(e) => {
-              setDraft({ ...draft, text: e.target.value });
-              mention.read();
+        <div
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={() => setDropping(false)}
+          onDrop={(event) => {
+            setDropping(false);
+            if (event.dataTransfer.files.length === 0) return;
+            event.preventDefault();
+            attachments.add([...event.dataTransfer.files]);
+          }}
+          className={cn(
+            "grid gap-1 rounded-panel p-2 shadow-field outline-input-border -outline-offset-1 has-[textarea:focus-visible]:outline-2",
+            dropping ? "bg-hover outline-2" : "bg-surface",
+          )}
+        >
+          <AttachmentList
+            files={draft.files}
+            uploading={attachments.uploading}
+            onRemove={(i) => {
+              attachments.remove(i);
+              toField();
             }}
-            onSelect={mention.read}
-            onBlur={mention.close}
-            onKeyDown={onKeyDown}
-            className="field-sizing-content max-h-48 min-h-9 w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm text-text outline-none placeholder:text-text-2 touch:text-base"
+            onCancel={attachments.cancel}
+            className="px-1 pt-1"
           />
-          <div className="flex items-center gap-1.5">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={t.more}
-                className="grid size-8 flex-none place-items-center rounded-full text-text-2 hover:bg-hover hover:text-text touch:size-tap"
-              >
-                <PlusIcon size={18} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                side="top"
-                onCloseAutoFocus={(event) => event.preventDefault()}
-              >
-                <DropdownMenuItem onSelect={startMention}>{t.mention}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div className="mr-auto min-w-0">
-              <ModelPicker ai={ai} />
+          {problems.map((problem) => (
+            <p key={problem} role="alert" className="px-2 pt-1 text-xs font-medium text-crit">
+              {problem}
+            </p>
+          ))}
+          {bar ? (
+            <div className="flex items-end gap-1">
+              {menu}
+              {words}
+              {action}
+              <div className="ml-1 flex-none border-l border-border pl-2">{bar}</div>
             </div>
-            {working && !text ? (
-              <button
-                key="stop"
-                type="button"
-                aria-label={t.stop}
-                onClick={(e) => {
-                  // The second click of a double click on Send.
-                  if (e.detail > 1) return;
-                  conversation.stop();
-                  toField();
-                }}
-                className="grid size-8 flex-none place-items-center rounded-full bg-primary text-on-primary hover:bg-primary-hover touch:size-tap"
-              >
-                <StopIcon size={16} />
-              </button>
-            ) : (
-              <button
-                key="send"
-                type="button"
-                aria-label={t.send}
-                disabled={!ready}
-                onClick={send}
-                className="grid size-8 flex-none place-items-center rounded-full bg-primary text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-neutral-bg disabled:text-text-2 touch:size-tap"
-              >
-                <ArrowUpIcon size={18} />
-              </button>
-            )}
-          </div>
+          ) : (
+            <>
+              {words}
+              <div className="flex items-center gap-1">
+                {menu}
+                <div className="mr-auto min-w-0">
+                  <ModelPicker
+                    ai={ai}
+                    quiet
+                    note={ai.provider && ai.model ? t.sees(AI_PROVIDERS[ai.provider].name) : undefined}
+                  />
+                </div>
+                {action}
+              </div>
+            </>
+          )}
         </div>
       </div>
-      {tooLong ? (
-        <p role="alert" className="px-2 text-xs font-medium text-crit">
-          {t.tooLong(ASSISTANT_LIMITS.textChars)}
+      {ai.model ? null : (
+        <p id={`${id}-note`} className="px-3 text-xs text-text-2">
+          {t.modelNeeded}
         </p>
-      ) : null}
-      {ai.error ? (
-        <p role="alert" className="px-2 text-xs font-medium text-crit">
-          {aiText.modelNotSaved(ai.error)}
-        </p>
-      ) : null}
-      <p id={`${id}-note`} className="px-2 text-xs text-text-2">
-        {note}
-      </p>
+      )}
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label={uploadLabel}
+        accept={attachments.accept}
+        onChange={(event) => {
+          attachments.add([...(event.target.files ?? [])]);
+          // So that the same file can be chosen again after it was removed.
+          event.target.value = "";
+          toField();
+        }}
+      />
     </div>
   );
 }
