@@ -149,6 +149,7 @@ describe("attention list", () => {
             lastFour: "7Qm2",
             perMinute: 60,
             expiresAt: new Date(now + ends * day),
+            createdAt: new Date(now + (ends - 90) * day),
             lastUsedAt: used === null ? null : new Date(now - used * day),
           })
           .returning({ id: websiteKeys.id })

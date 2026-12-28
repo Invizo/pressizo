@@ -7,6 +7,7 @@ import { TEST_SECRET } from "../testing/auth-fixture";
 import { newWebsiteState } from "./guard";
 import { answerPosts } from "./http";
 import {
+  countWorkingKeys,
   createWebsiteKey,
   endWebsiteKey,
   findWebsiteKey,
@@ -61,6 +62,8 @@ describe("making a key", () => {
     [{ perMinute: 121 }, "perMinute"],
     [{ days: 366 }, "days"],
     [{ days: 0 }, "days"],
+    [{ days: undefined }, "days"],
+    [{ days: "never" }, "days"],
   ])("refuses %j and names the field", async (wrong, field) => {
     const before = await fx.auth.db.$count(websiteKeys);
     const result = await createWebsiteKey({ ...fx.auth.deps, db: fx.auth.db }, fx.owner, {
@@ -116,6 +119,20 @@ describe("ending and pausing", () => {
     expect(await find(key, later)).toBeNull();
     const listed = await listWebsiteKeys({ db: fx.auth.db, now: () => later });
     expect(listed.find((k) => k.id === id)).toMatchObject({ expired: true, lastUsedAt: null });
+  });
+
+  it("lets a key without a last day work until it is ended", async () => {
+    const { id, key } = await fx.makeKey("shop", { days: null });
+    const later = new Date(fx.auth.clock.now.getTime() + 20 * 365 * 86_400_000);
+    expect(await find(key, later)).toEqual({ id, app: "shop", perMinute: 120, paused: false });
+    const listed = await listWebsiteKeys({ db: fx.auth.db, now: () => later });
+    expect(listed.find((k) => k.id === id)).toMatchObject({ expired: false, expiresAt: null });
+    expect(await countWorkingKeys(fx.auth.db, later, "shop")).toBe(1);
+    const [made] = (await log()).filter((r) => r.targetId === id);
+    expect(made!.details).toEqual({ perMinute: 120, endsAt: null });
+    await endWebsiteKey(fx.auth.deps, fx.owner, id);
+    expect(await find(key)).toBeNull();
+    expect(await countWorkingKeys(fx.auth.db, later, "shop")).toBe(0);
   });
 
   it("pauses and resumes without touching keys, and logs each once", async () => {

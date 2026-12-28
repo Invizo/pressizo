@@ -1,5 +1,6 @@
 "use client";
 
+import { remindDays } from "@studio/core/website/remind";
 import { Button, Dialog, DialogClose, DialogContent, Field, Input, Select } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
@@ -9,7 +10,8 @@ import { CopyText } from "../tools/copy-text";
 import type { AppOption } from "../tools/tokens";
 
 const LIMITS = [60, 120, 600] as const;
-const DAYS = [90, 365] as const;
+const DAYS = [30, 90] as const;
+const NEVER = "never";
 
 const lastDay = (days: number, timeZone: string): string =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone }).format(
@@ -40,7 +42,7 @@ export function CreateKey({
 }) {
   const router = useRouter();
   const formId = useId();
-  const start = { name: "", app: apps[0]?.slug ?? "", perMinute: "120", days: "365" };
+  const start = { name: "", app: apps[0]?.slug ?? "", perMinute: "120", days: "90" };
   const [form, setForm] = useState(start);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ field: string | undefined; message: string } | null>(null);
@@ -58,7 +60,7 @@ export function CreateKey({
       name: form.name,
       app,
       perMinute: Number(form.perMinute),
-      days: Number(form.days),
+      days: form.days === NEVER ? null : Number(form.days),
     });
     setBusy(false);
     if (!result.ok) {
@@ -142,9 +144,17 @@ export function CreateKey({
                   onValueChange={(perMinute) => setForm({ ...form, perMinute })}
                 />
               </Field>
-              <Field id="website-key-days" label={t.daysLabel} help={t.daysHelp} error={errorOf("days")}>
+              <Field
+                id="website-key-days"
+                label={t.daysLabel}
+                help={form.days === NEVER ? t.daysHelpNever : t.daysHelp(remindDays(Number(form.days)))}
+                error={errorOf("days")}
+              >
                 <Select
-                  options={DAYS.map((n) => ({ value: String(n), label: t.days(n, lastDay(n, timeZone)) }))}
+                  options={[
+                    ...DAYS.map((n) => ({ value: String(n), label: t.days(n, lastDay(n, timeZone)) })),
+                    { value: NEVER, label: t.neverEnds },
+                  ]}
                   value={form.days}
                   onValueChange={(days) => setForm({ ...form, days })}
                 />

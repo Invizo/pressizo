@@ -108,7 +108,7 @@ async function ownersPart(
         ...k.numbers,
         busy: isBusy(k),
         perMinute: k.perMinute,
-        ends: day.format(k.expiresAt),
+        ends: k.expiresAt && day.format(k.expiresAt),
         expired: k.expired,
       }))}
       paused={paused}

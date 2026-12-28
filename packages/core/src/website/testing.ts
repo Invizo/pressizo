@@ -17,7 +17,7 @@ export type WebsiteFixture = {
   files: Map<string, Buffer>;
   makeKey: (
     app?: string,
-    more?: { perMinute?: number; days?: number; name?: string },
+    more?: { perMinute?: number; days?: number | null; name?: string },
   ) => Promise<{ id: string; key: string }>;
   addPost: (values: Partial<typeof posts.$inferInsert> & { slug: string }) => Promise<string>;
   changePost: (id: string, values: Partial<typeof posts.$inferInsert>) => Promise<void>;
@@ -58,7 +58,14 @@ export async function createWebsiteFixture(): Promise<WebsiteFixture> {
       state: newWebsiteState(),
       now,
     },
-    async makeKey(app = "shop", { perMinute = 120, days = 90, name = "Website" } = {}) {
+    async makeKey(
+      app = "shop",
+      {
+        perMinute = 120,
+        days = 90,
+        name = "Website",
+      }: { perMinute?: number; days?: number | null; name?: string } = {},
+    ) {
       const made = await createWebsiteKey({ db, secret: TEST_SECRET, appUrl: TEST_APP_URL, now }, owner, {
         name,
         app,

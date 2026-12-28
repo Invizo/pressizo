@@ -938,7 +938,8 @@ export const websiteKeys = pgTable(
     lastFour: text("last_four").notNull(),
     /** Requests a minute. */
     perMinute: integer("per_minute").notNull(),
-    expiresAt: at("expires_at").notNull(),
+    /** null for a key that works until an Owner ends it. */
+    expiresAt: at("expires_at"),
     lastUsedAt: at("last_used_at"),
     /** Ended by an Owner. Never cleared again. */
     endedAt: at("ended_at"),

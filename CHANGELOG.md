@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.8
+
+- **How long a website's key works.** A new key works 30 days, 90 days or until you end it ("Never ends"); one year is no longer
+  offered. Keys that exist keep their last day. Home reminds you 30 days before the end, and 7 days before for a key made for
+  30 days.
+- **The hand cursor in menus.** Items that choose one of a list, such as the websites in the sidebar and the themes, show it like
+  every other item.
+
+To update, back up first, then deploy again. The database changes once by itself: the last day of a key may now be empty.
+
 ## 0.1.7
 
 - **API & MCP shows the website chosen in the sidebar.** "Your website" lists the keys of that website, creates keys for it and

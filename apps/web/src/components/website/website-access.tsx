@@ -24,7 +24,8 @@ export type KeyRow = {
   /** Refused so often in the last hour that an Owner should look. */
   busy: boolean;
   perMinute: number;
-  ends: string;
+  /** null for a key without a last day. */
+  ends: string | null;
   expired: boolean;
 };
 
@@ -201,7 +202,7 @@ export function WebsiteAccess({
                   </span>
                 </Fact>
                 <Fact label={t.limit}>{t.perMinute(r.perMinute)}</Fact>
-                <Fact label={t.ends}>{r.ends}</Fact>
+                <Fact label={t.ends}>{r.ends ?? t.neverEnds}</Fact>
               </dl>
               <EndAccess
                 words={{

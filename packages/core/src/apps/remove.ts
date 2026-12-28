@@ -16,6 +16,7 @@ import {
   writingSkills,
 } from "../db/schema";
 import { keptInStudio } from "../site/storage";
+import { keyWorks } from "../website/keys";
 import type { Holding } from "./holdings";
 import type { SwitchActor } from "./switches";
 
@@ -42,12 +43,7 @@ export async function appHoldings(
     ["ideas", ideas, ideas.appSlug, undefined],
     ["skills", writingSkills, writingSkills.appSlug, undefined],
     ["accounts", socialAccountApps, socialAccountApps.appSlug, undefined],
-    [
-      "keys",
-      websiteKeys,
-      websiteKeys.appSlug,
-      and(isNull(websiteKeys.endedAt), gt(websiteKeys.expiresAt, now)),
-    ],
+    ["keys", websiteKeys, websiteKeys.appSlug, keyWorks(now)],
   ];
   const held = new Map<string, Holding[]>();
   for (const [kind, table, app, where] of parts) {

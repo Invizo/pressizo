@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { record } from "../activity/record";
 import { lockApp } from "../apps/lock";
 import { hmac, randomToken, safeEqual } from "../auth/hash";
@@ -73,7 +73,8 @@ export type KeyView = {
   lastFour: string;
   perMinute: number;
   createdAt: Date;
-  expiresAt: Date;
+  /** null for a key without a last day. */
+  expiresAt: Date | null;
   lastUsedAt: Date | null;
   /** Past its last day. Only an Owner's "End key" takes it off the list. */
   expired: boolean;
@@ -87,7 +88,11 @@ const about = (actor: ToolActor) => ({
   ip: actor.ip,
 });
 
-/** The caller has checked "workspace.setup". */
+/** Keys that nobody has ended and that have no last day or are not past it. */
+export const keyWorks = (now: Date) =>
+  and(isNull(websiteKeys.endedAt), or(isNull(websiteKeys.expiresAt), gt(websiteKeys.expiresAt, now)));
+
+/** The caller has checked "workspace.setup". `days: null` makes a key without a last day; leaving it out is refused. */
 export async function createWebsiteKey(
   deps: KeyDeps,
   actor: ToolActor,
@@ -106,15 +111,15 @@ export async function createWebsiteKey(
   if (!name.ok) return refuse("name", name.message);
   const perMinute = REQUESTS_A_MINUTE.find((n) => n === input.perMinute);
   if (!perMinute) return refuse("perMinute", KEY_MESSAGES.perMinute);
-  const days = checkDays(input.days);
-  if (!days.ok) return refuse("days", days.message);
+  const days = input.days === null ? null : checkDays(input.days);
+  if (days && !days.ok) return refuse("days", days.message);
   if (typeof input.app !== "string") return refuse("app", KEY_MESSAGES.app);
   const slug = input.app;
   const at = nowOf(deps);
   const key = makeKey(deps.secret);
   return deps.db.transaction(async (tx) => {
     if (!(await lockApp(tx, slug))) return refuse("app", KEY_MESSAGES.app);
-    const expiresAt = new Date(at.getTime() + days.value * DAY_MS);
+    const expiresAt = days && new Date(at.getTime() + days.value * DAY_MS);
     const [made] = await tx
       .insert(websiteKeys)
       .values({
@@ -135,7 +140,7 @@ export async function createWebsiteKey(
       targetId: made!.id,
       targetLabel: name.value,
       appSlug: slug,
-      details: { perMinute, endsAt: expiresAt.toISOString() },
+      details: { perMinute, endsAt: expiresAt?.toISOString() ?? null },
     });
     return { ok: true, id: made!.id, name: name.value, key } as const;
   });
@@ -165,7 +170,7 @@ export async function listWebsiteKeys(deps: Pick<KeyDeps, "db" | "now">): Promis
     createdAt: k.createdAt,
     expiresAt: k.expiresAt,
     lastUsedAt: k.lastUsedAt,
-    expired: k.expiresAt <= at,
+    expired: k.expiresAt !== null && k.expiresAt <= at,
     numbers: numbers.get(k.id) ?? { answered: 0, refused: 0, refusedLastHour: 0 },
   }));
 }
@@ -174,11 +179,7 @@ export async function listWebsiteKeys(deps: Pick<KeyDeps, "db" | "now">): Promis
 export async function countWorkingKeys(db: Pick<Db, "$count">, now: Date, app?: string): Promise<number> {
   return db.$count(
     websiteKeys,
-    and(
-      isNull(websiteKeys.endedAt),
-      gt(websiteKeys.expiresAt, now),
-      app === undefined ? undefined : eq(websiteKeys.appSlug, app),
-    ),
+    and(keyWorks(now), app === undefined ? undefined : eq(websiteKeys.appSlug, app)),
   );
 }
 
@@ -256,11 +257,9 @@ export async function findWebsiteKey(
       id: websiteKeys.id,
       app: websiteKeys.appSlug,
       perMinute: websiteKeys.perMinute,
-      expiresAt: websiteKeys.expiresAt,
       paused: pausedValue,
     })
     .from(websiteKeys)
-    .where(and(eq(websiteKeys.keyHash, hash), isNull(websiteKeys.endedAt)));
-  if (!row || row.expiresAt <= now) return null;
-  return { id: row.id, app: row.app, perMinute: row.perMinute, paused: row.paused };
+    .where(and(eq(websiteKeys.keyHash, hash), keyWorks(now)));
+  return row ?? null;
 }

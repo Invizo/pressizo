@@ -282,6 +282,7 @@ test.describe("sidebar", () => {
     const menu = page.getByRole("menu");
     await expect(menu).toContainText("No apps yet");
     await expect(menu.getByRole("menuitem", { name: "Open Integrations" })).toBeVisible();
+    await expect(menu.getByRole("menuitemradio", { name: "All apps" })).toHaveCSS("cursor", "pointer");
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
   });

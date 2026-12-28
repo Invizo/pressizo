@@ -216,6 +216,39 @@ describe("making a key", () => {
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ app: "notes" }));
   });
 
+  it("lasts 30 days, 90 days or until it is ended, and says when Home reminds of it", async () => {
+    const user = userEvent.setup();
+    show();
+    answer = { status: 400, body: { message: "Give the key a name.", field: "name" } };
+    await press(t.create);
+    const menu = () => screen.getByRole("combobox", { name: t.daysLabel });
+    const choose = async (name: RegExp | string) => {
+      await user.click(menu());
+      await user.click(screen.getByRole("option", { name }));
+    };
+    expect(menu().textContent).toMatch(/\(90 days\)$/);
+    expect(screen.getByText(t.daysHelp(30))).toBeTruthy();
+    await user.click(menu());
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/ \(30 days\)$/),
+      expect.stringMatching(/ \(90 days\)$/),
+      t.neverEnds,
+    ]);
+    await user.click(screen.getByRole("option", { name: /30 days/ }));
+    expect(screen.getByText(t.daysHelp(7))).toBeTruthy();
+    await press(t.createSubmit);
+    await waitFor(() => expect(calls.at(-1)?.body).toMatchObject({ days: 30 }));
+    await choose(t.neverEnds);
+    expect(screen.getByText(t.daysHelpNever)).toBeTruthy();
+    await press(t.createSubmit);
+    await waitFor(() => expect(calls.at(-1)?.body).toMatchObject({ days: null }));
+  });
+
+  it("says in the list that a key never ends", () => {
+    show({ rows: [row({ ends: null })] });
+    expect(screen.getByText(t.neverEnds)).toBeTruthy();
+  });
+
   it("shows a refusal that belongs to no field", async () => {
     show();
     answer = { status: 409, body: { message: "Set up https first." } };
@@ -232,7 +265,7 @@ describe("making a key", () => {
     await user.type(screen.getByRole("textbox", { name: t.nameLabel }), "Shop website");
     await user.click(screen.getByRole("button", { name: t.createSubmit }));
     const field = await screen.findByRole("textbox", { name: t.onceLabel });
-    expect(calls[0]!.body).toEqual({ name: "Shop website", app: "shop", perMinute: 120, days: 365 });
+    expect(calls[0]!.body).toEqual({ name: "Shop website", app: "shop", perMinute: 120, days: 90 });
     rerender(element({ rows: [row()] }));
     expect(screen.getByRole("textbox", { name: t.onceLabel })).toBe(field);
     expect((field as HTMLTextAreaElement).value).toBe(MADE.key);

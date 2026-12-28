@@ -67,6 +67,8 @@
   [role="button"],
   [role="tab"],
   [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
   [role="option"],
   [role="combobox"] {
     cursor: pointer;

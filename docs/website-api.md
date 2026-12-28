@@ -10,7 +10,7 @@ the visible posts of one app, and cannot change anything.
 
 1. Add your site or product on **Integrations** and leave its Blog on. Every key belongs to one.
 2. An Owner opens **API & MCP, Your website** and chooses **Create a key**: a name, one app, 60, 120 or 600 requests a
-   minute, and a last day (90 days or one year). With a website chosen in the sidebar, the page shows and creates keys for
+   minute, and how long it works (30 days, 90 days, or until you end it). With a website chosen in the sidebar, the page shows and creates keys for
    that one only; "Show all apps" brings the others back.
 3. Copy the key. It is shown once. The Studio keeps a fingerprint and the last four characters, so nobody can look it up
    again, in the database or in a backup either.
