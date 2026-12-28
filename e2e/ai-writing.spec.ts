@@ -17,12 +17,16 @@ const responseCalls = async (): Promise<Logged[]> => {
   return (Array.isArray(all) ? all : (all.requests ?? [])).filter((r) => r.path === "/v1/responses");
 };
 
+/** The writing help's button. The assistant's field at the foot of the page has one with an icon. */
+const sendButton = (page: Page) =>
+  page.getByRole("button", { name: "Send", exact: true }).filter({ hasText: "Send" });
+
 /**
  * Sends the message the way a person at this width does: Enter, or Send on a touch screen, where Enter starts a new
  * line. Enter does nothing while an answer is still being written, so it waits for Send to be back first.
  */
 async function sendMessage(page: Page) {
-  const send = page.getByRole("button", { name: "Send", exact: true });
+  const send = sendButton(page);
   await expect(send).toBeEnabled();
   if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) await send.click();
   else await page.keyboard.press("Enter");
@@ -122,7 +126,7 @@ test("the model is chosen in the chat, for every field and every later page", as
   await openComposer(page);
   await page.getByLabel("Post text").fill(TEXT);
   await press(page, "Rewrite");
-  const send = page.getByRole("button", { name: "Send", exact: true });
+  const send = sendButton(page);
   await expect(send).toBeDisabled();
 
   await page.getByRole("button", { name: "Choose a model" }).click();
@@ -159,7 +163,7 @@ test("a second provider: its models are in the same menu, and the chat names it 
   await expect(page.getByRole("option", { name: "mock-model", exact: true })).toBeVisible();
   await page.getByRole("option", { name: "claude-mock", exact: true }).click();
   await expect(chat(page).getByText("to Claude (Anthropic) with your own key")).toBeVisible();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await sendButton(page).click();
   await expect(page.getByTestId("ai-answer")).toHaveText(`Suggestion: ${TEXT}`);
   expect(await responseCalls()).toHaveLength(0);
 });
@@ -223,7 +227,7 @@ test("the answer appears while it is written, and Stop keeps the part that is th
   await openComposer(page);
   await page.getByLabel("Post text").fill(TEXT);
   await press(page, "Rewrite");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await sendButton(page).click();
   // The mock pauses for seconds after its first word. Seeing that word alone shows that nothing holds the pieces back.
   const answer = page.getByTestId("ai-answer");
   await expect(answer).toHaveText("Suggestion:");
@@ -256,14 +260,14 @@ test("in the blog editor Rewrite replaces the whole body, and an answer is refus
 
     await press(page, "Rewrite", "ai-body");
     await expect(chat(page).getByTestId("ai-original")).toHaveText("Alpha beta gamma");
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await sendButton(page).click();
     await expect(page.getByTestId("ai-answer")).toHaveText("Suggestion: Alpha beta gamma");
     await page.getByRole("button", { name: "Replace the whole text" }).click();
     await expect(body).toContainText("Suggestion: Alpha beta gamma");
 
     // Text typed while an answer is waiting: it must not land on that.
     await press(page, "Rewrite", "ai-body");
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await sendButton(page).click();
     await expect(page.getByTestId("ai-answer")).toBeVisible();
     await body.click();
     await page.keyboard.press("End");
@@ -299,7 +303,7 @@ test("Shorten past the network limit shows in the live check like any other text
   await press(page, "Shorten", "ai-version-x");
   await page.getByText("See exactly what is sent").click();
   await expect(page.getByTestId("ai-sent-instruction")).toContainText("at most 280 characters");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await sendButton(page).click();
   await page.getByRole("button", { name: "Replace the whole text" }).click();
   await expect(page.getByTestId("counter-x")).toContainText("/ 280");
 });
@@ -318,7 +322,7 @@ test("a provider failure is plain, keeps the text and offers Try again", async (
   await openComposer(page);
   await page.getByLabel("Post text").fill(TEXT);
   await press(page, "Rewrite");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await sendButton(page).click();
   await expect(chat(page).getByRole("alert").filter({ hasText: "too many requests" })).toBeVisible();
   await expect(page.getByLabel("Post text")).toHaveValue(TEXT);
   await page.getByRole("button", { name: "Try again" }).click();
@@ -330,7 +334,7 @@ test("an answer that breaks off keeps its part and says so", async ({ page }) =>
   await openComposer(page);
   await page.getByLabel("Post text").fill(TEXT);
   await press(page, "Rewrite");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await sendButton(page).click();
   await expect(chat(page).getByRole("alert")).toBeVisible();
   await expect(page.getByTestId("ai-answer")).toHaveText("Suggestion:");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -353,7 +357,7 @@ for (const theme of THEMES) {
     await press(page, "Rewrite");
     await page.getByText("See exactly what is sent").click();
     expect(await seriousViolations(page), "before sending").toEqual([]);
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await sendButton(page).click();
     await expect(page.getByRole("button", { name: "Replace the whole text" })).toBeVisible();
     expect(await seriousViolations(page), "an answer").toEqual([]);
     await page.getByRole("button", { name: "Model: mock-model" }).click();

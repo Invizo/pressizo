@@ -222,7 +222,7 @@ export function AssistantField() {
       className="pointer-events-none sticky bottom-0 z-30 flex justify-center px-3 pb-4 pt-2 print:hidden touch:[:root:has(#main_:is(input,textarea,[contenteditable=true]):focus)_&]:overflow-clip"
     >
       {typing ? (
-        <div className="pointer-events-auto w-full max-w-lg">
+        <div role="group" aria-label={t.homeLabel} className="pointer-events-auto w-full max-w-lg">
           <Composer
             assistant={assistant}
             field={field}
