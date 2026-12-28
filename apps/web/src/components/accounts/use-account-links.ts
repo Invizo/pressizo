@@ -75,5 +75,5 @@ export function useAccountLinks({
     router.refresh();
   }
 
-  return { shown, toggle, error, setError, lastOne };
+  return { shown, toggle, error, setError, lastOne, forgetLastOne: () => setLastOne(false) };
 }

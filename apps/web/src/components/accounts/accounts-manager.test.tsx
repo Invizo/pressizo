@@ -32,6 +32,7 @@ const account = (over: Partial<AccountItem> = {}): AccountItem => ({
   kind: "profile",
   name: "Example",
   handle: "@example",
+  picture: null,
   status: "connected",
   company: false,
   apps: ["gridora"],
@@ -62,6 +63,10 @@ function show(over: Partial<ComponentProps<typeof AccountsManager>> = {}) {
 }
 
 const row = (id: string) => within(screen.getByTestId(`network-${id}`));
+/** The button that says what an account posts for, and opens the ticks. */
+const answer = (name = "Example") =>
+  screen.getByRole("button", { name: new RegExp(`^${name} on .+ posts for .+\\. Change$`) });
+const openTicks = (name?: string) => fireEvent.click(answer(name));
 const tick = (app: string, name = "Example") =>
   screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(`^${name} on .+ posts for ${app}$`) });
 const ok = (body: unknown = {}) => new Response(JSON.stringify(body), { status: 200 });
@@ -140,7 +145,7 @@ describe("a member who cannot set up", () => {
     );
     expect(screen.queryByRole("button", { name: /set up/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Connect LinkedIn" })).toBeTruthy();
-    expect(screen.queryByText(/Change a developer app/)).toBeNull();
+    expect(screen.queryByTestId("developer-apps")).toBeNull();
   });
 });
 
@@ -154,7 +159,7 @@ describe("networks that are set up", () => {
       expect(screen.getByRole("button", { name }).className).not.toContain("bg-primary");
   });
 
-  it("their developer apps can be changed in one line under the list, Meta once for both", () => {
+  it("their developer apps can be changed at the foot of the panel, Meta once for both", () => {
     show({
       networks: [
         network("x", { ready: true }),
@@ -167,6 +172,20 @@ describe("networks that are set up", () => {
       "X",
       "Facebook and Instagram",
     ]);
+  });
+
+  it("say how many accounts they have, stay in the same place, and take one more", () => {
+    show({
+      networks: [network("x", { ready: true }), network("linkedin", { ready: true })],
+      accounts: [account(), account({ id: "a2", name: "Second" })],
+    });
+    expect(row("x").getByText("2 accounts")).toBeTruthy();
+    expect(row("x").getByRole("button", { name: "Connect another X account" })).toBeTruthy();
+    expect(row("linkedin").getByText("Ready to connect")).toBeTruthy();
+    // With accounts on the page no network is the one next step.
+    expect(row("linkedin").getByRole("button", { name: "Connect LinkedIn" }).className).not.toContain(
+      "bg-primary",
+    );
   });
 
   it("Connect lists what happens next and what the Studio asks for before leaving", () => {
@@ -192,18 +211,44 @@ describe("networks that are set up", () => {
 });
 
 describe("a connected account", () => {
-  it("says what it is, who connected it, and ticks the apps it posts for", () => {
+  it("says what it is and what it posts for, and ticks those apps", () => {
     show({ accounts: [account()] });
     const line = within(screen.getByTestId("account-row"));
     expect(line.getByText("Profile, @example")).toBeTruthy();
     expect(line.getByTestId("account-status").textContent).toBe("Connected");
-    expect(line.getByText(/by Sam/)).toBeTruthy();
+    expect(line.getByRole("button", { name: "Example on X posts for Gridora. Change" })).toBe(answer());
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    openTicks();
     expect([tick("Gridora").checked, tick("OdooSync").checked, tick("the whole company").checked]).toEqual([
       true,
       false,
       false,
     ]);
     expect(screen.getByTestId("accounts-lead").textContent).toBe("1 account on 1 network. It can post.");
+  });
+
+  it("shows its picture, and the first letter when there is none or it does not load", () => {
+    show({
+      accounts: [account({ picture: "/picture-of-a1" }), account({ id: "a2", name: "Second", network: "x" })],
+    });
+    expect(screen.getByText("S")).toBeTruthy();
+    fireEvent.error(document.querySelector('img[src="/picture-of-a1"]')!);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText("E")).toBeTruthy();
+  });
+
+  it("names the first app and counts the others, so the answer always fits", () => {
+    show({ accounts: [account({ apps: ["gridora", "odoosync"], company: true })] });
+    expect(answer().getAttribute("aria-label")).toBe("Example on X posts for Gridora and 2 more. Change");
+    expect(answer().textContent).toContain("and 2 more");
+  });
+
+  it("says that its queue is paused only when others are not, because the first line says it for all", () => {
+    show({ accounts: [account({ queuePaused: true }), account({ id: "a2" })] });
+    expect(screen.getAllByText("Queue paused")).toHaveLength(1);
+    cleanup();
+    show({ accounts: [account({ queuePaused: true }), account({ id: "a2", queuePaused: true })] });
+    expect(screen.queryByText("Queue paused")).toBeNull();
   });
 
   it("does not claim that an account posts while its queue is paused, and leads to the queue", () => {
@@ -227,6 +272,7 @@ describe("a connected account", () => {
     const fetch = vi.fn(async () => ok());
     vi.stubGlobal("fetch", fetch);
     show({ accounts: [account()] });
+    openTicks();
     fireEvent.click(tick("OdooSync"));
     expect(tick("OdooSync").checked).toBe(true);
     await screen.findByText("Example on X now posts for OdooSync.");
@@ -239,11 +285,26 @@ describe("a connected account", () => {
     ]);
   });
 
+  it("Escape closes the ticks even while the message about the last one is shown", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ok()),
+    );
+    show({ accounts: [account()] });
+    openTicks();
+    fireEvent.click(tick("OdooSync"));
+    await screen.findByText("Example on X now posts for OdooSync.");
+    fireEvent.keyDown(tick("OdooSync"), { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(answer()));
+  });
+
   it("sends quick ticks one after the other, so the last one always wins", async () => {
     const answers: (() => void)[] = [];
     const fetch = vi.fn(() => new Promise<Response>((resolve) => answers.push(() => resolve(ok()))));
     vi.stubGlobal("fetch", fetch);
     show({ accounts: [account()] });
+    openTicks();
     fireEvent.click(tick("OdooSync"));
     fireEvent.click(tick("the whole company"));
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -260,6 +321,7 @@ describe("a connected account", () => {
       vi.fn(async () => new Response(JSON.stringify({ message: "That app is not yours." }), { status: 403 })),
     );
     show({ accounts: [account()] });
+    openTicks();
     fireEvent.click(tick("OdooSync"));
     expect((await screen.findByRole("alert")).textContent).toContain("That app is not yours.");
     expect(tick("OdooSync").checked).toBe(false);
@@ -269,6 +331,7 @@ describe("a connected account", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     show({ accounts: [account()] });
+    openTicks();
     fireEvent.click(tick("Gridora"));
     expect(tick("Gridora").checked).toBe(true);
     expect(screen.getByRole("alert").textContent).toContain(
@@ -279,22 +342,25 @@ describe("a connected account", () => {
 
   it("takes over what someone else changed when the page loads again", () => {
     const { again } = show({ accounts: [account()] });
+    openTicks();
     again({ accounts: [account({ apps: ["odoosync"] })] });
     expect([tick("Gridora").checked, tick("OdooSync").checked]).toEqual([false, true]);
   });
 
-  it("keeps the column of an app whose social posting was switched off while an account still posts for it", () => {
+  it("keeps the tick of an app whose social posting was switched off while an account still posts for it", () => {
     show({
       accounts: [account({ apps: ["gridora", "oldapp"] })],
       apps: [...APPS, { slug: "oldapp", name: "Old app", off: true }],
     });
+    openTicks();
     expect(tick("Old app").checked).toBe(true);
-    expect(screen.getByRole("columnheader", { name: /Old app/ }).textContent).toContain("Social is off");
+    expect(screen.getByText("Old app").textContent).toContain("Social is off");
   });
 
-  it("a member with some apps sees only those, and no company column", () => {
+  it("a member with some apps sees only those, and not the company", () => {
     show({ accounts: [account()], apps: [APPS[0]!], canCompany: false });
-    expect(within(screen.getByTestId("account-row")).getAllByRole("checkbox")).toHaveLength(1);
+    openTicks();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     fireEvent.click(tick("Gridora"));
     expect(screen.getByRole("alert").textContent).toContain("Example needs at least one app.");
   });
@@ -304,13 +370,14 @@ describe("a connected account", () => {
       networks: [network("x", { ready: true }), network("threads", { ready: true, offered: false })],
       accounts: [account({ id: "t1", network: "threads", networkName: "Threads" })],
     });
-    expect(row("threads").getByText("Example")).toBeTruthy();
+    expect(within(screen.getByTestId("account-row")).getByText("Example")).toBeTruthy();
+    expect(screen.queryByTestId("network-threads")).toBeNull();
     expect(screen.queryByRole("button", { name: /Threads account$/ })).toBeNull();
   });
 
   it("stays listed when the setup was removed, with the way to set it up again", () => {
     show({ networks: [network("x")], accounts: [account()] });
-    expect(row("x").getByTestId("account-row")).toBeTruthy();
+    expect(screen.getByTestId("account-row")).toBeTruthy();
     expect(row("x").getByRole("button", { name: "Set up X" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Connect another X account" })).toBeNull();
   });
@@ -328,6 +395,11 @@ describe("an account that lost its access", () => {
     expect(link.getAttribute("href")).toBe(`#${button.id}`);
   });
 
+  it("stands first in the list", () => {
+    show({ accounts: [account({ id: "a2", name: "Second" }), broken(0)] });
+    expect(within(screen.getAllByTestId("account-row")[0]!).getByText("Example")).toBeTruthy();
+  });
+
   it("does not speak of paused posts when none are", () => {
     show({ accounts: [broken(0)] });
     expect(screen.queryByText(/queued post/)).toBeNull();
@@ -342,6 +414,7 @@ describe("the More menu", () => {
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(["Write a post", "Sign in again", "Disconnect"]);
     expect(items[0]!.getAttribute("href")).toBe("/compose?account=a1");
+    expect(screen.getByText("Connected by Sam")).toBeTruthy();
   });
 
   it("leaves Write a post out for a member who may not write", async () => {
@@ -415,7 +488,6 @@ describe("accounts found by a sign-in", () => {
     expect(panel.getByRole("heading", { name: "LinkedIn found 2 accounts" })).toBe(document.activeElement);
     expect(panel.getAllByRole("checkbox")).toEqual([card("Gridora"), card("Example")]);
     expect(card("Gridora").checked).toBe(false);
-    expect(screen.queryByRole("columnheader", { name: "Whole company" })).toBeNull();
     // A picture, or the first letter where the network has none.
     expect(document.querySelector('img[src="/picture-of-2"]')).toBeTruthy();
     expect(panel.getByText("G")).toBeTruthy();

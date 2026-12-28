@@ -27,10 +27,19 @@ async function connectX(page: Page, app: string) {
   await page.getByRole("button", { name: "Connect 1 account" }).click();
   await expect(page.getByTestId("account-row")).toHaveCount(1);
   // The mock account is named after no app, so it starts with the whole company.
+  await openPostsFor(page);
   await page.getByRole("checkbox", { name: postsFor(app) }).check();
   await page.getByRole("checkbox", { name: COMPANY }).uncheck();
   await expect.poll(() => withDb((sql) => sql`select 1 from social_accounts where company`)).toHaveLength(0);
+  await page.keyboard.press("Escape");
 }
+
+/** Opens the ticks behind the button that says what an account posts for. */
+const openPostsFor = (page: Page) =>
+  page
+    .getByTestId("account-row")
+    .getByRole("button", { name: / posts for .+\. Change$/ })
+    .click();
 
 /** The tick of one app in an account's row. */
 const postsFor = (app: string) => new RegExp(` on X posts for ${app}$`);
@@ -129,8 +138,12 @@ test.describe("with the mock networks", () => {
     await panel.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(page.getByTestId("account-row")).toHaveCount(1);
     await expect(page.getByTestId("account-status")).toHaveText("Connected");
+    await openPostsFor(page);
     await expect(page.getByRole("checkbox", { name: COMPANY })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: postsFor("Gridora") })).not.toBeChecked();
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: / posts for Whole company\. Change$/ })).toBeFocused();
     await expect(page.getByTestId("accounts-lead")).toHaveText("1 account on 1 network. It can post.");
     await expect(page.locator("body")).not.toContainText("x-client-secret");
     for (const theme of THEMES) {
@@ -151,22 +164,29 @@ test.describe("with the mock networks", () => {
     page,
   }) => {
     await connectX(page, "Stackly");
+    await openPostsFor(page);
     await page.getByRole("checkbox", { name: postsFor("Gridora") }).check();
     await expect(page.getByText(/on X now posts for Gridora\.$/)).toBeVisible();
     await expect.poll(linksInDb).toEqual(["e2e-gridora", "e2e-stackly"]);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByText(/on X no longer posts for Gridora\.$/)).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: postsFor("Gridora") })).not.toBeChecked();
     await expect.poll(linksInDb).toEqual(["e2e-stackly"]);
+    await page.reload();
+    await openPostsFor(page);
+    await expect(page.getByRole("checkbox", { name: postsFor("Gridora") })).not.toBeChecked();
 
     // The last app stays: an account without one could not post for anybody.
     await page.getByRole("checkbox", { name: postsFor("Stackly") }).click();
-    await expect(page.getByTestId("account-row").getByRole("alert")).toContainText("needs at least one app");
+    await expect(page.getByRole("dialog", { name: / posts for$/ }).getByRole("alert")).toContainText(
+      "needs at least one app",
+    );
     await expect(page.getByRole("checkbox", { name: postsFor("Stackly") })).toBeChecked();
 
     await page.getByRole("checkbox", { name: / on X posts for the whole company$/ }).check();
     await expect(page.getByText(/on X now posts for the whole company\.$/)).toBeVisible();
     await page.reload();
+    await expect(page.getByRole("button", { name: / posts for Stackly and 1 more\. Change$/ })).toBeVisible();
+    await openPostsFor(page);
     await expect(page.getByRole("checkbox", { name: / on X posts for the whole company$/ })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: postsFor("Stackly") })).toBeChecked();
   });
@@ -261,10 +281,12 @@ test.describe("with the mock networks", () => {
     await panel.getByText("Sample Bakery", { exact: true }).first().click();
     await panel.getByRole("button", { name: "Connect 2 accounts" }).click();
     await expect(page.getByTestId("account-row")).toHaveCount(2);
-    await expect(page.getByRole("checkbox", { name: "Gridora on Facebook posts for Gridora" })).toBeChecked();
     await expect(
-      page.getByRole("checkbox", { name: "Sample Bakery on Facebook posts for the whole company" }),
-    ).toBeChecked();
+      page.getByRole("button", { name: "Gridora on Facebook posts for Gridora. Change" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Sample Bakery on Facebook posts for Whole company. Change" }),
+    ).toBeVisible();
   });
 
   test("a revoked account shows Reconnect needed with the reason", async ({ page }) => {

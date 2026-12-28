@@ -2,38 +2,11 @@
 
 import { cn } from "@studio/ui";
 import { stepsFor } from "@studio/networks/setup-steps";
-import type { ReactNode } from "react";
 import { accountsText as t } from "../../lib/accounts-text";
 import type { GuideView, NetworkView, SetupView } from "./accounts-manager";
+import { NetworkRow } from "./network-row";
 import { NetworkSetup } from "./network-setup";
 import { firstKind, isStepDone, useProgress } from "./setup-progress";
-
-/** The three parts of a row without an account: what to know, how far it is, and the button. */
-const needClass =
-  "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-2 pb-2 pt-1.5 " +
-  "@2xl:grid-cols-[minmax(0,1fr)_9rem_9.5rem] @4xl:py-3.5 @4xl:pr-4";
-export const NeedRow = ({
-  text,
-  state,
-  action,
-  testId,
-}: {
-  text: string;
-  state?: ReactNode;
-  action?: ReactNode;
-  testId?: string;
-}) => (
-  <div className={needClass}>
-    <p
-      className={cn("col-span-full max-w-[56ch] text-text-2", state ? "@2xl:col-span-1" : "@2xl:col-span-2")}
-      data-testid={testId}
-    >
-      {text}
-    </p>
-    {state ? <div>{state}</div> : null}
-    <div className="-col-end-1 justify-self-end">{action}</div>
-  </div>
-);
 
 /** The steps of the setup popup in small, with the same dashed line that fills as they are ticked. The words say the same. */
 function Road({ done }: { done: boolean[] }) {
@@ -88,14 +61,13 @@ function OwnerSetup({
       ? { text: t.setupBoth, name: t.setupBothOf(names.join(" and ")) }
       : { text: t.setupButton(network.name) };
   return (
-    <NeedRow
-      text={setup.unreadable ? t.unreadableBody : guide.fact}
+    <NetworkRow
+      networks={networks}
+      note={setup.unreadable ? t.unreadableBody : guide.fact}
       state={
         <>
           <Road done={done} />
-          <span className="block text-xs text-text-2">
-            {started ? t.stepsDone(count, steps.length) : t.setupNeededSteps(steps.length)}
-          </span>
+          {started ? t.stepsDone(count, steps.length) : t.setupNeededSteps(steps.length)}
         </>
       }
       action={<NetworkSetup network={network} csrfToken={csrfToken} label={label} startWith={both} />}
@@ -109,10 +81,11 @@ export function SetupNeeded({ networks, csrfToken }: { networks: NetworkView[]; 
   if (canSetup && guide && setup)
     return <OwnerSetup networks={networks} guide={guide} setup={setup} csrfToken={csrfToken} />;
   return (
-    <NeedRow
-      text={t.setupNeededMember(networks.map((n) => n.name).join(" and "))}
-      testId={`ask-owner-${id}`}
-      state={<span className="block text-xs text-text-2">{t.setupNeeded}</span>}
+    <NetworkRow
+      networks={networks}
+      note={t.setupNeededMember(networks.map((n) => n.name).join(" and "))}
+      noteTestId={`ask-owner-${id}`}
+      state={t.setupNeeded}
     />
   );
 }

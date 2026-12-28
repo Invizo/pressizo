@@ -25,11 +25,14 @@ export const accountsText = {
   openQueue: "Open the queue",
   needsSignIn: (name: string, network: string) => `${name} on ${network} needs a new sign-in`,
   // the list
-  tableLabel: "Networks and accounts",
-  networkColumn: "Network",
+  listLabel: "Connected accounts",
   accountColumn: "Account",
-  needsColumn: "What it needs",
   postsForColumn: "Posts for",
+  postsForTitle: (account: string) => `${account} posts for`,
+  andMore: (others: number) => `and ${others} more`,
+  postsForNothing: "Nothing yet",
+  postsForButton: (account: string, network: string, answer: string) =>
+    `${account} on ${network} posts for ${answer}. Change`,
   socialOff: "Social is off",
   postsFor: (account: string, network: string, app: string) => `${account} on ${network} posts for ${app}`,
   postsForChanged: (account: string, network: string, app: string, on: boolean) =>
@@ -37,7 +40,7 @@ export const accountsText = {
   lastLink: (name: string, company: boolean) =>
     `${name} needs at least one app${company ? " or the whole company" : ""}. To stop posting to it, disconnect it.`,
   undo: "Undo",
-  undoHint: "Turn the tick round again in the list",
+  undoHint: "Open what the account posts for and turn the tick round again",
   // what works at the address the Studio runs at
   reachTitle: "What works at this address",
   reachIntro: (address: string) =>
@@ -46,13 +49,15 @@ export const accountsText = {
   reachYes: "Yes",
   reachNo: "No",
   whoSees: "Members see only the accounts of the apps they work on.",
-  more: "More",
   moreFor: (name: string, network: string) => `More for ${name} on ${network}`,
   writePost: "Write a post",
   signInAgain: "Sign in again",
-  connectAnother: "Connect another",
+  addTitle: "Add an account",
+  connect: "Connect",
+  readyToConnect: "Ready to connect",
+  connectedCount: (accounts: number) => (accounts === 1 ? "1 account" : `${accounts} accounts`),
   connectAnotherOf: (network: string) => `Connect another ${network} account`,
-  changeDeveloperApp: "Change a developer app:",
+  changeDeveloperApp: "Change a developer app",
   statusConnected: "Connected",
   statusReconnect: "Reconnect needed",
   reconnectBody: (network: string, paused: number) =>
@@ -61,7 +66,8 @@ export const accountsText = {
       : `${network} no longer accepts the saved access. Sign in again to post to this account.`,
   company: "Whole company",
   companyInSentence: "the whole company",
-  byName: (name: string) => `by ${name}`,
+  connectedBy: (name: string) => `Connected by ${name}`,
+  queuePaused: "Queue paused",
   kind: {
     profile: "Profile",
     company_page: "Company page",
@@ -135,7 +141,6 @@ export const accountsText = {
     `${network} shows what the Studio is asking for. You approve it.`,
     "You come back here and choose which accounts to connect.",
   ],
-  readyBody: (network: string) => `Ready. Sign in to ${network} and choose which accounts to connect.`,
   connectButton: (network: string) => `Connect ${network}`,
   connectIntro: "Nothing is posted by connecting.",
   permissionsIntro: (network: string) => `The Studio will ask ${network} for permission to:`,

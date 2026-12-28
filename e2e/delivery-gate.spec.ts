@@ -158,7 +158,7 @@ for (const width of [1280, 1028, 390]) {
       const names = [...document.querySelectorAll('[data-testid="network-name"]')];
       for (const el of names) {
         const name = el.getBoundingClientRect();
-        for (const other of el.closest("tbody")!.querySelectorAll("p, button, input, td span")) {
+        for (const other of el.closest("li")!.querySelectorAll("p, button, input")) {
           const box = other.getBoundingClientRect();
           const x = Math.min(name.right, box.right) - Math.max(name.left, box.left);
           const y = Math.min(name.bottom, box.bottom) - Math.max(name.top, box.top);

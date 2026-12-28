@@ -101,6 +101,7 @@ test("an Owner sets the Studio up from its pages, makes a role, and the invited 
     const panel = owner.getByTestId("pending-panel");
     await panel.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(owner.getByTestId("account-status")).toHaveText("Connected");
+    await owner.getByRole("button", { name: / posts for .+\. Change$/ }).click();
     await owner.getByRole("checkbox", { name: /posts for Gridora$/ }).check();
     await expect(owner.getByText(/now posts for Gridora\.$/)).toBeVisible();
     await screenIsClean(owner);

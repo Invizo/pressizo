@@ -180,16 +180,17 @@ Reading this as: a setup screen for an Owner who joins the Studio to GitHub once
 
 ## Accounts list
 
-Reading this as: the page of a small team that sets a network up once and later only asks "which account posts for which app, and does it still work", in the Studio's navy and petrol style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+Reading this as: the page of a small team that looks up which accounts it has and what each one posts for, and now and then adds one, in the Studio's navy and petrol style, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 
-- Focal point: the ticks. Accounts down, apps across, so the question is answered by looking and changed where it is read. No other page of the Studio has this shape.
-- One list from the first visit to daily use. A network's row holds what it needs now: the setup, the first sign-in, or its accounts. Nothing moves to another place on the way.
+- Focal point: the accounts, each with its own picture and the network's mark on its corner. People know their pages by the picture, and it tells three Facebook Pages apart where three equal marks did not.
+- What an account posts for is an answer on a button, "Whole company" or "Gridora and 2 more", with a tick per app behind it. The grid of ticks it replaces was mostly empty boxes and grew sideways with every website.
+- Two parts of unequal weight: the accounts, and beside them "Add an account" with every network in a fixed order. A network stands in one place from its setup to its fifth account. Below 896px of the list's own width the second part goes under the first; without accounts it is the whole page.
+- The normal state is not repeated in every row: the first line says that all accounts can post. Red marks only an account that cannot, and that account stands first. "Queue paused" stands in a row only when other queues run.
 - The dashed line of the setup popup returns in small beside "Set up needed", and fills as steps are ticked. It says the same as the words next to it.
 - One fact per network before the work starts: what costs money, who reviews, what stays private. No time is promised, because nobody can know how long a portal takes.
-- A tick is saved when it is made, with Undo in the message, so there is no Save button to forget. The last tick of an account cannot be removed, and the row says why.
-- The filled button appears only for the one next step: a single network that waits for its first account, the accounts just found, or a new sign-in.
-- Red marks only an account that cannot post. "Connected" is plain text, because it is the normal state.
-- The list is a table from 896px of its own width. Below that, and with more than six columns, each account is a block and every tick has its app's name beside it. "More" is a word, because the Studio has no glyph for it.
+- A tick is saved when it is made, with Undo in the message, so there is no Save button to forget and the panel stays open for the next tick. The last tick of an account cannot be removed, and the panel says why.
+- The filled button appears only for the one next step: a single network that waits for the first account of the page, the accounts just found, or a new sign-in.
+- An app's colour square is shown only for an app that has a colour. A row of equal grey squares told nobody anything.
 
 ## Network setup popup
 

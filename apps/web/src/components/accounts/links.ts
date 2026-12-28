@@ -4,7 +4,7 @@ import type { AppChoice } from "./accounts-manager";
 /** What an account posts for: apps, the whole company, or both. */
 export type Links = { apps: string[]; company: boolean };
 
-/** One tick column. `key` is the app's slug, or COMPANY. */
+/** One tick. `key` is the app's slug, or COMPANY. */
 export type Column = {
   key: string;
   name: string;

@@ -3,6 +3,20 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.14
+
+- **Accounts shows your accounts.** Each connected account has its own picture with the network's mark on it. An account that needs
+  a new sign-in stands first, in red, with "Reconnect" beside it.
+- **One button says what an account posts for.** It reads "Whole company" or "Gridora and 1 more" and opens a tick for each app.
+  It replaces the grid of ticks. A tick is still saved at once, with Undo.
+- **All networks in one place.** "Add an account" lists every network with its state: how far its setup is, ready to connect, or how
+  many accounts it has.
+
+Facebook and Instagram end the addresses of their pictures after a while. The page then shows the account's first letters until you
+sign in to it again.
+
+To update, back up first, then deploy again. The database does not change.
+
 ## 0.1.13
 
 - **A calmer assistant.** The message field is one round shape without a double frame. At the foot of the page you can write and send

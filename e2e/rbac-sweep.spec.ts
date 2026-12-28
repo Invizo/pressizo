@@ -55,6 +55,7 @@ const ROUTES: Record<string, Need> = {
   "GET /api/accounts": "social.accounts",
   "PATCH /api/accounts/[id]": "social.accounts",
   "DELETE /api/accounts/[id]": "social.accounts",
+  "GET /api/accounts/[id]/picture": "social.accounts",
   "PATCH /api/accounts/[id]/queue": "social.accounts",
   "PATCH /api/accounts/[id]/slots": "social.accounts",
   "POST /api/accounts/bluesky": "social.accounts",

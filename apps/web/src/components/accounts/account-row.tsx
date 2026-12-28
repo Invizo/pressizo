@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -8,7 +9,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
+  MoreIcon,
+  cn,
   useToast,
 } from "@studio/ui";
 import Link from "next/link";
@@ -18,21 +22,26 @@ import { accountsText as t } from "../../lib/accounts-text";
 import type { AccountItem, NetworkView } from "./accounts-manager";
 import { call, leaveForSignIn } from "./api";
 import { ConnectDialog } from "./connect-dialog";
-import { AppCells, MoreCell, RowAlert, WhoCell } from "./ledger";
+import { AccountPicture } from "./account-picture";
 import { hasLink, type Column } from "./links";
+import { PostsFor } from "./posts-for";
 import { useAccountLinks } from "./use-account-links";
 
 export const reconnectId = (accountId: string) => `reconnect-${accountId}`;
 
 type Popup = "sign-in" | "disconnect";
 
-/** The cells of one account: who it is, the apps it posts for, and everything else under More. */
-export function AccountCells({
+/** The columns of a row, shared with the names above them: picture, account, what it posts for, menu. */
+export const rowGrid = "@xl:grid-cols-[2.5rem_minmax(0,1fr)_14.5rem_2rem]";
+
+/** One account: who it is, what it posts for, and everything else in its menu. */
+export function AccountRow({
   account,
   network,
   columns,
   canCompany,
   canWrite,
+  showPaused,
   csrfToken,
   onGone,
 }: {
@@ -41,6 +50,8 @@ export function AccountCells({
   columns: Column[];
   canCompany: boolean;
   canWrite: boolean;
+  /** Some queues are paused and others are not, so each row says it of its own. */
+  showPaused: boolean;
   csrfToken: string;
   /** The account was disconnected, so its row, and the focus in it, are about to go. */
   onGone: () => void;
@@ -56,7 +67,7 @@ export function AccountCells({
     event.preventDefault();
     more.current?.focus();
   };
-  const { shown, toggle, error, setError, lastOne } = useAccountLinks({
+  const { shown, toggle, error, setError, lastOne, forgetLastOne } = useAccountLinks({
     accountId: account.id,
     links: { apps: account.apps, company: account.company },
     csrfToken,
@@ -98,53 +109,59 @@ export function AccountCells({
 
   const lost = account.status === "reconnect_needed";
   return (
-    <>
-      <WhoCell>
-        <p className="pr-14 text-md font-medium [overflow-wrap:anywhere] @4xl:pr-0">{account.name}</p>
-        <p className="pr-14 text-xs text-text-2 [overflow-wrap:anywhere] @4xl:pr-0">
+    <li
+      data-testid="account-row"
+      className={cn(
+        "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 first:border-t-0",
+        rowGrid,
+      )}
+    >
+      <AccountPicture name={account.name} src={account.picture} network={account.network} />
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-md font-medium">
+          {account.name}
+          {lost ? (
+            <Badge tone="crit" data-testid="account-status">
+              {t.statusReconnect}
+            </Badge>
+          ) : (
+            // The normal state: a sentence above the list says it once for everybody who can see the page.
+            <span className="sr-only" data-testid="account-status">
+              {t.statusConnected}
+            </span>
+          )}
+          {!lost && showPaused && account.queuePaused ? <Badge>{t.queuePaused}</Badge> : null}
+        </p>
+        <p className="text-xs text-text-2">
+          <span className="sr-only">{account.networkName}, </span>
           {t.kind[account.kind] ?? account.kind}
           {account.handle ? `, ${account.handle}` : ""}
         </p>
-        {lost ? (
-          <div className="mt-2 grid justify-items-start gap-2 rounded-md bg-crit-bg px-3 py-2.5 text-xs text-crit">
-            <p>
-              <strong className="block font-strong" data-testid="account-status">
-                {t.statusReconnect}
-              </strong>
-              {t.reconnectBody(account.networkName, account.paused)}
-            </p>
-            <Button
-              id={reconnectId(account.id)}
-              variant="primary"
-              onClick={reconnect}
-              disabled={busy}
-              aria-label={t.reconnectButton(account.name)}
-            >
-              {busy ? t.redirecting : t.reconnect}
-            </Button>
-          </div>
-        ) : (
-          <p className="text-xs text-text-2">
-            <span data-testid="account-status">{t.statusConnected}</span>
-            {account.connectedByName ? ` ${t.byName(account.connectedByName)}` : ""}
-          </p>
-        )}
-        {error ? <RowAlert>{error}</RowAlert> : null}
-        {lastOne ? <RowAlert tone="warn">{t.lastLink(account.name, canCompany)}</RowAlert> : null}
-      </WhoCell>
-      <AppCells
-        rowId={account.id}
+      </div>
+      <PostsFor
+        id={account.id}
         account={account.name}
         network={account.networkName}
         columns={columns}
         links={shown}
+        canCompany={canCompany}
+        lastOne={lastOne}
+        error={error}
         onToggle={(key) => toggle([key])}
+        onClose={forgetLastOne}
+        className="col-span-2 col-start-2 row-start-2 justify-self-start @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @xl:w-full"
       />
-      <MoreCell>
+      <div className="col-start-3 row-start-1 @xl:col-start-4">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button ref={more} variant="plain" aria-label={t.moreFor(account.name, account.networkName)}>
-              {t.more}
+            <Button
+              ref={more}
+              variant="plain"
+              size="icon"
+              className="text-text-2 hover:bg-hover hover:text-text"
+              aria-label={t.moreFor(account.name, account.networkName)}
+            >
+              <MoreIcon size={18} />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -154,6 +171,9 @@ export function AccountCells({
               chosen.current = null;
             }}
           >
+            {account.connectedByName ? (
+              <DropdownMenuLabel>{t.connectedBy(account.connectedByName)}</DropdownMenuLabel>
+            ) : null}
             {canWrite && !lost ? (
               <DropdownMenuItem asChild>
                 <Link href={`/compose?account=${account.id}`} className="no-underline">
@@ -191,7 +211,21 @@ export function AccountCells({
             }
           />
         </Dialog>
-      </MoreCell>
-    </>
+      </div>
+      {lost ? (
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md bg-crit-bg px-3 py-2.5 text-xs text-crit">
+          <p className="max-w-[60ch]">{t.reconnectBody(account.networkName, account.paused)}</p>
+          <Button
+            id={reconnectId(account.id)}
+            variant="primary"
+            onClick={reconnect}
+            disabled={busy}
+            aria-label={t.reconnectButton(account.name)}
+          >
+            {busy ? t.redirecting : t.reconnect}
+          </Button>
+        </div>
+      ) : null}
+    </li>
   );
 }

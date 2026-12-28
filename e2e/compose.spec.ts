@@ -207,6 +207,7 @@ test("a text written before the first account is connected is still there afterw
   await page.waitForURL(/\/accounts\?pending=/);
   await page.getByRole("button", { name: "Connect 1 account" }).click();
   await expect(page.getByTestId("account-row")).toHaveCount(1);
+  await page.getByRole("button", { name: / posts for .+\. Change$/ }).click();
   await page.getByRole("checkbox", { name: / on X posts for Gridora$/ }).check();
   await expect(page.getByText(/on X now posts for Gridora\.$/)).toBeVisible();
   await open(page);

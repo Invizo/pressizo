@@ -66,6 +66,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Sea
     kind: a.kind,
     name: a.name,
     handle: a.handle,
+    picture: a.pictureUrl ? `/api/accounts/${a.id}/picture` : null,
     status: a.status,
     company: a.company,
     apps: a.apps,

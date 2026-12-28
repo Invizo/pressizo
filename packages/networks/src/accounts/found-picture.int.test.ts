@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { pendingConnections } from "@studio/core/db/schema";
+import { pendingConnections, socialAccounts } from "@studio/core/db/schema";
 import { MOCK_PICTURE } from "../../../../tools/mock-servers/src/ai/picture";
-import { foundPicture, PICTURE_LIMIT } from "./found-picture";
+import { accountPicture, foundPicture, PICTURE_LIMIT } from "./found-picture";
 import { createAccountsFixture, type AccountsFixture } from "./testing";
 import type { Target } from "./types";
 
@@ -96,5 +96,34 @@ describe("the picture of a found account", () => {
       throw new TypeError("fetch failed");
     });
     expect(await read(id, down)).toBeNull();
+  });
+});
+
+describe("the picture of a connected account", () => {
+  it("is for members who may see the account, and only from a network's own host", async () => {
+    const add = async (externalId: string, pictureUrl: string) => {
+      const [row] = await fx.auth.db
+        .insert(socialAccounts)
+        .values({
+          network: "facebook",
+          targetKind: "page",
+          externalId,
+          name: "Example",
+          pictureUrl,
+          company: true,
+        })
+        .returning({ id: socialAccounts.id });
+      return row!.id;
+    };
+    const id = await add("picture-1", ADDRESS);
+    const elsewhere = await add("picture-2", "https://169.254.169.254/latest/meta-data");
+    const fetch = answering(image());
+    const deps = { ...fx.deps, fetch };
+    // Linked to no app of this member, so it does not exist for them.
+    expect(await accountPicture(deps, ["gridora"], id)).toBeNull();
+    expect(await accountPicture(deps, null, elsewhere)).toBeNull();
+    expect(await accountPicture(deps, null, crypto.randomUUID())).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await accountPicture(deps, null, id))!.toString("latin1", 8, 16)).toBe("WEBPVP8 ");
   });
 });

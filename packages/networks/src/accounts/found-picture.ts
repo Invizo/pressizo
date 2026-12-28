@@ -1,7 +1,9 @@
 import { squarePicture } from "@studio/core/media/square-picture";
 import { sniffFile } from "@studio/core/media/sniff";
 import { readLimited } from "@studio/core/net/body";
+import { getAccountView } from "./accounts";
 import { loadPending, type Session } from "./connect";
+import type { Scope } from "./context";
 import type { AccountDeps, Fetch } from "./types";
 
 export const PICTURE_LIMIT = 5 * 1024 * 1024;
@@ -29,18 +31,8 @@ function pictureAddress(address: string, base?: string): URL | null {
   return url.protocol === "https:" && !url.port && known ? url : null;
 }
 
-/**
- * The picture of an account a sign-in just found, small, or null. The Studio fetches it, so the browser loads nothing
- * from a network. Only the browser session that signed in gets it.
- */
-export async function foundPicture(
-  deps: AccountDeps,
-  id: string,
-  who: Session,
-  externalId: string,
-): Promise<Buffer | null> {
-  const found = await loadPending(deps, id, who);
-  const address = found?.targets.find((t) => t.externalId === externalId)?.pictureUrl;
+/** A network's picture, small, or null. The Studio fetches it, so the browser loads nothing from a network. */
+async function fetchPicture(deps: AccountDeps, address: string | null | undefined): Promise<Buffer | null> {
   const url = address ? pictureAddress(address) : null;
   if (!url) return null;
   try {
@@ -48,9 +40,25 @@ export async function foundPicture(
     const type = input && (await sniffFile(input));
     return type && TYPES.includes(type.mime) ? await squarePicture(input, SIZE) : null;
   } catch {
-    // The card shows the first letter instead; a missing picture must not stand in the way of connecting.
+    // The page shows the first letters instead; a missing picture must not stand in anybody's way.
     return null;
   }
+}
+
+/** The picture of an account a sign-in just found. Only the browser session that signed in gets it. */
+export async function foundPicture(
+  deps: AccountDeps,
+  id: string,
+  who: Session,
+  externalId: string,
+): Promise<Buffer | null> {
+  const found = await loadPending(deps, id, who);
+  return fetchPicture(deps, found?.targets.find((t) => t.externalId === externalId)?.pictureUrl);
+}
+
+/** The picture of a connected account, for a member who may see that account. */
+export async function accountPicture(deps: AccountDeps, scope: Scope, id: string): Promise<Buffer | null> {
+  return fetchPicture(deps, (await getAccountView(deps, scope, id))?.pictureUrl);
 }
 
 async function download(get: Fetch, from: URL): Promise<Buffer | null> {

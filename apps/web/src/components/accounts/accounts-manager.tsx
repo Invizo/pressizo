@@ -1,16 +1,13 @@
 "use client";
 
-import { Button, cn } from "@studio/ui";
+import { cn } from "@studio/ui";
 import type { SetupChoice, SetupStep } from "@studio/networks/setup-steps";
-import { useRef, type CSSProperties } from "react";
+import { useRef } from "react";
 import { accountsText as t } from "../../lib/accounts-text";
-import { AccountCells, reconnectId } from "./account-row";
-import { ConnectDialog } from "./connect-dialog";
+import { AccountRow, reconnectId, rowGrid } from "./account-row";
 import { FoundAccounts } from "./found-accounts";
-import { Group, LedgerHead, MAX_TICK_COLUMNS, NetworkCell, Row, tickWidth, wideCell } from "./ledger";
-import { columnsFor, type Column } from "./links";
-import { NetworkSetup } from "./network-setup";
-import { NeedRow, SetupNeeded } from "./setup-needed";
+import { columnsFor } from "./links";
+import { NetworksPanel } from "./networks-panel";
 
 export type GuideView = {
   intro: string;
@@ -64,6 +61,8 @@ export type AccountItem = {
   kind: string;
   name: string;
   handle: string | null;
+  /** Where the Studio serves its picture; null when the network gave none. */
+  picture: string | null;
   status: "connected" | "reconnect_needed";
   company: boolean;
   apps: string[];
@@ -109,21 +108,6 @@ type Props = {
   banner: Banner;
 };
 
-/**
- * One developer app sets up every network of its group, so networks that wait for the same one share a row. A network
- * with accounts of its own keeps its own rows.
- */
-function groupsOf(networks: NetworkView[], used: (id: string) => boolean): NetworkView[][] {
-  const groups: NetworkView[][] = [];
-  for (const network of networks) {
-    const waits = (n: NetworkView) => !n.ready && !!n.group && !used(n.id);
-    const same = groups.find((g) => g[0]!.group === network.group && waits(g[0]!) && waits(network));
-    if (same) same.push(network);
-    else groups.push([network]);
-  }
-  return groups;
-}
-
 /** The page in one sentence: how many accounts, and whether all of them can post. */
 function Lead({ accounts, networks }: { accounts: AccountItem[]; networks: NetworkView[] }) {
   if (accounts.length === 0) {
@@ -157,123 +141,11 @@ function Lead({ accounts, networks }: { accounts: AccountItem[]; networks: Netwo
   );
 }
 
-function NetworkRows({
-  networks,
-  accounts,
-  columns,
-  filled,
-  finding,
-  canCompany,
-  canWrite,
-  csrfToken,
-  onGone,
-}: {
-  networks: NetworkView[];
-  accounts: AccountItem[];
-  columns: Column[];
-  /** Connect is the one next step on the page, so its button is the filled one. */
-  filled: boolean;
-  /** Accounts just found on this network stand below its rows. */
-  finding: boolean;
-  canCompany: boolean;
-  canWrite: boolean;
-  csrfToken: string;
-  onGone: () => void;
-}) {
-  const network = networks[0]!;
-  const waits = !network.ready && network.offered;
-  if (accounts.length === 0 && finding) return null;
-  const rest = columns.length + 2;
-  const need = waits ? (
-    <SetupNeeded networks={networks} csrfToken={csrfToken} />
-  ) : (
-    <NeedRow
-      text={t.readyBody(network.name)}
-      action={
-        <ConnectDialog
-          network={network}
-          csrfToken={csrfToken}
-          trigger={<Button variant={filled ? "primary" : "default"}>{t.connectButton(network.name)}</Button>}
-        />
-      }
-    />
-  );
-  return (
-    <Group data-testid={`network-${network.id}`}>
-      {accounts.length === 0 ? (
-        <Row>
-          <NetworkCell networks={networks} />
-          <td colSpan={rest} className={wideCell}>
-            {need}
-          </td>
-        </Row>
-      ) : null}
-      {accounts.map((account, i) => (
-        <Row key={account.id} data-testid="account-row">
-          {i === 0 ? (
-            <NetworkCell networks={networks} rows={accounts.length + (waits ? 1 : 0)}>
-              {network.ready && network.offered && !finding ? (
-                <ConnectDialog
-                  network={network}
-                  csrfToken={csrfToken}
-                  trigger={
-                    <Button variant="plain" aria-label={t.connectAnotherOf(network.name)}>
-                      {t.connectAnother}
-                    </Button>
-                  }
-                />
-              ) : null}
-            </NetworkCell>
-          ) : null}
-          <AccountCells
-            account={account}
-            network={network}
-            columns={columns}
-            canCompany={canCompany}
-            canWrite={canWrite}
-            csrfToken={csrfToken}
-            onGone={onGone}
-          />
-        </Row>
-      ))}
-      {accounts.length > 0 && waits ? (
-        <Row>
-          <td colSpan={rest} className={wideCell}>
-            {need}
-          </td>
-        </Row>
-      ) : null}
-    </Group>
-  );
-}
+/** An account that cannot post stands first. */
+const lostFirst = (a: AccountItem, b: AccountItem) =>
+  Number(b.status === "reconnect_needed") - Number(a.status === "reconnect_needed");
 
-/** The developer apps that are set up. Rarely needed, so one line under the list and not a button in every row. */
-function DeveloperApps({ networks, csrfToken }: { networks: NetworkView[]; csrfToken: string }) {
-  const apps = networks.filter(
-    (n, i) => n.ready && n.canSetup && networks.findIndex((o) => o.group === n.group) === i,
-  );
-  if (apps.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 text-text-2" data-testid="developer-apps">
-      <span>{t.changeDeveloperApp}</span>
-      <span className="-ml-3 flex flex-wrap sm:ml-0">
-        {apps.map((network) => {
-          const names = network.guide?.coverage.join(" and ") ?? network.name;
-          return (
-            <NetworkSetup
-              key={network.id}
-              network={network}
-              csrfToken={csrfToken}
-              label={{ text: names, name: t.changeSetupButton(names), plain: true }}
-            />
-          );
-        })}
-      </span>
-    </div>
-  );
-}
-
-/** Accounts as one list: each network, its accounts, and a tick for every app they post for. */
+/** The accounts and what each posts for, with every network that can still be connected beside them. */
 export function AccountsManager({
   csrfToken,
   networks,
@@ -287,11 +159,7 @@ export function AccountsManager({
   const lead = useRef<HTMLParagraphElement>(null);
   const toLead = () => lead.current?.focus();
   const columns = columnsFor(apps, canCompany);
-  const of = (id: string) => accounts.filter((a) => a.network === id);
-  const groups = groupsOf(networks, (id) => of(id).length > 0 || pending?.network === id);
-  const toConnect = networks.filter((n) => n.ready && n.offered && of(n.id).length === 0);
-  // Ticks belong to connected accounts, so their column names wait for the first one.
-  const bare = accounts.length === 0;
+  const pausedCount = accounts.filter((a) => a.queuePaused).length;
   return (
     <div className="grid gap-4">
       <p
@@ -312,51 +180,63 @@ export function AccountsManager({
           <p className="text-xs">{banner.body}</p>
         </div>
       ) : null}
-      <div className={columns.length > MAX_TICK_COLUMNS ? undefined : "@container"}>
-        <div className="overflow-x-auto rounded-lg bg-surface p-px shadow-card">
-          <table
-            aria-label={t.tableLabel}
-            className={cn(
-              "block w-full border-collapse @4xl:table [&>thead+tbody]:border-t-0",
-              !bare && "@4xl:[&>thead+tbody]:border-t",
-            )}
-            style={{ "--tick-width": `${tickWidth(columns)}px` } as CSSProperties}
-          >
-            <LedgerHead columns={columns} bare={bare} />
-            {groups.flatMap((group) => {
-              const { id } = group[0]!;
-              const finding = pending?.network === id;
-              return [
-                <NetworkRows
-                  key={id}
-                  networks={group}
-                  accounts={of(id)}
-                  columns={columns}
-                  filled={!pending && toConnect.length === 1}
-                  finding={finding}
-                  canCompany={canCompany}
-                  canWrite={canWrite}
-                  csrfToken={csrfToken}
-                  onGone={toLead}
-                />,
-                pending && finding ? (
-                  <FoundAccounts
-                    key={pending.id}
-                    pending={pending}
-                    apps={apps}
-                    rest={columns.length + 2}
-                    canCompany={canCompany}
-                    csrfToken={csrfToken}
-                    onDone={toLead}
-                  />
-                ) : null,
-              ];
-            })}
-          </table>
+      {pending ? (
+        <FoundAccounts
+          key={pending.id}
+          pending={pending}
+          apps={apps}
+          canCompany={canCompany}
+          csrfToken={csrfToken}
+          onDone={toLead}
+        />
+      ) : null}
+      <div className="@container">
+        <div
+          className={cn(
+            "grid items-start gap-4",
+            accounts.length > 0 && "@4xl:grid-cols-[minmax(0,1fr)_18.5rem]",
+          )}
+        >
+          {accounts.length > 0 ? (
+            <div className="grid gap-3">
+              <section aria-label={t.listLabel} className="@container rounded-lg bg-surface shadow-card">
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "hidden min-h-11 items-center gap-x-3 border-b border-border px-4 text-xs font-medium text-text-2 @xl:grid",
+                    rowGrid,
+                  )}
+                >
+                  <span className="col-span-2">{t.accountColumn}</span>
+                  <span>{t.postsForColumn}</span>
+                </div>
+                <ul className="m-0 list-none p-0">
+                  {accounts.toSorted(lostFirst).map((account) => (
+                    <AccountRow
+                      key={account.id}
+                      account={account}
+                      network={networks.find((n) => n.id === account.network)!}
+                      columns={columns}
+                      canCompany={canCompany}
+                      canWrite={canWrite}
+                      showPaused={pausedCount < accounts.length}
+                      csrfToken={csrfToken}
+                      onGone={toLead}
+                    />
+                  ))}
+                </ul>
+              </section>
+              <p className="px-4 text-xs text-text-2">{t.whoSees}</p>
+            </div>
+          ) : null}
+          <NetworksPanel
+            networks={networks}
+            accounts={accounts}
+            pendingNetwork={pending?.network ?? null}
+            csrfToken={csrfToken}
+          />
         </div>
       </div>
-      <DeveloperApps networks={networks} csrfToken={csrfToken} />
-      {accounts.length > 0 ? <p className="text-text-2">{t.whoSees}</p> : null}
     </div>
   );
 }

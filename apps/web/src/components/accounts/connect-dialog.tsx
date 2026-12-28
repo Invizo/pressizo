@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { accountsText as t } from "../../lib/accounts-text";
 import type { NetworkView } from "./accounts-manager";
 import { call, leaveForSignIn } from "./api";
-import { RowAlert } from "./ledger";
+import { RowAlert } from "./row-alert";
 
 /** Bluesky has no sign-in page to go to: a handle and an app password, checked here. */
 function BlueskyForm({ csrfToken, onDone }: { csrfToken: string; onDone: () => void }) {
