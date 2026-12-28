@@ -1,6 +1,6 @@
 # CI pipeline
 
-`.github/workflows/ci.yml` runs on every push and pull request. It never publishes an image: `.github/workflows/image.yml` does, see "Images" below. The workflow as a whole finishes in about four to four and a half minutes when the caches are warm (see "Timing" below for the measured runs). Permissions are `contents: read`, and a new push to a branch cancels the run in progress.
+`.github/workflows/ci.yml` runs on every push and pull request. It never publishes an image: `.github/workflows/image.yml` does, see "Images" below. The target is under seven minutes for the whole workflow. Between 26 and 28 December 2026 it took five to seven, and the slowest lane set the time. Permissions are `contents: read`, and a new push to a branch cancels the run in progress.
 
 ## Jobs
 
@@ -14,7 +14,7 @@ All jobs start at the same time except the end-to-end lanes, which wait for the 
 | `hygiene`                                                                                                 | `pnpm check:text`, `pnpm format:check`, `pnpm audit --audit-level critical`                                   |           |
 | `integration` (x3)                                                                                        | Vitest integration project split with `--shard`, contract project in part 1, against Postgres 17, S3, Mailpit |           |
 | `web-build`                                                                                               | `pnpm --filter @studio/web build`, packed as the `web-build` artifact                                         |           |
-| `e2e` (x15 lanes)                                                                                         | The Playwright suite, see below                                                                               | web-build |
+| `e2e` (x18 lanes)                                                                                         | The Playwright suite, see below                                                                               | web-build |
 | `images` (web/worker; migrate is the worker image with another command and is covered by the worker scan) | Docker build with the layer cache, non-root check, Trivy scan (critical with a fix fails the job)             |           |
 
 Every job installs once, from the pnpm store cached on `pnpm-lock.yaml` (`.github/actions/setup`).
@@ -29,8 +29,8 @@ Each lane has its own throwaway services and runs the `setup` project first. Tog
 
 | Lanes | Selection                                              |
 | ----- | ------------------------------------------------------ |
-| 5     | `desktop-light`, `--shard=1/5` to `5/5`                |
-| 4     | `mobile-dark`, `--shard=1/4` to `4/4`                  |
+| 6     | `desktop-light`, `--shard=1/6` to `6/6`                |
+| 6     | `mobile-dark`, `--shard=1/6` to `6/6`                  |
 | 4     | one each of the four `story-*` projects                |
 | 2     | `setup-stack-desktop-light`, `setup-stack-mobile-dark` |
 
@@ -54,7 +54,7 @@ A change to `pnpm-lock.yaml` or a cold cache (the first run on a branch, or afte
 
 ## Cost
 
-A run uses roughly 60 to 70 runner minutes, because the 15 lanes each carry about a minute of setup. In a private repository these minutes are billed. Fewer lanes are cheaper and slower: the matrix is the knob.
+A run uses roughly 60 to 70 runner minutes, because the 18 lanes each carry about a minute of setup. In a private repository these minutes are billed. Fewer lanes are cheaper and slower: the matrix is the knob.
 
 ## Images
 
@@ -62,3 +62,7 @@ A run uses roughly 60 to 70 runner minutes, because the 15 lanes each carry abou
 builds `ghcr.io/invizo/pressizo-web` and `ghcr.io/invizo/pressizo-worker`, starts them with `tools/ci/try-coolify-file.sh`
 the way `compose.coolify.yaml` does on a server, and publishes them only when the Studio answered. `main` follows the main
 branch. A tag also becomes that version and `latest`.
+
+Uploads to the registry and downloads of the service images go through `tools/ci/retry.sh`: at most 90 seconds a try and
+three tries. On 28 December 2026 one upload hung for 283 seconds, which made a build of two and a half minutes take seven,
+and Docker Hub answered 502 to five lanes before their first test.

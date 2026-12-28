@@ -167,15 +167,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { lane: desktop-light-1, args: "--project=desktop-light --shard=1/5" }
-          - { lane: desktop-light-2, args: "--project=desktop-light --shard=2/5" }
-          - { lane: desktop-light-3, args: "--project=desktop-light --shard=3/5" }
-          - { lane: desktop-light-4, args: "--project=desktop-light --shard=4/5" }
-          - { lane: desktop-light-5, args: "--project=desktop-light --shard=5/5" }
-          - { lane: mobile-dark-1, args: "--project=mobile-dark --shard=1/4" }
-          - { lane: mobile-dark-2, args: "--project=mobile-dark --shard=2/4" }
-          - { lane: mobile-dark-3, args: "--project=mobile-dark --shard=3/4" }
-          - { lane: mobile-dark-4, args: "--project=mobile-dark --shard=4/4" }
+          - { lane: desktop-light-1, args: "--project=desktop-light --shard=1/6" }
+          - { lane: desktop-light-2, args: "--project=desktop-light --shard=2/6" }
+          - { lane: desktop-light-3, args: "--project=desktop-light --shard=3/6" }
+          - { lane: desktop-light-4, args: "--project=desktop-light --shard=4/6" }
+          - { lane: desktop-light-5, args: "--project=desktop-light --shard=5/6" }
+          - { lane: desktop-light-6, args: "--project=desktop-light --shard=6/6" }
+          - { lane: mobile-dark-1, args: "--project=mobile-dark --shard=1/6" }
+          - { lane: mobile-dark-2, args: "--project=mobile-dark --shard=2/6" }
+          - { lane: mobile-dark-3, args: "--project=mobile-dark --shard=3/6" }
+          - { lane: mobile-dark-4, args: "--project=mobile-dark --shard=4/6" }
+          - { lane: mobile-dark-5, args: "--project=mobile-dark --shard=5/6" }
+          - { lane: mobile-dark-6, args: "--project=mobile-dark --shard=6/6" }
           - { lane: story-1280-light, args: "--project=story-1280-light" }
           - { lane: story-1280-dark, args: "--project=story-1280-dark" }
           - { lane: story-390-light, args: "--project=story-390-light" }

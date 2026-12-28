@@ -19,7 +19,7 @@ jobs:
   images:
     if: github.repository == 'Invizo/pressizo'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     env:
       PRESSIZO_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
     steps:
@@ -70,10 +70,10 @@ jobs:
         run: |
           for image in web worker; do
             name="ghcr.io/invizo/pressizo-$image"
-            docker push "$name:$PRESSIZO_VERSION"
+            tools/ci/retry.sh 90 docker push "$name:$PRESSIZO_VERSION"
             if [[ "$GITHUB_REF_TYPE" == tag ]]; then
               docker tag "$name:$PRESSIZO_VERSION" "$name:latest"
-              docker push "$name:latest"
+              tools/ci/retry.sh 90 docker push "$name:latest"
             fi
           done
 
