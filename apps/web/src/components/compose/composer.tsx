@@ -1,35 +1,57 @@
 "use client";
 
 import {
-  Badge,
+  AlertIcon,
+  BulletListIcon,
   Button,
-  EmptyState,
-  Field,
+  CloseIcon,
+  ComposeIcon,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmojiIcon,
   Input,
-  buttonClasses,
-  controlClass,
-  selectClass,
+  LinkIcon,
+  MoreIcon,
+  NumberListIcon,
+  PlusIcon,
+  RedoIcon,
+  UndoIcon,
+  cn,
+  useToast,
 } from "@studio/ui";
-import {
-  checkComposition,
-  textFor,
-  type NetworkCheck,
-  type Variants,
-} from "@studio/networks/publishing/compose";
+import type { AiUse } from "@studio/core/ai/catalogue";
+import { fromLocalInput } from "@studio/core/blog/time";
 import { factsFromMedia } from "@studio/networks/media-check";
 import { NETWORK_NAMES, type NetworkId } from "@studio/networks/media-limits";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { keepText, takeText } from "./kept-text";
-import { MediaField } from "./media-field";
-import { PlainTextField } from "./plain-text-field";
+import { checkComposition, THREAD_NETWORKS, type Variants } from "@studio/networks/publishing/compose";
+import type { ShareAnswer } from "@studio/networks/publishing/share";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { composeText as t } from "../../lib/compose-text";
-import { useReaderTime } from "../../lib/reader-time";
-import type { AiUse } from "@studio/core/ai/catalogue";
-import { NetworkMark } from "../accounts/network-mark";
+import { uploadImage } from "../../lib/upload-image";
 import { AiAssist } from "../ai/ai-assist";
 import { useAiChoice, type AiChoice } from "../ai/use-ai-choice";
 import { useTextareaField } from "../ai/use-textarea-field";
-import { NetworkPreview } from "./previews";
+import { EditorToolbar } from "../editor/editor-toolbar";
+import {
+  bodyOf,
+  isEmpty,
+  isWorthKeeping,
+  linkIsBad,
+  linkOf,
+  withFiles,
+  withoutFile,
+  type Draft,
+} from "./draft";
+import { keepText, takeText } from "./kept-text";
+import { PostFiles } from "./post-files";
+import { PostText, type ReportTools, type TextTools } from "./post-text";
+import { PostTo } from "./post-to";
+import { Preview, PreviewIndex, previewTextId, type Undoable } from "./previews";
+import { ClientAnswers, duplicatePost, ShareDialog } from "./share-dialog";
+import { useAutosave, type SaveState } from "./use-autosave";
+import { usePostingTimes, WhenChoice, type When } from "./when";
 
 export type ComposeAccount = {
   id: string;
@@ -48,9 +70,12 @@ export type ComposeMedia = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  description?: string;
 };
 export type ComposeInitial = {
   id: string | null;
+  /** The state of the stored draft this page was made from. */
+  revision?: string | null;
   mainText: string;
   link: string;
   mediaIds: string[];
@@ -60,8 +85,11 @@ export type ComposeInitial = {
   shortLinks?: boolean;
   /** A time to start with, as a datetime-local value (from the calendar). */
   at?: string;
-  /** What to tell the person about that time. */
-  atNote?: string;
+  /** What to tell the person before they start: an approver's note, that time, or a copy that goes without something. */
+  notes?: { id: "review" | "day" | "copy"; text: string }[];
+  /** When the open page for a client ends, and what clients said. */
+  openUntil?: string | null;
+  answers?: ShareAnswer[];
 };
 
 type Props = {
@@ -85,44 +113,28 @@ type Props = {
 };
 
 const NO_NETWORKS: readonly NetworkId[] = [];
+const MAIN = "compose-main";
+const LINK = "compose-link";
+const COMMENT = "compose-comment";
+const TAKEN_KINDS = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4"];
 
-type Problem = { network: string; message: string };
+const focusOn = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
 
-type Reply = { message?: string; id?: string; problems?: Problem[]; scheduledAt?: string | null };
-
-async function send(path: string, csrf: string, body: unknown) {
-  try {
-    const res = await fetch(path, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-csrf-token": csrf },
-      body: JSON.stringify(body),
-      credentials: "same-origin",
-    });
-    const data = (await res.json().catch(() => ({}))) as Reply;
-    return { ok: res.ok, data };
-  } catch {
-    return { ok: false, data: { message: t.noNetwork } as Reply };
-  }
+function startOf(initial: ComposeInitial, accounts: ComposeAccount[], media: ComposeMedia[]): Draft {
+  return {
+    // An account or a file that is gone cannot be sent, and the Studio would refuse to store it again.
+    accountIds: initial.accountIds.filter((id) => accounts.some((a) => a.id === id)),
+    mediaIds: initial.mediaIds.filter((id) => media.some((m) => m.id === id)),
+    mainText: initial.mainText,
+    link: initial.link || null,
+    firstComment: initial.firstComment || null,
+    shortLinks: initial.shortLinks ?? false,
+    variants: initial.variants,
+    startedFrom: {},
+  };
 }
 
-/** The text with the part past the limit wrapped in <mark>. */
-function WithOverflow({ text, from }: { text: string; from: number }) {
-  return (
-    <>
-      {text.slice(Math.max(0, from - 24), from) ? (
-        <span>
-          {from > 24 ? "…" : ""}
-          {text.slice(Math.max(0, from - 24), from)}
-        </span>
-      ) : null}
-      <mark className="rounded-sm bg-crit-bg px-0.5 text-crit underline decoration-crit decoration-2 underline-offset-2">
-        {text.slice(from)}
-      </mark>
-    </>
-  );
-}
-
-/** The AI buttons for one textarea of the composer. A component of its own because the field hook cannot sit in a loop. */
+/** The AI buttons for one text of the composer. A component of its own because the field hook cannot sit in a loop. */
 function FieldAi({
   id,
   value,
@@ -169,86 +181,76 @@ export function Composer({
   initial,
   ai: aiAtStart = null,
 }: Props) {
-  const uid = useId();
+  const toast = useToast();
   const ai = useAiChoice(csrfToken, aiAtStart);
-  const [postId, setPostId] = useState<string | null>(initial.id);
-  const [accountIds, setAccountIds] = useState<string[]>(initial.accountIds);
-  const [mainText, setMainText] = useState(initial.mainText);
-  const [link, setLink] = useState(initial.link);
-  const [firstComment, setFirstComment] = useState(initial.firstComment ?? "");
-  const [shortLinks, setShortLinks] = useState(initial.shortLinks ?? false);
-  const [mediaIds, setMediaIds] = useState<string[]>(initial.mediaIds);
-  const [variants, setVariants] = useState<Variants>(initial.variants);
-  const [custom, setCustom] = useState<Partial<Record<NetworkId, boolean>>>(() =>
-    Object.fromEntries(Object.keys(initial.variants).map((n) => [n, true])),
+  const [draft, setDraft] = useState<Draft>(() => startOf(initial, accounts, library));
+  const [when, setWhen] = useState<When>(
+    initial.at ? { mode: "time", at: initial.at } : { mode: canSchedule ? "slot" : "now", at: "" },
   );
-  const [at, setAt] = useState(initial.at ?? "");
-  const theirTime = useReaderTime(at, timeZone);
-  const [busy, setBusy] = useState<null | "save" | "schedule" | "now" | "slot" | "approval">(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [showBlocked, setShowBlocked] = useState(false);
+  const [whenOpen, setWhenOpen] = useState(false);
+  const [whenProblem, setWhenProblem] = useState<string | null>(null);
+  const [tab, setTab] = useState<"write" | "previews">("write");
+  const [panel, setPanel] = useState<"emoji" | "ai" | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+
+  // ---- Files ----
   const [uploaded, setUploaded] = useState<ComposeMedia[]>([]);
-
-  // Back from Accounts: what was written before is put in the form again. After the first render, so that the server and
-  // the browser draw the same page first.
-  useEffect(() => {
-    const kept = takeText(memberId, initial.id);
-    if (!kept) return;
-    setPostId(kept.id);
-    setMainText(kept.mainText);
-    setLink(kept.link);
-    setFirstComment(kept.firstComment ?? "");
-    setShortLinks(kept.shortLinks ?? false);
-    setMediaIds(kept.mediaIds);
-    setVariants(kept.variants);
-    setCustom(Object.fromEntries(Object.keys(kept.variants).map((n) => [n, true])));
-    if (kept.at) setAt(kept.at);
-    if (kept.id && kept.id !== initial.id) window.history.replaceState(null, "", `/compose?post=${kept.id}`);
-  }, [memberId, initial.id]);
-
-  const chosen = accounts.filter((a) => accountIds.includes(a.id));
-  const waitingAt = chosen.filter((a) => a.paused).map((a) => a.name);
-  const networks = useMemo(() => [...new Set(chosen.map((a) => a.network))], [chosen]);
-  const media = useMemo(() => [...uploaded, ...library], [uploaded, library]);
+  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const media = useMemo(
+    () =>
+      [...uploaded, ...library].map((m) =>
+        descriptions[m.id] === undefined ? m : { ...m, description: descriptions[m.id]! },
+      ),
+    [uploaded, library, descriptions],
+  );
   // In the order they were chosen, which is the order they are sent in.
-  const chosenMedia = mediaIds.flatMap((id) => media.find((m) => m.id === id) ?? []);
-  const linkTrim = link.trim();
-  const linkOk = linkTrim === "" || /^https?:\/\/\S+$/i.test(linkTrim);
-  const effectiveVariants: Variants = useMemo(() => {
-    const out: Variants = {};
-    for (const n of Object.keys(variants) as NetworkId[]) {
-      const v = variants[n];
-      if (!v) continue;
-      const { text, ...rest } = v;
-      out[n] = custom[n] && text ? { ...rest, text } : rest;
-    }
-    return out;
-  }, [variants, custom]);
+  const files = useMemo(
+    () => draft.mediaIds.flatMap((id) => media.find((m) => m.id === id) ?? []),
+    [draft.mediaIds, media],
+  );
 
+  // ---- What the networks say ----
+  const chosen = accounts.filter((a) => draft.accountIds.includes(a.id));
+  const networks = [...new Set(chosen.map((a) => a.network))];
+  const networkKey = networks.join(",");
+  const link = linkOf(draft);
+  const badLink = linkIsBad(draft);
+  const empty = isEmpty(draft);
   const check = useMemo(
     () =>
       checkComposition({
-        networks,
-        mainText,
-        link: linkOk && linkTrim ? linkTrim : null,
-        variants: effectiveVariants,
-        media: chosenMedia.map(factsFromMedia),
-        firstComment,
+        networks: networkKey ? (networkKey.split(",") as NetworkId[]) : [],
+        mainText: draft.mainText,
+        link: link || null,
+        variants: draft.variants,
+        media: files.map((m) => ({ id: m.id, ...factsFromMedia(m) })),
+        firstComment: draft.firstComment,
         commentNetworks,
       }),
-    [networks, mainText, linkOk, linkTrim, effectiveVariants, chosenMedia, firstComment, commentNetworks],
+    [networkKey, draft.mainText, draft.variants, draft.firstComment, link, files, commentNetworks],
   );
-  const noComment = firstComment.trim()
+  const toFix = empty ? 0 : check.problems.length + (badLink ? 1 : 0);
+  const tooLong = networks.filter(
+    (n) => check.byNetwork[n]?.over && check.byNetwork[n].text === draft.mainText,
+  );
+  const firstStop = Math.min(...tooLong.map((n) => check.byNetwork[n]!.overflowFrom ?? Infinity));
+  const noComment = draft.firstComment?.trim()
     ? networks.filter((n) => !commentNetworks.includes(n)).map((n) => NETWORK_NAMES[n])
     : [];
-  const problems: Problem[] = [...(linkOk ? [] : [{ network: "", message: t.linkBad }]), ...check.problems];
-  const noAccount = accountIds.length === 0;
-  const blocked = noAccount || problems.length > 0;
 
   // A spoken summary that follows the problems, after a short pause so typing is not read letter by letter.
-  const summary =
-    problems.length > 0
-      ? problems.map((p) => p.message).join(" ")
+  const summary = empty
+    ? ""
+    : toFix > 0
+      ? [...(badLink ? [t.linkBad] : []), ...check.problems.map((p) => p.message)].join(" ")
       : networks.length > 0
         ? t.announceClear
         : "";
@@ -263,538 +265,792 @@ export function Composer({
     return () => clearTimeout(timer);
   }, [summary]);
 
-  // A press on a send button without an account leads to the choice. Only there is the reason written.
-  const accountsRef = useRef<HTMLFieldSetElement>(null);
-  const [ledBack, setLedBack] = useState(0);
-  useEffect(() => {
-    const choice = accountsRef.current;
-    if (ledBack === 0 || !choice) return;
-    (choice.querySelector<HTMLElement>("input:enabled") ?? choice).focus({ preventScroll: true });
-    (choice.querySelector('[role="alert"]') ?? choice).scrollIntoView({ block: "nearest" });
-  }, [ledBack]);
-  // With no account that could be chosen, the list itself says what to do.
-  const askForAccount = showBlocked && noAccount && accounts.some((a) => a.status === "connected");
-
-  const toggle = <T,>(list: T[], v: T): T[] =>
-    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-
-  const setVariant = (n: NetworkId, patch: Partial<NonNullable<Variants[NetworkId]>>) =>
-    setVariants((cur) => ({ ...cur, [n]: { ...cur[n], ...patch } }));
-
-  const body = () => ({
-    id: postId,
-    mainText,
-    link: linkTrim || null,
-    mediaIds,
-    variants: effectiveVariants,
-    accountIds,
-    firstComment: firstComment.trim() || null,
-    shortLinks: shortLinks && shortLinksWork,
+  // ---- Saving ----
+  const save = useAutosave({
+    csrfToken,
+    id: initial.id,
+    revision: initial.revision ?? null,
+    body: bodyOf(draft, shortLinksWork),
+    worthKeeping: isWorthKeeping(draft),
   });
+  // Back from Accounts: what was written before is put in the form again. After the first render, so that the server and
+  // the browser draw the same page first.
+  const { adopt } = save;
+  const adoptLater = useRef(adopt);
+  adoptLater.current = adopt;
+  useEffect(() => {
+    const kept = takeText(memberId, initial.id);
+    if (!kept) return;
+    adoptLater.current({ id: kept.id, revision: kept.revision });
+    setDraft((d) => ({
+      ...kept.draft,
+      accountIds: d.accountIds.length > 0 ? d.accountIds : kept.draft.accountIds,
+    }));
+    setWhen(kept.when);
+    if (kept.id && kept.id !== initial.id) window.history.replaceState(null, "", `/compose?post=${kept.id}`);
+  }, [memberId, initial.id]);
 
-  async function saveDraft(): Promise<string | null> {
-    const r = await send("/api/social/posts", csrfToken, body());
-    if (!r.ok) {
-      setNotice({ tone: "error", text: r.data.message ?? t.failed });
+  /** Stores the draft, puts it aside for this tab and goes to Accounts. A slow Studio does not hold the person back. */
+  async function leaveForAccounts(e: React.MouseEvent<HTMLAnchorElement>) {
+    // In another tab this form stays open, so nothing has to be kept.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || !isWorthKeeping(draft)) return;
+    e.preventDefault();
+    const keep = (id: string | null) => keepText(memberId, { id, revision: save.revision(), draft, when });
+    keep(save.id);
+    const slow = new Promise<null>((done) => setTimeout(done, 3000, null));
+    keep((await Promise.race([save.flush(), slow])) ?? save.id);
+    save.stop();
+    window.location.assign("/accounts");
+  }
+
+  // ---- Changes with a way back ----
+  const undoable: Undoable = (message, { network, keys = [] }, change) => {
+    const before = draft;
+    setDraft(change);
+    toast.show({
+      title: message,
+      group: "compose",
+      action: {
+        label: t.editor.undo,
+        altText: t.editor.undo,
+        onSelect: () =>
+          setDraft((now) => {
+            const back: Draft = { ...now };
+            for (const key of keys) Object.assign(back, { [key]: before[key] });
+            if (network) {
+              back.variants = { ...now.variants, [network]: before.variants[network] };
+              if (!before.variants[network]) delete back.variants[network];
+              back.startedFrom = { ...now.startedFrom, [network]: before.startedFrom[network] };
+            }
+            return back;
+          }),
+      },
+    });
+  };
+
+  // ---- The writing tools work in the field the cursor was in last ----
+  const [fields, setFields] = useState<Record<string, TextTools | null>>({});
+  const [entered, setEntered] = useState(MAIN);
+  const report: ReportTools = useCallback((id, tools, isEntered) => {
+    setFields((all) => ({ ...all, [id]: tools }));
+    if (isEntered) setEntered(id);
+  }, []);
+  const tools = fields[entered] ?? fields[MAIN];
+
+  // ---- Files: dropped, pasted or chosen ----
+  async function addFiles(list: File[]) {
+    if (!canUpload) return setUploadErrors([t.mediaNotAllowed]);
+    const failed: string[] = [];
+    const good = list.filter((f) => {
+      if (TAKEN_KINDS.includes(f.type)) return true;
+      failed.push(t.mediaWrongKind(f.name));
+      return false;
+    });
+    setUploadErrors(failed);
+    setUploading((names) => [...names, ...good.map((f) => f.name)]);
+    for (const f of good) {
+      const added = await uploadImage(csrfToken, f, f.name);
+      if ("media" in added) {
+        setUploaded((all) => [added.media, ...all]);
+        setDraft((d) => ({ ...d, mediaIds: [...d.mediaIds, added.media.id] }));
+      } else setUploadErrors((all) => [...all, `${f.name}: ${added.message}`]);
+      setUploading((names) => {
+        const at = names.indexOf(f.name);
+        return names.filter((_, i) => i !== at);
+      });
+    }
+  }
+  async function describe(file: ComposeMedia, description: string): Promise<string | null> {
+    try {
+      const res = await fetch(`/api/media/${file.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ description }),
+        credentials: "same-origin",
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) return data.message ?? t.failed;
+      setDescriptions((all) => ({ ...all, [file.id]: description.trim() }));
       return null;
+    } catch {
+      return t.noNetwork;
     }
-    setPostId(r.data.id ?? null);
-    return r.data.id ?? null;
+  }
+  const carriesFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+
+  // ---- Going to a place on the page ----
+  const accountsBox = useRef<HTMLFieldSetElement>(null);
+  const goWrite = (id: string) => {
+    setTab("write");
+    focusOn(id);
+  };
+  const goPreview = (n: NetworkId, target?: string) => {
+    setTab("previews");
+    requestAnimationFrame(() => {
+      const box = document.getElementById(`compose-preview-${n}`);
+      box?.scrollIntoView({ block: "start" });
+      const field = document.getElementById(previewTextId(n));
+      (box?.querySelector<HTMLElement>(target ?? "textarea") ?? field)?.focus({ preventScroll: true });
+    });
+  };
+  function goFix() {
+    if (badLink) return goWrite(LINK);
+    const n = networks.find((x) => check.byNetwork[x]?.issues.length);
+    if (n) goPreview(n, "[data-fix] button");
   }
 
-  async function onSave() {
-    setBusy("save");
+  // ---- Sending ----
+  const times = usePostingTimes(draft.accountIds, null, save.id);
+  const next = times === null || times === "failed" ? undefined : times.next ? new Date(times.next) : null;
+  const askWhen = (problem: string) => {
+    setWhenProblem(problem);
+    setWhenOpen(true);
+  };
+  async function send() {
+    if (busy) return;
     setNotice(null);
-    const id = await saveDraft();
-    if (id) {
-      setNotice({ tone: "ok", text: t.saved });
-      window.history.replaceState(null, "", `/compose?post=${id}`);
+    if (chosen.length === 0) {
+      setAsked(true);
+      setTab("write");
+      requestAnimationFrame(() => {
+        const box = accountsBox.current;
+        (box?.querySelector<HTMLElement>("input:enabled") ?? box)?.focus({ preventScroll: true });
+        box?.scrollIntoView({ block: "nearest" });
+      });
+      return;
     }
-    setBusy(null);
+    if (uploading.length > 0) return setNotice(t.mediaBusy);
+    if (empty) {
+      setNotice(t.nothingYet);
+      return goWrite(MAIN);
+    }
+    if (toFix > 0) {
+      setNotice(t.blocked(toFix));
+      return goFix();
+    }
+    if (when.mode === "slot" && next === null) return askWhen(t.when.slotNone);
+    if (when.mode === "time") {
+      const at = fromLocalInput(when.at, timeZone);
+      if (!at) return askWhen(t.when.choose);
+      if (at.getTime() <= Date.now()) return askWhen(t.when.passed);
+    }
+    setBusy(true);
+    const id = await save.flush();
+    if (!id) return setBusy(false);
+    try {
+      const res = await fetch(`/api/social/posts/${id}/queue`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify(
+          when.mode === "slot" ? { slot: "next" } : { at: when.mode === "time" ? when.at : null },
+        ),
+        credentials: "same-origin",
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (res.ok) {
+        save.stop();
+        const shown = !canSchedule ? "approval" : when.mode === "now" ? "now" : "schedule";
+        window.location.assign(`/compose?post=${id}&queued=${shown}`);
+        return;
+      }
+      setNotice(data.message ?? t.failed);
+    } catch {
+      setNotice(t.noNetwork);
+    }
+    setBusy(false);
+  }
+  const sendLabel = !canSchedule ? t.sendForApproval : when.mode === "now" ? t.publishNow : t.schedule;
+
+  async function duplicate() {
+    const id = await save.flush();
+    if (!id) return;
+    const refused = await duplicatePost(csrfToken, id);
+    if (refused) setNotice(refused);
   }
 
-  async function onQueue(mode: "schedule" | "now" | "slot" | "approval") {
-    if (blocked) {
-      setShowBlocked(true);
-      setNotice(noAccount ? null : { tone: "error", text: t.blockedSummary });
-      if (noAccount) setLedBack((n) => n + 1);
-      return;
-    }
-    if (mode === "schedule" && !at) {
-      setNotice({ tone: "error", text: t.scheduleHelp });
-      return;
-    }
-    setBusy(mode);
-    setNotice(null);
-    const id = await saveDraft();
-    if (!id) return setBusy(null);
-    const payload =
-      mode === "slot"
-        ? { slot: "next" }
-        : { at: mode === "schedule" || (mode === "approval" && at) ? at : null };
-    const r = await send(`/api/social/posts/${id}/queue`, csrfToken, payload);
-    if (!r.ok) {
-      setNotice({ tone: "error", text: r.data.message ?? t.failed });
-      setBusy(null);
-      return;
-    }
-    const shown = !canSchedule ? "approval" : mode === "now" ? "now" : "schedule";
-    window.location.assign(`/compose?post=${id}&queued=${shown}`);
-  }
+  // A sheet taller than the window scrolls until its end shows, and stays there.
+  const bar = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(128);
+  useEffect(() => {
+    const measure = () => {
+      if (!sheet.current || !bar.current) return;
+      const head = parseFloat(getComputedStyle(bar.current).top) + bar.current.offsetHeight;
+      setTop(Math.min(head + 4, window.innerHeight - sheet.current.offsetHeight - 88));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (sheet.current) size?.observe(sheet.current);
+    if (bar.current) size?.observe(bar.current);
+    return () => {
+      window.removeEventListener("resize", measure);
+      size?.disconnect();
+    };
+  }, []);
 
-  const inactive = blocked || busy !== null;
+  const tool = "px-2! shadow-none!";
+  const setText = (mainText: string) => setDraft((d) => ({ ...d, mainText }));
 
   return (
-    <div data-wide className="@container">
-      {/* Writing on the left, everything that is set for the post on the right. One column when there is no room. */}
-      <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[auto_1fr] @5xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="grid min-w-0 content-start gap-4 rounded-lg bg-surface p-4 shadow-card">
-          <p className="sr-only" role="status" aria-live="polite" data-testid="composer-announcer">
-            {announce}
-          </p>
-          <Field id={`${uid}-main`} label={t.mainLabel} help={t.mainHelp}>
-            <PlainTextField
-              id={`${uid}-main`}
-              rows={11}
-              value={mainText}
-              onChange={setMainText}
-              toolbarLabel={t.mainToolbar}
-            />
-          </Field>
-          {ai ? (
-            <FieldAi
-              id={`${uid}-main`}
-              testId="ai-main"
-              value={mainText}
-              setValue={setMainText}
-              fieldLabel={t.mainLabel}
-              csrfToken={csrfToken}
-              ai={ai}
-            />
-          ) : null}
-          <Field
-            id={`${uid}-link`}
-            label={t.linkLabel}
-            help={t.linkHelp}
-            error={linkOk ? undefined : t.linkBad}
-          >
-            <Input
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
-          </Field>
-          <div className="grid gap-1">
-            <label className="flex min-h-8 items-center gap-2 text-sm has-[:disabled]:text-text-2 touch:min-h-tap">
-              <input
-                type="checkbox"
-                className="size-4 shrink-0"
-                checked={shortLinks && shortLinksWork}
-                disabled={!shortLinksWork}
-                aria-describedby={`${uid}-short`}
-                onChange={() => setShortLinks((on) => !on)}
-              />
-              {t.shortLinks}
-            </label>
-            <p id={`${uid}-short`} className="max-w-[70ch] text-xs text-text-2">
-              {shortLinksWork ? t.shortLinksHelp : t.shortLinksOff}
-            </p>
+    <div
+      data-wide
+      className="phone:pb-16"
+      onDragEnter={(e) => carriesFiles(e) && setDragging(true)}
+      onDragOver={(e) => carriesFiles(e) && e.preventDefault()}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        setDragging(false);
+        const list = [...e.dataTransfer.files];
+        if (list.length === 0) return;
+        e.preventDefault();
+        setTab("write");
+        void addFiles(list);
+      }}
+    >
+      <p className="sr-only" role="status" aria-live="polite" data-testid="composer-announcer">
+        {announce}
+      </p>
+
+      {/* One bar: what this is, when it goes out, and the one action. */}
+      <div
+        ref={bar}
+        className="sticky top-14 z-20 -mx-6 -mt-6 grid gap-2 bg-bg px-6 py-3 phone:-mx-3 phone:-mt-4 phone:px-3"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="mr-auto flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <h1 className="text-lg font-strong tracking-tight">{t.title}</h1>
+            <SaveNote state={save.state} onAgain={() => void save.flush()} />
           </div>
-          <Field id={`${uid}-comment`} label={t.commentLabel} help={t.commentHelp}>
-            <PlainTextField
-              id={`${uid}-comment`}
-              rows={3}
-              value={firstComment}
-              onChange={setFirstComment}
-              toolbarLabel={t.commentToolbar}
-            />
-          </Field>
-          {noComment.length > 0 ? (
-            <p
-              role="status"
-              className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn"
-              data-testid="comment-left-out"
-            >
-              {t.commentLeftOut(noComment)}
-            </p>
+          {toFix > 0 ? (
+            <Button className="bg-crit-bg! text-crit! shadow-none! hover:underline" onClick={goFix}>
+              <AlertIcon size={16} />
+              {t.previewToFix(toFix)}
+            </Button>
           ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                aria-label={t.more}
+                className="bg-transparent! shadow-none! hover:bg-hover!"
+              >
+                <MoreIcon size={18} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem disabled={!isWorthKeeping(draft)} onSelect={() => setSharing(true)}>
+                {t.share.action}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!isWorthKeeping(draft)} onSelect={() => void duplicate()}>
+                {t.duplicate}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {/* On a phone these two stay under the thumb, above the assistant's field, which makes room while somebody types.
+              They come back a moment after the field is left, or the button that is being pressed would slip away. */}
+          <div className="flex gap-2 phone:fixed phone:inset-x-0 phone:bottom-(--foot,0px) phone:justify-end phone:border-t phone:border-border phone:bg-bg phone:px-3 phone:py-2 phone:transition-[bottom] phone:delay-300 phone:duration-0 phone:[:root:has(#main_:is(input,textarea):focus)_&]:bottom-0 phone:[:root:has(#main_:is(input,textarea):focus)_&]:delay-0">
+            <WhenChoice
+              value={when}
+              onChange={(value) => {
+                setWhen(value);
+                setWhenProblem(null);
+              }}
+              open={whenOpen}
+              onOpenChange={(open) => {
+                setWhenOpen(open);
+                if (!open) setWhenProblem(null);
+              }}
+              accountIds={draft.accountIds}
+              postId={save.id}
+              next={next}
+              timeZone={timeZone}
+              canSchedule={canSchedule}
+              problem={whenProblem}
+            />
+            <Button
+              variant="primary"
+              className="phone:flex-1"
+              aria-disabled={busy}
+              onClick={() => void send()}
+            >
+              {busy ? t.sending : sendLabel}
+            </Button>
+          </div>
+        </div>
+        {notice ? (
+          <p
+            role="alert"
+            data-testid="composer-notice"
+            className="rounded-md bg-crit-bg px-3 py-2 text-sm font-medium text-crit"
+          >
+            {notice}
+          </p>
+        ) : null}
+        <Choice
+          state={save.state}
+          postId={save.id}
+          onMine={() => void save.keepMine()}
+          onNew={() => void save.keepAsNew()}
+          onTheirs={() => {
+            save.stop();
+            window.location.assign(`/compose?post=${save.id}`);
+          }}
+        />
+      </div>
+
+      {(initial.notes ?? []).map((note) => (
+        <p
+          key={note.id}
+          data-testid={`composer-${note.id}-note`}
+          className={cn(
+            "mb-3 max-w-[80ch] text-sm",
+            note.id === "review" ? "rounded-md bg-warn-bg px-3 py-2 font-medium text-warn" : "text-text-2",
+          )}
+        >
+          {note.text}
+        </p>
+      ))}
+      {initial.answers?.length ? (
+        <div className="mb-4 max-w-[70ch] rounded-lg bg-surface p-4 shadow-card">
+          <ClientAnswers answers={initial.answers} timeZone={timeZone} />
+        </div>
+      ) : null}
+
+      <div className="@container">
+        <div
+          role="group"
+          aria-label={t.tabs.label}
+          className="mb-3 flex gap-1 rounded-md bg-surface-2 p-1 @3xl:hidden"
+        >
+          {(["write", "previews"] as const).map((part) => (
+            <button
+              key={part}
+              type="button"
+              aria-pressed={tab === part}
+              onClick={() => setTab(part)}
+              className="min-h-8 flex-1 rounded-sm text-sm font-medium text-text-2 hover:text-text aria-pressed:bg-surface aria-pressed:text-text aria-pressed:shadow-control touch:min-h-tap"
+            >
+              {part === "write" ? t.tabs.write : t.previewsToFix(toFix)}
+            </button>
+          ))}
         </div>
 
-        <aside
-          aria-label={t.settingsLabel}
-          className="flex min-w-0 flex-col rounded-lg bg-surface shadow-card @3xl:row-span-2 @3xl:self-start @3xl:[@media(min-height:44rem)]:sticky @3xl:[@media(min-height:44rem)]:top-16 @3xl:[@media(min-height:44rem)]:max-h-[calc(100dvh-11.5rem)]"
-        >
-          <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto rounded-t-lg [&>*]:p-4">
-            <div>
-              <fieldset
-                ref={accountsRef}
-                tabIndex={-1}
-                aria-describedby={askForAccount ? `${uid}-no-account` : undefined}
-                className="grid min-w-0 scroll-mt-20 gap-2"
-              >
-                <legend className="mb-1 text-sm font-semibold text-text">{t.accountsLegend}</legend>
-                <p className="text-xs text-text-2">{t.accountsHelp}</p>
-                {askForAccount ? (
-                  <p
-                    id={`${uid}-no-account`}
-                    role="alert"
-                    className="scroll-mt-20 rounded-md bg-crit-bg px-3 py-2 text-sm font-medium text-crit"
-                  >
-                    {t.noAccountChosen}
-                  </p>
-                ) : null}
-                {accounts.length === 0 ? (
-                  <EmptyState
-                    title={t.noAccountsTitle}
-                    description={canAccounts ? t.noAccountsBody : t.noAccountsOthers}
-                    action={
-                      canAccounts ? (
-                        <a
-                          href="/accounts"
-                          className={buttonClasses("primary")}
-                          onClick={(e) => {
-                            // In another tab this form stays open, so nothing has to be kept.
-                            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                            keepText(memberId, {
-                              id: postId,
-                              mainText,
-                              link,
-                              mediaIds,
-                              variants,
-                              firstComment,
-                              shortLinks,
-                              at,
-                            });
-                          }}
-                        >
-                          {t.connectAccount}
-                        </a>
-                      ) : undefined
-                    }
-                  />
-                ) : (
-                  <ul className="-mx-2 grid gap-0.5">
-                    {accounts.map((a) => {
-                      const off = a.status !== "connected";
-                      const id = `${uid}-acc-${a.id}`;
-                      return (
-                        <li key={a.id}>
-                          <label
-                            htmlFor={id}
-                            className="flex min-h-11 items-start gap-2 rounded-md px-2 py-2 hover:bg-hover has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-2"
-                          >
-                            <input
-                              id={id}
-                              type="checkbox"
-                              className="mt-0.5 size-4 shrink-0"
-                              checked={accountIds.includes(a.id)}
-                              disabled={off}
-                              onChange={() => setAccountIds((c) => toggle(c, a.id))}
-                            />
-                            <span className="min-w-0 text-sm">
-                              <span className="block truncate font-medium">{a.name}</span>
-                              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-text-2">
-                                <NetworkMark network={a.network} size={14} />
-                                <span className="truncate">
-                                  {NETWORK_NAMES[a.network]}
-                                  {a.handle ? ` ${a.handle}` : ""}
-                                </span>
-                              </span>
-                              {off ? (
-                                <span className="block text-xs text-crit">
-                                  {canAccounts ? t.reconnectSelf : t.reconnect}
-                                </span>
-                              ) : a.paused ? (
-                                <span className="block text-xs text-warn">{t.queuePaused}</span>
-                              ) : null}
-                            </span>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </fieldset>
-            </div>
-
-            <div>
-              <MediaField
-                id={`${uid}-m`}
-                csrfToken={csrfToken}
-                library={media}
-                chosen={chosenMedia}
-                canUpload={canUpload}
-                onChoose={setMediaIds}
-                onUploaded={(file) => setUploaded((list) => [file, ...list])}
+        <div className="grid items-start gap-7 @3xl:grid-cols-[minmax(0,1.15fr)_minmax(21rem,1fr)]">
+          <div
+            ref={sheet}
+            style={{ top }}
+            className={cn("min-w-0 @3xl:sticky", tab !== "write" && "hidden @3xl:block")}
+          >
+            <div className="relative rounded-lg bg-surface shadow-card">
+              <PostTo
+                box={accountsBox}
+                accounts={accounts}
+                chosen={draft.accountIds}
+                asked={asked}
+                canAccounts={canAccounts}
+                onChange={(accountIds) => {
+                  setNotice(null);
+                  setDraft((d) => ({ ...d, accountIds }));
+                }}
+                onConnect={(e) => void leaveForAccounts(e)}
               />
-            </div>
+              <label htmlFor={MAIN} className="sr-only">
+                {t.mainLabel}
+              </label>
+              <PostText
+                id={MAIN}
+                value={draft.mainText}
+                onChange={setText}
+                placeholder={t.mainPlaceholder}
+                padding="px-5 pb-2 pt-4 phone:px-4"
+                className="min-h-52 text-[16px] leading-[26px]"
+                overflowFrom={Number.isFinite(firstStop) ? firstStop : null}
+                report={report}
+                onFiles={(list) => void addFiles(list)}
+                describedBy={tooLong.length > 0 ? `${MAIN}-long` : undefined}
+              />
+              {tooLong.length > 0 ? (
+                <p id={`${MAIN}-long`} className="px-5 pb-2 text-xs text-crit phone:px-4">
+                  {t.tooLongFor(tooLong.map((n) => NETWORK_NAMES[n]))}
+                </p>
+              ) : null}
+              <PostFiles
+                library={media}
+                chosen={files}
+                canUpload={canUpload}
+                uploading={uploading}
+                errors={uploadErrors}
+                picker={picker}
+                libraryOpen={libraryOpen}
+                onLibrary={setLibraryOpen}
+                onAdd={(list) => void addFiles(list)}
+                onChoose={(mediaIds) => setDraft((d) => withFiles(d, mediaIds))}
+                onRemove={(file) =>
+                  undoable(t.mediaRemoved(file.fileName), { keys: ["mediaIds", "variants"] }, (d) =>
+                    withoutFile(d, file.id),
+                  )
+                }
+                onDescribe={describe}
+              />
 
-            <section aria-labelledby={`${uid}-nets`} className="grid gap-3">
-              <h2 id={`${uid}-nets`} className="text-sm font-semibold text-text">
-                {t.networksHeading}
-              </h2>
-              {networks.length === 0 ? <p className="text-sm text-text-2">{t.networksEmpty}</p> : null}
-              {networks.map((n) => {
-                const c = check.byNetwork[n] as NetworkCheck;
-                const name = NETWORK_NAMES[n];
-                const own = !!custom[n];
-                const ids = chosen.filter((a) => a.network === n);
-                return (
-                  <article
-                    key={n}
-                    className="grid gap-2 border-border not-first-of-type:border-t not-first-of-type:pt-3"
-                    data-network={n}
-                    aria-label={name}
-                  >
-                    <header className="flex items-start justify-between gap-2">
-                      <h3 className="min-w-0 text-sm font-medium text-text">
-                        <span className="flex items-center gap-1.5">
-                          <NetworkMark network={n} size={14} />
-                          {name}
-                        </span>{" "}
-                        <span className="block font-normal text-text-2">
-                          {ids.map((a) => a.name).join(", ")}
-                        </span>
-                      </h3>
-                      <span
-                        data-testid={`counter-${n}`}
-                        className={`flex-none rounded-md px-2 py-1 text-xs font-medium tabular-nums ${c.over ? "bg-crit-bg text-crit" : "bg-surface-2 text-text-2"}`}
-                      >
-                        <span className="sr-only">{name} characters: </span>
-                        {t.counter(c.count, c.max)}
-                      </span>
-                    </header>
+              {draft.link !== null ? (
+                <Extra
+                  id={LINK}
+                  label={t.linkLabel}
+                  removeLabel={t.linkRemove}
+                  onRemove={() => {
+                    undoable(t.linkRemoved, { keys: ["link"] }, (d) => ({ ...d, link: null }));
+                    focusOn(MAIN);
+                  }}
+                >
+                  <Input
+                    id={LINK}
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    placeholder="https://"
+                    value={draft.link}
+                    aria-invalid={badLink || undefined}
+                    aria-describedby={badLink ? `${LINK}-bad` : undefined}
+                    onChange={(e) => setDraft((d) => ({ ...d, link: e.target.value }))}
+                  />
+                  {badLink ? (
+                    <p id={`${LINK}-bad`} className="text-xs font-medium text-crit">
+                      {t.linkBad}
+                    </p>
+                  ) : null}
+                  <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-2 touch:min-h-tap">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0"
+                      checked={draft.shortLinks && shortLinksWork}
+                      disabled={!shortLinksWork}
+                      aria-describedby={`${LINK}-short`}
+                      onChange={(e) => setDraft((d) => ({ ...d, shortLinks: e.target.checked }))}
+                    />
+                    {t.shortLinks}
+                  </label>
+                  <p id={`${LINK}-short`} className="max-w-[70ch] text-xs text-text-2">
+                    {shortLinksWork ? t.shortLinksHelp : t.shortLinksOff}
+                  </p>
+                </Extra>
+              ) : null}
 
-                    {c.problems.length > 0 ? (
-                      <div>
-                        <h4 className="text-xs font-semibold text-text">{t.needsHeading}</h4>
-                        <ul className="mt-1 grid gap-1" data-testid={`needs-${n}`}>
-                          {c.problems.map((p) => (
-                            <li key={p} className="flex gap-2 text-xs font-medium text-crit">
-                              <span aria-hidden="true">!</span>
-                              <span>{p}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : (
-                      <div>
-                        <Badge tone="ok">{t.ready}</Badge>
-                      </div>
-                    )}
-                    {c.over && c.overflowFrom !== null ? (
-                      <p
-                        className="break-words rounded-md bg-surface-2 p-2 text-xs text-text"
-                        data-testid={`over-${n}`}
-                      >
-                        <span className="mr-1 font-medium text-crit">{t.overLabel}:</span>
-                        <WithOverflow text={c.text} from={c.overflowFrom} />
-                      </p>
-                    ) : null}
-
-                    {c.comment ? (
-                      <p
-                        className={`text-xs tabular-nums ${c.comment.over ? "font-medium text-crit" : "text-text-2"}`}
-                        data-testid={`comment-counter-${n}`}
-                      >
-                        {t.commentCount}: {t.counter(c.comment.count, c.comment.max)}
-                      </p>
-                    ) : null}
-
-                    <label className="flex min-h-8 items-center gap-2 text-sm touch:min-h-tap">
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0"
-                        checked={own}
-                        onChange={() => setCustom((cur) => ({ ...cur, [n]: !cur[n] }))}
-                      />
-                      {t.versionToggle(name)}
-                    </label>
-                    {own ? (
-                      <Field id={`${uid}-v-${n}`} label={t.versionLabel(name)}>
-                        <PlainTextField
-                          id={`${uid}-v-${n}`}
-                          rows={5}
-                          value={variants[n]?.text ?? textFor(n, mainText, {})}
-                          onChange={(text) => setVariant(n, { text })}
-                          toolbarLabel={t.versionToolbar(name)}
-                        />
-                      </Field>
-                    ) : null}
-                    {own && ai ? (
-                      <FieldAi
-                        id={`${uid}-v-${n}`}
-                        testId={`ai-version-${n}`}
-                        value={variants[n]?.text ?? textFor(n, mainText, {})}
-                        setValue={(next) => setVariant(n, { text: next })}
-                        fieldLabel={t.versionLabel(name)}
-                        csrfToken={csrfToken}
-                        ai={ai}
-                        maxChars={c.max}
-                      />
-                    ) : null}
-                    {n === "youtube" ? (
-                      <div className="grid gap-3">
-                        <Field
-                          id={`${uid}-yt-title`}
-                          label={t.titleLabel}
-                          help={c.title ? t.counter(c.title.count, c.title.max) : undefined}
+              {draft.firstComment !== null ? (
+                <Extra
+                  id={COMMENT}
+                  label={t.commentLabel}
+                  removeLabel={t.commentRemove}
+                  onRemove={() => {
+                    undoable(t.commentRemoved, { keys: ["firstComment"] }, (d) => ({
+                      ...d,
+                      firstComment: null,
+                    }));
+                    focusOn(MAIN);
+                  }}
+                >
+                  <PostText
+                    id={COMMENT}
+                    value={draft.firstComment}
+                    onChange={(firstComment) => setDraft((d) => ({ ...d, firstComment }))}
+                    padding="px-3 py-2"
+                    className="min-h-16 border border-input-border text-md touch:text-base"
+                    report={report}
+                    describedBy={`${COMMENT}-help`}
+                  />
+                  <p id={`${COMMENT}-help`} className="text-xs text-text-2">
+                    {t.commentHelp}
+                    {networks.map((n) => {
+                      const c = check.byNetwork[n]?.comment;
+                      return c ? (
+                        <span
+                          key={n}
+                          data-testid={`comment-counter-${n}`}
+                          className={cn("ml-2 tabular-nums", c.over && "font-medium text-crit")}
                         >
-                          <Input
-                            value={variants.youtube?.title ?? ""}
-                            onChange={(e) => setVariant("youtube", { title: e.target.value })}
-                          />
-                        </Field>
-                        <Field id={`${uid}-yt-privacy`} label={t.privacyLabel}>
-                          <select
-                            className={selectClass}
-                            value={variants.youtube?.privacy ?? "private"}
-                            onChange={(e) =>
-                              setVariant("youtube", {
-                                privacy: e.target.value as "public" | "unlisted" | "private",
-                              })
-                            }
-                          >
-                            {(["private", "unlisted", "public"] as const).map((p) => (
-                              <option key={p} value={p}>
-                                {t.privacy[p]}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </section>
+                          {NETWORK_NAMES[n]} {t.counter(c.count, c.max)}
+                        </span>
+                      ) : null;
+                    })}
+                  </p>
+                  {noComment.length > 0 ? (
+                    <p
+                      role="status"
+                      className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn"
+                      data-testid="comment-left-out"
+                    >
+                      {t.commentLeftOut(noComment)}
+                    </p>
+                  ) : null}
+                </Extra>
+              ) : null}
+
+              {panel === "ai" && ai ? (
+                <div className="border-t border-border px-5 py-3 phone:px-4">
+                  <FieldAi
+                    id={MAIN}
+                    testId="ai-main"
+                    value={draft.mainText}
+                    setValue={setText}
+                    fieldLabel={t.mainLabel}
+                    csrfToken={csrfToken}
+                    ai={ai}
+                  />
+                </div>
+              ) : null}
+              {panel === "emoji" ? (
+                <div
+                  className="border-t border-border px-4 py-2 phone:px-3"
+                  onKeyDown={(e) => e.key === "Escape" && setPanel(null)}
+                >
+                  <EditorToolbar
+                    label={t.editor.emojiList}
+                    onAction={(face) => tools?.insert(face)}
+                    items={t.editor.emojis.map(([face, label]) => ({
+                      id: face,
+                      label,
+                      face: <span className="text-base">{face}</span>,
+                    }))}
+                  />
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-x-0.5 border-t border-border px-3 py-1.5 phone:px-2">
+                {draft.link === null ? (
+                  <Button
+                    className={tool}
+                    onClick={() => {
+                      setDraft((d) => ({ ...d, link: "" }));
+                      focusOn(LINK);
+                    }}
+                  >
+                    <LinkIcon size={16} />
+                    {t.linkLabel}
+                  </Button>
+                ) : null}
+                {draft.firstComment === null ? (
+                  <Button
+                    className={tool}
+                    onClick={() => {
+                      setDraft((d) => ({ ...d, firstComment: "" }));
+                      focusOn(COMMENT);
+                    }}
+                  >
+                    <PlusIcon size={16} />
+                    {t.commentLabel}
+                  </Button>
+                ) : null}
+                {ai ? (
+                  <Button
+                    className={cn(tool, "aria-expanded:bg-nav-on")}
+                    aria-expanded={panel === "ai"}
+                    onClick={() => setPanel((p) => (p === "ai" ? null : "ai"))}
+                  >
+                    <ComposeIcon size={16} />
+                    {t.writingHelp}
+                  </Button>
+                ) : null}
+                <EditorToolbar
+                  className="ml-auto"
+                  label={t.mainToolbar}
+                  onAction={(action) => {
+                    if (action === "emoji") setPanel((p) => (p === "emoji" ? null : "emoji"));
+                    else tools?.act(action as "ul" | "ol" | "undo" | "redo");
+                  }}
+                  items={[
+                    { id: "ul", label: t.editor.bullets, face: <BulletListIcon size={18} /> },
+                    { id: "ol", label: t.editor.numbers, face: <NumberListIcon size={18} /> },
+                    {
+                      id: "emoji",
+                      label: t.editor.emoji,
+                      face: <EmojiIcon size={18} />,
+                      expanded: panel === "emoji",
+                    },
+                    {
+                      id: "undo",
+                      label: t.editor.undo,
+                      face: <UndoIcon size={18} />,
+                      disabled: !tools?.canUndo,
+                    },
+                    {
+                      id: "redo",
+                      label: t.editor.redo,
+                      face: <RedoIcon size={18} />,
+                      disabled: !tools?.canRedo,
+                    },
+                  ]}
+                />
+              </div>
+              {dragging ? (
+                <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-nav-on text-md font-strong text-text">
+                  {canUpload ? t.mediaCatch : t.mediaNotAllowed}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <section
-            aria-labelledby={`${uid}-send`}
-            className="grid flex-none gap-3 border-t border-border p-4"
+            aria-labelledby="compose-previews"
+            className={cn("min-w-0", tab !== "previews" && "hidden @3xl:block")}
           >
-            {notice ? (
-              <p
-                role={notice.tone === "error" ? "alert" : "status"}
-                className={`rounded-md px-3 py-2 text-sm font-medium ${notice.tone === "error" ? "bg-crit-bg text-crit" : "bg-ok-bg text-ok"}`}
-              >
-                {notice.text}
-              </p>
-            ) : null}
-            {showBlocked && problems.length > 0 ? (
-              <ul className="grid gap-1 text-sm text-crit" data-testid="blocked-list">
-                {problems.map((p) => (
-                  <li key={`${p.network}-${p.message}`}>{p.message}</li>
-                ))}
-              </ul>
-            ) : null}
-            <div className="flex items-center justify-between gap-2">
-              <h2 id={`${uid}-send`} className="text-sm font-semibold text-text">
-                {t.sendHeading}
-              </h2>
-              <Button onClick={onSave} disabled={busy !== null || (noAccount && mainText.trim() === "")}>
-                {busy === "save" ? t.saving : t.saveDraft}
-              </Button>
-            </div>
-            <div className="grid gap-1">
-              {initial.atNote ? (
-                <p className="text-xs text-text-2" data-testid="composer-day-note">
-                  {initial.atNote}
-                </p>
-              ) : null}
-              <label htmlFor={`${uid}-at`} className="text-sm text-text">
-                {t.scheduleLabel(timeZone)}
-              </label>
-              <input
-                id={`${uid}-at`}
-                type="datetime-local"
-                value={at}
-                onChange={(e) => setAt(e.target.value)}
-                aria-describedby={theirTime ? `${uid}-at-theirs` : undefined}
-                className={`${controlClass} touch:min-h-tap`}
-              />
-              {theirTime ? (
-                <p id={`${uid}-at-theirs`} className="text-xs text-text-2">
-                  {theirTime}
-                </p>
-              ) : null}
-            </div>
-            {waitingAt.length > 0 ? (
-              <div className="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn" data-testid="paused-note">
-                <p className="[overflow-wrap:anywhere]">{t.pausedNote(waitingAt)}</p>
-                {canAccounts ? (
-                  <a href="/queue" className="inline-flex min-h-tap items-center underline">
-                    {t.pausedLink}
-                  </a>
-                ) : (
-                  <p>{t.pausedOthers}</p>
-                )}
+            <PreviewIndex
+              networks={networks}
+              found={
+                empty
+                  ? null
+                  : Object.fromEntries(networks.map((n) => [n, check.byNetwork[n]?.issues.length ?? 0]))
+              }
+              onGo={(n) => goPreview(n)}
+            />
+            {networks.length === 0 ? (
+              <div className="grid max-w-[46ch] gap-1 text-sm">
+                <p>{t.previewsEmpty}</p>
+                <p className="text-text-2">{t.previewsEmptyMore}</p>
               </div>
-            ) : null}
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="primary"
-                className="col-span-2"
-                aria-disabled={inactive}
-                onClick={() => onQueue(canSchedule ? "schedule" : "approval")}
-              >
-                {canSchedule ? t.schedule : t.sendForApproval}
-              </Button>
-              {canSchedule ? (
-                <Button aria-disabled={inactive} onClick={() => onQueue("now")}>
-                  {t.publishNow}
-                </Button>
-              ) : null}
-              <Button
-                className={canSchedule ? undefined : "col-span-2"}
-                aria-disabled={inactive}
-                onClick={() => onQueue("slot")}
-              >
-                {t.nextFreeSlot}
-              </Button>
-            </div>
-            {!canSchedule ? <p className="text-xs text-text-2">{t.approvalHelp}</p> : null}
-            {networks.length > 0 ? (
-              <a
-                href={`#${uid}-preview`}
-                className="inline-flex min-h-tap items-center text-sm text-link underline @3xl:hidden"
-              >
-                {t.previewJump}
-              </a>
-            ) : null}
+            ) : (
+              <div className="grid gap-8">
+                {networks.map((n) => (
+                  <Preview
+                    key={n}
+                    network={n}
+                    draft={draft}
+                    check={check.byNetwork[n]!}
+                    issues={empty ? [] : check.byNetwork[n]!.issues}
+                    accounts={chosen.filter((a) => a.network === n)}
+                    files={files}
+                    link={link}
+                    canThread={THREAD_NETWORKS.includes(n) && commentNetworks.includes(n)}
+                    setDraft={setDraft}
+                    undoable={undoable}
+                    report={report}
+                    onPaste={(list) => void addFiles(list)}
+                    onAddFile={() => {
+                      setTab("write");
+                      setLibraryOpen(true);
+                    }}
+                    onGoTo={(field) => goWrite(field === "comment" ? COMMENT : MAIN)}
+                    help={
+                      ai
+                        ? (id, value, setValue, max) => (
+                            <FieldAi
+                              id={id}
+                              testId={`ai-version-${n}`}
+                              value={value}
+                              setValue={setValue}
+                              fieldLabel={t.versionLabel(NETWORK_NAMES[n])}
+                              csrfToken={csrfToken}
+                              ai={ai}
+                              maxChars={max}
+                            />
+                          )
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </section>
-        </aside>
+        </div>
+      </div>
 
-        <section
-          id={`${uid}-preview`}
-          aria-labelledby={`${uid}-preview-h`}
-          className="grid min-w-0 scroll-mt-16 content-start gap-3"
-        >
-          <h2 id={`${uid}-preview-h`} className="text-sm font-semibold text-text">
-            {t.previewHeading}
-          </h2>
-          {networks.length === 0 ? (
-            <p className="text-sm text-text-2">{t.previewEmpty}</p>
-          ) : (
-            <div className="grid items-start gap-4 @5xl:grid-cols-2">
-              {networks.map((n) => (
-                <NetworkPreview
-                  key={n}
-                  network={n}
-                  check={check.byNetwork[n] as NetworkCheck}
-                  accountName={chosen.find((a) => a.network === n)?.name ?? ""}
-                  link={linkOk ? linkTrim : ""}
-                  media={chosenMedia}
-                  title={variants.youtube?.title ?? ""}
-                  comment={check.byNetwork[n]?.comment ? firstComment.trim() : ""}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+      <ShareDialog
+        open={sharing}
+        onOpenChange={setSharing}
+        csrfToken={csrfToken}
+        post={save.flush}
+        openUntil={initial.openUntil ?? null}
+        timeZone={timeZone}
+        publicAddress={shortLinksWork}
+      />
+    </div>
+  );
+}
+
+/** A field of the sheet that is there only when it is asked for. */
+function Extra({
+  id,
+  label,
+  removeLabel,
+  onRemove,
+  children,
+}: {
+  id: string;
+  label: string;
+  removeLabel: string;
+  onRemove: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-1.5 border-t border-border px-5 pb-4 pt-2 phone:px-4">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+        <Button variant="plain" size="icon" className="-mr-2" aria-label={removeLabel} onClick={onRemove}>
+          <CloseIcon size={16} />
+        </Button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const clock = (at: Date) => at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+function SaveNote({ state, onAgain }: { state: SaveState; onAgain: () => void }) {
+  return (
+    <p role="status" data-testid="save-state" className="text-xs tabular-nums text-text-2">
+      {state.kind === "saving" ? t.save.saving : null}
+      {state.kind === "saved" && state.at ? t.save.saved(clock(state.at)) : null}
+      {state.kind === "failed" ? (
+        <>
+          <span className="font-medium text-crit">
+            {t.save.failed} {state.message}
+          </span>{" "}
+          <button type="button" className="font-medium text-link underline touch:min-h-tap" onClick={onAgain}>
+            {t.save.again}
+          </button>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+/** Two states of one draft, or a draft that is none any more: a person decides, and nothing is lost before that. */
+function Choice({
+  state,
+  postId,
+  onMine,
+  onTheirs,
+  onNew,
+}: {
+  state: SaveState;
+  postId: string | null;
+  onMine: () => void;
+  onTheirs: () => void;
+  onNew: () => void;
+}) {
+  if (state.kind !== "conflict" && state.kind !== "gone") return null;
+  const conflict = state.kind === "conflict";
+  return (
+    <div
+      role="alert"
+      data-testid="save-choice"
+      className="grid gap-2 rounded-md bg-warn-bg px-3 py-2.5 text-sm text-warn"
+    >
+      <p>
+        <span className="font-strong">{conflict ? t.save.conflictTitle : t.save.goneTitle}. </span>
+        {conflict ? t.save.conflictBody : t.save.goneBody}
+      </p>
+      <div className="flex flex-wrap gap-2 text-text">
+        {conflict || (state.exists && postId) ? (
+          <Button onClick={onTheirs}>{conflict ? t.save.conflictTheirs : t.save.goneOpen}</Button>
+        ) : null}
+        <Button onClick={conflict ? onMine : onNew}>
+          {conflict ? t.save.conflictMine : t.save.goneCopy}
+        </Button>
       </div>
     </div>
   );

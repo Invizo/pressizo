@@ -192,6 +192,18 @@ Reading this as: the page of a small team that looks up which accounts it has an
 - The filled button appears only for the one next step: a single network that waits for the first account of the page, the accounts just found, or a new sign-in.
 - An app's colour square is shown only for an app that has a colour. A row of equal grey squares told nobody anything.
 
+## Compose
+
+Reading this as: a desk for the person who writes one post for several networks, in the Studio's navy and petrol style, dial ENERGY 2 / RHYTHM 2 / MOTION 1. The owner approved the prototype `docs/prototypes/compose.html`.
+
+- Focal point: the text, on one sheet with everything that belongs to it. There is no box in a box and no box "Post settings"; a link and a first comment open where they are used.
+- Motif: the preview is the page people will see, and it is written in. A network's problem stands on its own preview, with the button that solves it, not in a list somewhere else.
+- The words past a limit are marked in the text itself, because "68 too many" does not say where to cut.
+- One filled button. It is named after what "When" says, so nobody has to choose between four ways to send.
+- Red is only for what stops the post, yellow for what is left away without stopping it. A network without a problem has a tick and no colour.
+- On a phone the sheet and the previews are two tabs, and "When" with the send button stay at the foot of the screen, above the assistant's field.
+- The page for a client has the previews and one question, "Does this post look good?". It shows nothing else of the Studio, because the reader has no account and no use for it.
+
 ## Network setup popup
 
 Reading this as: a guide for an Owner who has the network's developer portal open in another tab and moves between the two, in the Studio's navy and petrol style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.

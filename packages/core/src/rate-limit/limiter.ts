@@ -43,6 +43,9 @@ export const LIMITS = {
   failedBearerIp: { bucket: "failed-bearer-ip", limit: 30, windowMs: 15 * MINUTE },
   /** A website's key. The limit here is the highest one; the guard puts the key's own in its place. */
   websiteKey: { bucket: "website-key", limit: 600, windowMs: MINUTE },
+  /** The page a client opens to see a post, with its pictures, from one network address; and the answers from there. */
+  sharedPostIp: { bucket: "shared-post-ip", limit: 300, windowMs: 5 * MINUTE },
+  sharedAnswerIp: { bucket: "shared-answer-ip", limit: 10, windowMs: 15 * MINUTE },
   /** Apps that register themselves, from one network address. */
   registerClientIp: { bucket: "register-client-ip", limit: 20, windowMs: 60 * MINUTE },
 } satisfies Record<string, LimitRule>;

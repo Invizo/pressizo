@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockControl } from "../tools/mock-servers/src/client";
+import { add, chooseNow, chooseTime, openTab, openWhen, press, saved } from "./composer";
 import { withDb } from "./db";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 
@@ -31,13 +32,6 @@ test.beforeEach(async () => {
 });
 test.afterAll(clean);
 
-/** A button kept as aria-disabled stays focusable, so it is pressed with the keyboard (Playwright will not click it). */
-async function press(page: Page, name: string) {
-  const button = page.getByRole("button", { name });
-  await button.focus();
-  await page.keyboard.press("Enter");
-}
-
 /** Opens the composer and waits until the page has finished loading, so typing is never lost to a late render. */
 async function open(page: Page, path = "/compose") {
   await page.goto(path);
@@ -46,50 +40,66 @@ async function open(page: Page, path = "/compose") {
 
 const pick = (page: Page, name: string) => page.getByRole("checkbox", { name: new RegExp(name) }).check();
 
-test("313 characters on X: counter, highlighted overflow, and the message that blocks sending", async ({
+const stored = () => withDb((sql) => sql`select main_text, status from social_posts`);
+const noSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test("313 characters on X: what is too long is marked, sending is held back, one press fits it", async ({
   page,
 }) => {
   await open(page);
   await expect(page.locator("h1")).toHaveText("Compose");
   await pick(page, "Gridora on X");
-  await page.getByLabel("Post text").fill("a".repeat(313));
-  await expect(page.getByTestId("counter-x")).toContainText("313 / 280");
-  await expect(page.getByTestId("over-x").locator("mark")).toHaveText("a".repeat(33));
-  await expect(page.getByTestId("needs-x")).toContainText("X allows 280 characters. This is 313.");
-  await press(page, "Publish now");
-  await expect(page.getByRole("alert").first()).toContainText("The problems are listed under each network");
-  await expect(page.getByTestId("blocked-list")).toContainText("X allows 280 characters. This is 313.");
-  // Nothing was saved or queued.
-  expect(await withDb((sql) => sql`select count(*)::int as n from social_posts`)).toEqual([{ n: 0 }]);
+  await pick(page, "Gridora on LinkedIn");
+  const text = `${"The shop is open every day of the week. ".repeat(7)}See you there soon.`;
+  await page.getByLabel("Post text").fill(text);
+  await expect(page.getByText("Underlined: too long for X.")).toBeVisible();
+  await press(page, "Schedule post");
+  await expect(page.getByTestId("composer-notice")).toHaveText("Not sent. One thing has to fit first.");
+  // The press leads to the place where it is put right, also from the other tab of a phone.
+  const cut = page.getByTestId("preview-x").getByRole("button", { name: "Cut to the last full sentence" });
+  await expect(cut).toBeFocused();
+  await expect(page.getByTestId("counter-x")).toContainText("299 / 280");
+  await expect(page.getByTestId("over-x").locator("mark")).toHaveText(text.slice(280));
+  await expect(page.getByTestId("needs-x")).toContainText("X allows 280 characters. This is 299.");
+  await cut.click();
+  await expect(page.getByTestId("counter-x")).toContainText("279 / 280");
+  await expect(page.getByTestId("needs-x")).toHaveCount(0);
+  await expect(page.getByLabel("LinkedIn version")).toHaveValue(text);
+  await page.getByRole("button", { name: "Undo" }).last().click();
+  await expect(page.getByTestId("counter-x")).toContainText("299 / 280");
+  // It is a draft all the while, and nothing was sent.
+  await saved(page);
+  expect((await stored()).map((p) => p.status)).toEqual(["draft"]);
 });
 
 test("without an account the reason stands once, beside the choice, and leaves with it", async ({ page }) => {
   await open(page);
-  await expect(
-    page.getByText("Write once, then check and adjust the text for each network.", { exact: true }),
-  ).toBeVisible();
   const missing = page.getByText("Choose at least one account to post to.");
   await expect(missing).toHaveCount(0);
   await page.getByLabel("Post text").fill("New opening hours");
-  // The link is wrong as well: that reason stays with the send buttons.
-  await page.getByRole("textbox", { name: "Link" }).fill("not a link");
-  await press(page, "Publish now");
-  await expect(missing).toHaveCount(1);
+  await press(page, "Schedule post");
   await expect(page.getByRole("group", { name: "Post to" }).getByRole("alert")).toHaveText(
     "Choose at least one account to post to.",
   );
-  const box = page.getByRole("checkbox", { name: /Gridora on X/ });
-  await expect(page.getByRole("group", { name: "Post to" }).getByRole("checkbox").first()).toBeFocused();
+  await expect(missing).toHaveCount(1);
   await expect(missing).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId("blocked-list").getByRole("listitem")).toHaveCount(1);
-  expect(await withDb((sql) => sql`select count(*)::int as n from social_posts`)).toEqual([{ n: 0 }]);
-
-  await box.check();
+  await expect(page.getByRole("group", { name: "Post to" }).getByRole("checkbox").first()).toBeFocused();
+  await pick(page, "Gridora on X");
   await expect(missing).toHaveCount(0);
-  // With the link put right nothing is left to list.
-  await page.getByRole("textbox", { name: "Link" }).fill("https://example.com/hours");
-  await expect(page.getByTestId("blocked-list")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Publish now" })).toBeEnabled();
+
+  // A link that is none is said at its field, and sending leads there.
+  await add(page, "Link", "not a link");
+  await expect(page.getByRole("button", { name: "1 to fix", exact: true })).toBeVisible();
+  await openTab(page, "Previews");
+  await press(page, "Schedule post");
+  const link = page.getByRole("textbox", { name: "Link", exact: true });
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute("aria-invalid", "true");
+  await link.fill("https://example.com/hours");
+  await expect(page.getByRole("button", { name: "1 to fix", exact: true })).toHaveCount(0);
+  await saved(page);
+  expect((await stored()).map((p) => p.status)).toEqual(["draft"]);
 });
 
 test("a draft that is gone says so and leads to the queue", async ({ page }) => {
@@ -99,58 +109,175 @@ test("a draft that is gone says so and leads to the queue", async ({ page }) => 
   await expect(page.locator("h1:visible")).toHaveText("Queue");
 });
 
-test("a link counts 23 on X, and an X version overrides only X", async ({ page }) => {
+test("a link counts 23 on X, and what is typed in the X preview changes only X", async ({ page }) => {
   await open(page);
   await pick(page, "Gridora on X");
   await pick(page, "Gridora on LinkedIn");
   await page.getByLabel("Post text").fill("a".repeat(250));
-  await page.getByRole("textbox", { name: "Link" }).fill(`https://example.com/${"p".repeat(40)}`);
+  await add(page, "Link", `https://example.com/${"p".repeat(40)}`);
+  await openTab(page, "Previews");
   await expect(page.getByTestId("counter-x")).toContainText("274 / 280");
-  await page.getByLabel("Post text").fill("b".repeat(600));
-  await expect(page.getByTestId("counter-x")).toContainText("/ 280");
-  await page.getByRole("checkbox", { name: "Write a different version for X" }).check();
   await page.getByLabel("X version").fill("c".repeat(100));
   await expect(page.getByTestId("counter-x")).toContainText("124 / 280");
   await expect(page.getByTestId("counter-linkedin")).toContainText("/ 3,000");
-  await expect(page.getByTestId("preview-x")).toContainText("c".repeat(100));
-  await expect(page.getByTestId("preview-linkedin")).toContainText("b".repeat(600));
+  await expect(page.getByLabel("LinkedIn version")).toHaveValue("a".repeat(250));
+  await expect(page.getByTestId("preview-x")).toContainText("Only X gets this text.");
+  await openTab(page, "Write");
+  await expect(page.getByLabel("Post text")).toHaveValue("a".repeat(250));
+  await openTab(page, "Previews");
+  await press(page, "Use the shared text");
+  await expect(page.getByLabel("X version")).toHaveValue("a".repeat(250));
 });
 
-test("Instagram without media is blocked with its own message", async ({ page }) => {
+test("Instagram without a picture says so, and can be left out of the post", async ({ page }) => {
   await open(page);
   await pick(page, "Gridora on Instagram");
+  await pick(page, "Gridora on LinkedIn");
   await page.getByLabel("Post text").fill("A caption");
+  await openTab(page, "Previews");
   await expect(page.getByTestId("needs-instagram")).toContainText("Instagram needs an image or video");
-  await press(page, "Schedule post");
-  await expect(page.getByRole("alert").first()).toBeVisible();
+  await press(page, "Do not post to Instagram");
+  await expect(page.getByTestId("preview-instagram")).toHaveCount(0);
+  await expect(page.getByTestId("preview-linkedin")).toBeVisible();
 });
 
-test("saving a draft keeps it, and reopening it restores the accounts and text", async ({ page }) => {
+test("a draft saves itself, and reopening it restores the accounts and text", async ({ page }) => {
   await open(page);
   await pick(page, "Gridora on X");
   await page.getByLabel("Post text").fill("Draft that is kept");
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByText("Draft saved. It is not sent anywhere.", { exact: true })).toBeVisible();
+  await saved(page);
   await expect(page).toHaveURL(/\/compose\?post=/);
   await page.reload();
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("Post text")).toHaveValue("Draft that is kept");
   await expect(page.getByRole("checkbox", { name: /Gridora on X/ })).toBeChecked();
+  // Leaving in the middle of a word keeps the word: the request goes out with the page.
+  await page.getByLabel("Post text").fill("Draft that is kept too");
+  await page.goto("/queue");
+  await expect.poll(async () => (await stored())[0]?.main_text).toBe("Draft that is kept too");
+});
+
+test("two windows with one draft: nothing is overwritten, and a person chooses", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  await page.getByLabel("Post text").fill("Written first");
+  await saved(page);
+  const other = await context.newPage();
+  await open(other, page.url());
+  await other.getByLabel("Post text").fill("Written in the other window");
+  await saved(other);
+  await page.getByLabel("Post text").fill("Written here meanwhile");
+  const choice = page.getByTestId("save-choice");
+  await expect(choice).toContainText("This draft was changed in another window");
+  expect((await stored())[0]!.main_text).toBe("Written in the other window");
+  expect(await seriousViolations(page)).toEqual([]);
+  await choice.getByRole("button", { name: "Keep this version" }).click();
+  await saved(page);
+  expect((await stored()).map((p) => p.main_text)).toEqual(["Written here meanwhile"]);
+  await other.close();
+});
+
+test("a post is scheduled at the next free posting time, at a chosen one, or sent now", async ({ page }) => {
+  await withDb((sql) => sql`delete from settings where key = 'schedule.default_slots'`);
+  await open(page);
+  await pick(page, "Gridora on LinkedIn");
+  await page.getByLabel("Post text").fill("New opening hours");
+  await expect(page.getByTestId("when")).toHaveText(/\d\d:\d\d$/);
+  const dialog = await openWhen(page);
+  await dialog.getByRole("radio", { name: /^Pick a time/ }).check();
+  await dialog.getByRole("button", { name: "Later week" }).click();
+  await expect(dialog.getByTestId("week").getByRole("button").first()).toBeEnabled();
+  for (const theme of THEMES) {
+    await page.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath(`when-${theme}.png`) });
+  }
+  const slot = dialog.getByTestId("week").getByRole("button").first();
+  await slot.click();
+  await expect(slot).toHaveAttribute("aria-pressed", "true");
+  const at = await dialog.getByLabel(/^Send at/).inputValue();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await press(page, "Schedule post");
+  await page.waitForURL(/queued=schedule/);
+  const [row] = await withDb(
+    (sql) =>
+      sql`select status, to_char(scheduled_at at time zone 'Europe/Berlin', 'YYYY-MM-DD"T"HH24:MI') as at from social_posts`,
+  );
+  expect(row).toEqual({ status: "queued", at });
+
+  await open(page);
+  await pick(page, "Gridora on LinkedIn");
+  await page.getByLabel("Post text").fill("Sent at once");
+  await chooseNow(page);
+  await press(page, "Publish now");
+  await page.waitForURL(/queued=now/);
+  await expect(page.getByTestId("delivery-linkedin")).toBeVisible();
+});
+
+test("a long text becomes a thread on X alone", async ({ page }) => {
+  await open(page);
+  await pick(page, "Gridora on X");
+  await pick(page, "Gridora on LinkedIn");
+  const text = "We open a second shop in May. It has more room for the workshop. ".repeat(9).trim();
+  await page.getByLabel("Post text").fill(text);
+  await openTab(page, "Previews");
+  const x = page.getByTestId("preview-x");
+  await x.getByRole("button", { name: "Make a thread" }).click();
+  await expect(page.getByTestId("needs-x")).toHaveCount(0);
+  await expect(page.getByLabel("X thread, part 2")).not.toHaveValue("");
+  await expect(page.getByLabel("LinkedIn version")).toHaveValue(text);
+  await expect(page.getByTestId("preview-linkedin").getByRole("button", { name: /thread/ })).toHaveCount(0);
+  expect(await seriousViolations(page)).toEqual([]);
+  await saved(page);
+  const [row] = await withDb((sql) => sql`select variants from social_posts`);
+  const own = (row!.variants as { x: { text: string; thread: string[] } }).x;
+  expect([own.text, ...own.thread].join(" ")).toBe(text);
+});
+
+test("a copy of a post opens as a new draft, from Compose and from the queue", async ({ page }) => {
+  await open(page);
+  await pick(page, "Gridora on LinkedIn");
+  await page.getByLabel("Post text").fill("Again next year");
+  await saved(page);
+  const first = page.url();
+  await page.getByRole("button", { name: "More for this post" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await page.waitForURL((url) => url.href !== first && /post=/.test(url.search));
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Post text")).toHaveValue("Again next year");
+  await expect(page.getByRole("checkbox", { name: /Gridora on LinkedIn/ })).toBeChecked();
+  await page.goto("/queue");
+  await page.getByTestId("draft-item").first().getByRole("button", { name: "Duplicate" }).click();
+  await page.waitForURL(/\/compose\?post=/);
+  expect((await stored()).map((p) => p.main_text)).toEqual(Array(3).fill("Again next year"));
 });
 
 test("states, accessibility and no sideways scroll in both themes", async ({ page }) => {
   for (const theme of THEMES) {
     await openInTheme(page, "/compose", theme);
     await page.waitForLoadState("networkidle");
-    await press(page, "Publish now");
+    await press(page, "Schedule post");
     await expect(page.getByText("Choose at least one account to post to.")).toHaveCount(1);
     expect(await seriousViolations(page)).toEqual([]);
     await pick(page, "Gridora on X");
     await pick(page, "Gridora on Instagram");
-    await page.getByLabel("Post text").fill("x".repeat(300));
-    await expect(page.getByTestId("counter-x")).toContainText("300 / 280");
+    await pick(page, "Gridora on LinkedIn");
+    await page
+      .getByLabel("Post text")
+      .fill("We open a second shop in May. It has more room for the workshop. ".repeat(5).trim());
+    await add(page, "Link", "https://example.com/second-shop");
+    await add(page, "First comment", "Directions are on our site.");
+    await page.getByRole("toolbar", { name: "Writing tools" }).getByRole("button", { name: "Emoji" }).click();
+    await page.screenshot({ path: test.info().outputPath(`write-${theme}.png`), fullPage: true });
     expect(await seriousViolations(page)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await noSideways(page)).toBe(true);
+    await openTab(page, "Previews");
+    await expect(page.getByTestId("needs-x")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`previews-${theme}.png`), fullPage: true });
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await noSideways(page)).toBe(true);
   }
 });
 
@@ -161,10 +288,9 @@ test("with no account connected the page says so and what to do", async ({ page 
   });
   await open(page);
   await expect(page.getByRole("heading", { name: "No account to post to yet" })).toBeVisible();
-  await expect(page.getByText("Choose an account to see its limits and preview.").first()).toBeVisible();
   // Sending leads to the same explanation, and does not ask for a choice that is not there.
   await page.getByLabel("Post text").fill("New opening hours");
-  await press(page, "Publish now");
+  await press(page, "Schedule post");
   await expect(page.getByRole("group", { name: "Post to" })).toBeFocused();
   await expect(page.getByText("Choose at least one account to post to.")).toHaveCount(0);
   // An Owner connects one themselves: the page does not send them to somebody else.
@@ -213,7 +339,8 @@ test("a text written before the first account is connected is still there afterw
   await open(page);
   await expect(page.getByLabel("Post text")).toHaveValue("New opening hours");
   await page.getByRole("group", { name: "Post to" }).getByRole("checkbox").first().check();
-  await expect(page.getByTestId("preview-x")).toContainText("New opening hours");
+  await openTab(page, "Previews");
+  await expect(page.getByLabel("X version")).toHaveValue("New opening hours");
   await withDb((sql) => sql`delete from social_accounts`);
 });
 
@@ -222,16 +349,20 @@ test.describe("a member in Dhaka", () => {
 
   test("reads their own time below the send time, and the post keeps the workspace's", async ({ page }) => {
     await open(page);
-    const at = page.getByLabel("Send at (Europe/Berlin)");
+    const dialog = await openWhen(page);
+    await dialog.getByRole("radio", { name: /^Pick a time/ }).check();
+    const at = dialog.getByLabel("Send at (Europe/Berlin)");
     await at.fill("2099-01-12T14:00");
     await expect(page.getByText("That is 19:00 where you are (Asia/Dhaka).")).toBeVisible();
     await expect(at).toHaveAccessibleDescription(/That is 19:00/);
     await at.fill("2099-01-12T22:00");
     await expect(page.getByText(/^That is 03:00 on Tuesday 13 January/)).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Done" }).click();
     await pick(page, "Gridora on LinkedIn");
     await page.getByLabel("Post text").fill("New opening hours");
-    await page.getByRole("button", { name: "Schedule post" }).click();
+    await chooseTime(page, "2099-01-12T22:00");
+    await press(page, "Schedule post");
     await page.waitForURL(/queued=/);
     const rows = await withDb((sql) => sql`select scheduled_at from social_posts`);
     expect((rows[0]!.scheduled_at as Date).toISOString()).toBe("2099-01-12T21:00:00.000Z");
@@ -295,12 +426,11 @@ test("bold, linked text pasted into the composer keeps only its text, and the pr
     );
   });
   await expect(box).toHaveValue("Read this guide\nSecond line");
-  await expect(page.getByTestId("preview-linkedin")).toContainText("Read this guide");
-  await expect(page.getByTestId("preview-linkedin")).toContainText("Second line");
-  await expect(page.getByTestId("preview-linkedin").locator("a, b, strong")).toHaveCount(0);
+  await openTab(page, "Previews");
+  await expect(page.getByLabel("LinkedIn version")).toHaveValue("Read this guide\nSecond line");
 });
 
-test("the text box has formatting buttons, and the settings sit beside it on a wide screen", async ({
+test("the writing tools work in the text the cursor was in, and the previews stand beside it on a wide screen", async ({
   page,
 }) => {
   await open(page);
@@ -308,76 +438,108 @@ test("the text box has formatting buttons, and the settings sit beside it on a w
   const box = page.getByLabel("Post text");
   await box.fill("Count\nLabel");
   await box.press("ControlOrMeta+a");
-  await page
-    .getByRole("toolbar", { name: "Writing tools" })
-    .first()
-    .getByRole("button", { name: "Bulleted list" })
-    .click();
+  const tools = page.getByRole("toolbar", { name: "Writing tools" });
+  await tools.getByRole("button", { name: "Bulleted list" }).click();
   // Networks show plain text, so the list is made of characters every network keeps.
   await expect(box).toHaveValue(/^(\S) Count\n\1 Label$/);
-
+  await tools.getByRole("button", { name: "Undo" }).click();
+  await expect(box).toHaveValue("Count\nLabel");
+  if ((page.viewportSize()?.width ?? 0) < 1000) return;
+  const preview = page.getByLabel("LinkedIn version");
+  await preview.focus();
+  await preview.press("ControlOrMeta+a");
+  await tools.getByRole("button", { name: "Numbered list" }).click();
+  await expect(preview).toHaveValue("1. Count\n2. Label");
+  await expect(box).toHaveValue("Count\nLabel");
   const text = (await box.boundingBox())!;
-  const settings = (await page.getByRole("complementary", { name: "Post settings" }).boundingBox())!;
-  if ((page.viewportSize()?.width ?? 0) > 760) expect(settings.x).toBeGreaterThan(text.x + text.width);
-  else expect(settings.y).toBeGreaterThan(text.y + text.height);
+  expect((await preview.boundingBox())!.x).toBeGreaterThan(text.x + text.width);
 });
 
-test("only the chosen files show, picked from the library in a dialog", async ({ page }) => {
-  const names = ["shelf.png", "counter.png"];
+test("pictures are uploaded, dropped and chosen, described, put in order and left out on one network", async ({
+  page,
+}) => {
+  const names = ["shelf.png", "counter.png", "door.png"];
   const forget = () => withDb((sql) => sql`delete from media where file_name in ${sql(names)}`);
   await forget();
   try {
     await open(page);
+    await pick(page, "Gridora on X");
+    await pick(page, "Gridora on Instagram");
     const box = page.getByRole("group", { name: "Pictures and video" });
-    const dialog = page.getByRole("dialog", { name: "Choose pictures or video" });
-    await expect(box.getByText("Nothing chosen yet.")).toBeVisible();
-    await expect(box.locator("img")).toHaveCount(0);
-
-    // Files added here join the library and the choice.
-    await box.getByRole("button", { name: "Add pictures or video" }).click();
+    const files = box.getByRole("listitem").filter({ has: page.locator("[data-file]") });
+    const order = () =>
+      box
+        .locator("[data-file]")
+        .evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")!.split(",")[0]));
     const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
     await page
       .getByTestId("compose-upload")
-      .setInputFiles(names.map((name) => ({ name, mimeType: "image/png", buffer: picture })));
-    await expect(dialog.getByRole("button", { name: "Use 2 files" })).toBeEnabled();
-    await dialog.getByRole("checkbox", { name: "shelf.png" }).uncheck();
-    await dialog.getByRole("button", { name: "Use 1 file" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(box.getByRole("listitem")).toHaveText(["counter.png"]);
+      .setInputFiles(names.slice(0, 2).map((name) => ({ name, mimeType: "image/png", buffer: picture })));
+    await expect(files).toHaveCount(2);
 
-    // Cancel changes nothing; the order is the one they were chosen in.
-    const change = box.getByRole("button", { name: "Change the choice" });
-    await change.click();
-    await dialog.getByRole("checkbox", { name: "shelf.png" }).check();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(box.getByRole("listitem")).toHaveText(["counter.png"]);
-    await expect(change).toBeFocused();
-    await change.click();
-    await expect(dialog.getByRole("checkbox", { name: "shelf.png" })).not.toBeChecked();
-    await dialog.getByRole("checkbox", { name: "shelf.png" }).check();
-    await dialog.getByRole("button", { name: "Use 2 files" }).click();
-    await expect(box.getByRole("listitem")).toHaveText(names.toReversed());
-
+    // Dropped on the page, a picture is uploaded like any other.
+    const drop = await page.evaluateHandle(
+      ([data, name]) => {
+        const bytes = Uint8Array.from(atob(data!), (c) => c.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], name!, { type: "image/png" }));
+        return transfer;
+      },
+      [picture.toString("base64"), names[2]!],
+    );
+    await page.getByLabel("Post text").dispatchEvent("drop", { dataTransfer: drop });
+    await expect(files).toHaveCount(3);
     await page.getByLabel("Post text").fill("New shelf");
-    await page.getByRole("button", { name: "Save draft" }).click();
-    await page.waitForURL(/post=/);
+
+    // The description belongs to the file; the order to the post.
+    await expect(box).toContainText("3 pictures have no description");
+    await box.getByRole("button", { name: /^door\.png, 3 of 3/ }).click();
+    const details = page.getByRole("dialog");
+    await details.getByLabel("Description for people who cannot see it").fill("The green door of the shop");
+    await details.getByRole("button", { name: "Move earlier" }).click();
+    await details.getByRole("button", { name: "Move earlier" }).click();
+    for (const theme of THEMES) {
+      await page.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
+      expect(await seriousViolations(page)).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`picture-${theme}.png`) });
+    }
+    await details.getByRole("button", { name: "Done" }).click();
+    await expect(details).toHaveCount(0);
+    await expect(box).toContainText("2 pictures have no description");
+    expect(await order()).toEqual(["door.png", "shelf.png", "counter.png"]);
+    await expect
+      .poll(() => withDb((sql) => sql`select description from media where file_name = 'door.png'`))
+      .toEqual([{ description: "The green door of the shop" }]);
+
+    // Removed with a way back.
+    await box.getByRole("button", { name: "Remove shelf.png" }).click();
+    await expect(files).toHaveCount(2);
+    await page.getByRole("button", { name: "Undo" }).last().click();
+    await expect(files).toHaveCount(3);
+
+    // From the library: what is unchecked leaves, what is checked joins.
+    await box.getByRole("button", { name: "Add more pictures or video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Choose pictures or video" });
+    await dialog.getByRole("checkbox", { name: "counter.png" }).uncheck();
+    await dialog.getByRole("button", { name: "Use 2 files" }).click();
+    await expect(files).toHaveCount(2);
+    await saved(page);
+
     for (const theme of THEMES) {
       await openInTheme(page, page.url(), theme);
-      await expect(box.getByRole("listitem")).toHaveText(names.toReversed());
-      await box.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: test.info().outputPath(`chosen-${theme}.png`) });
+      await expect(files).toHaveCount(2);
+      expect(await order()).toEqual(["door.png", "shelf.png"]);
       expect(await seriousViolations(page)).toEqual([]);
-      await change.click();
-      await expect(dialog).toBeVisible();
-      await page.screenshot({ path: test.info().outputPath(`library-${theme}.png`) });
+      await page.screenshot({ path: test.info().outputPath(`files-${theme}.png`), fullPage: true });
+      await openTab(page, "Previews");
+      await expect(page.getByTestId("preview-x").getByRole("img")).toHaveCount(2);
+      await expect(
+        page.getByTestId("preview-instagram").getByRole("img", { name: "The green door of the shop" }),
+      ).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath(`files-previews-${theme}.png`), fullPage: true });
       expect(await seriousViolations(page)).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.keyboard.press("Escape");
+      expect(await noSideways(page)).toBe(true);
     }
-
-    await box.getByRole("button", { name: "Remove counter.png" }).click();
-    await expect(box.getByRole("listitem")).toHaveText(["shelf.png"]);
-    await expect(change).toBeFocused();
   } finally {
     await withDb((sql) => sql`delete from social_posts`);
     await forget();
@@ -389,15 +551,15 @@ test("a first comment is kept with the draft and shown under the networks that g
   await pick(page, "Gridora on X");
   await pick(page, "Gridora on Instagram");
   await page.getByLabel("Post text").fill("New opening hours");
-  await page.getByLabel("First comment", { exact: true }).fill("The full list is on our site.");
-  await expect(page.getByTestId("preview-comment-x")).toContainText("The full list is on our site.");
+  await add(page, "First comment", "The full list is on our site.");
   await expect(page.getByTestId("comment-left-out")).toContainText("Not added on Instagram");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await openTab(page, "Previews");
+  await expect(page.getByTestId("preview-comment-x")).toContainText("The full list is on our site.");
+  expect(await noSideways(page)).toBe(true);
   expect(await seriousViolations(page)).toEqual([]);
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await saved(page);
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "First comment" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "First comment", exact: true })).toHaveValue(
     "The full list is on our site.",
   );
 });

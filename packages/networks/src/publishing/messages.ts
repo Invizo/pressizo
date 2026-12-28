@@ -5,6 +5,10 @@ export const PUBLISH_MESSAGES = {
   accountGone: "One of the chosen accounts is not available to you. Pick from the list again.",
   accountNeedsReconnect: (name: string) =>
     `${name} needs to be reconnected before it can be posted to. Ask someone who manages accounts to reconnect it.`,
+  changedElsewhere:
+    "This draft was changed in another window or by somebody else, so nothing was overwritten.",
+  noLongerDraft: "This post is no draft any more: it was scheduled or sent in the meantime.",
+  badBody: "The Studio could not read the post, so nothing was saved. Shorten it, or try again.",
   badLink: "The link must be a web address starting with http:// or https://.",
   mediaGone: "One of the chosen files was deleted or is not in your apps. Choose the media again.",
   notDraft: "This post is already queued or sent, so it cannot be edited here.",
@@ -44,9 +48,16 @@ export const PUBLISH_MESSAGES = {
     `A post could not be published to ${network} (${account})`,
   failedMailBody: (network: string, account: string, text: string, reason: string, link: string) =>
     `A post could not be published to ${network} (${account}).\n\nReason: ${reason}\n\nThe post:\n${text.slice(0, 500)}\n\nThe post is kept in the Studio. Open it to fix the problem and send it again:\n${link}\n`,
-  noCommentToRetry: "No first comment of this post has failed, so there is nothing to retry.",
+  noCommentToRetry: "No first comment or thread of this post has failed, so there is nothing to retry.",
   commentFailedNotice: (network: string, account: string, reason: string) =>
     `Your post is on ${network} (${account}), but its first comment is not: ${reason}`,
+  threadFailedNotice: (network: string, account: string, sent: number, total: number, reason: string) =>
+    `The thread on ${network} (${account}) stopped after part ${sent} of ${total}: ${reason}`,
+  threadUnknown: (network: string, part: number) =>
+    `${network} did not confirm part ${part} of the thread, so it may be there already. Look at the post before you try again.`,
+  threadTooLate:
+    "The rest of the thread could not be sent within 6 hours after the post. Try again if you still want it.",
+  threadNeedsReconnect: "The rest of the thread waits until this account is reconnected.",
   commentNeedsReconnect: "The first comment waits until this account is reconnected.",
   commentDisconnected: "This account was disconnected, so the first comment was not added.",
   commentTooLate:
@@ -69,6 +80,16 @@ export const PUBLISH_MESSAGES = {
   needsApprovalFirst: "This post is waiting for approval. Approve it first, then it can be sent.",
   timeNeeded: "Choose a time, or use the next free slot.",
   changedMeanwhile: "This post changed while you were looking at it. Reload the queue and try again.",
+  shareDays: "Choose 7, 30 or 90 days.",
+  notShared: "There is no open page for this post.",
+  shareGone: "This page does not work any more. Ask the person who sent you the link for a new one.",
+  shareName: "Write your name, so they know who answered.",
+  shareNote: "Write what should change.",
+  shareFull: "This page has taken as many answers as it can. Write to the person who sent you the link.",
+  clientAnswered: (name: string, good: boolean, text: string, note: string | null) =>
+    good
+      ? `${name} says the post looks good: ${snippet(text)}${note ? `. They wrote: ${note}` : ""}`
+      : `${name} asks for a change to the post ${snippet(text)}. They wrote: ${note ?? ""}`,
   backToDraftsNotice: (text: string, who: string) =>
     `${who} moved your post back to drafts: ${snippet(text)}`,
 } as const;

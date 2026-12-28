@@ -10,6 +10,7 @@ import { adapterFor } from "../adapters";
 import { AuthRevokedError, PermanentError, TemporaryError } from "../adapters/errors";
 import { NETWORK_LIMITS } from "../adapters/limits";
 import { NETWORK_NAMES } from "../media-limits";
+import { threadFor, type Variants } from "./compose";
 import { BACKOFF_MINUTES, MAX_ATTEMPTS } from "./deliver";
 import { PUBLISH_MESSAGES as M } from "./messages";
 import { nowOf, staleBefore, type PublishDeps } from "./types";
@@ -44,6 +45,23 @@ export async function dueCommentIds(deps: PublishDeps, limit = 200): Promise<str
   return rows.map((r) => r.id);
 }
 
+/** What a delivery still has to send under its post: the next part of its thread, else the first comment, else nothing. */
+function nextStep(p: PostRow, d: DeliveryRow, a: AccountRow) {
+  const thread = threadFor(a.network, p.variants as Variants);
+  const under = d.threadIds.at(-1) ?? d.remoteId!;
+  if (d.threadIds.length < thread.length)
+    // The post itself is part 1.
+    return {
+      text: thread[d.threadIds.length]!,
+      part: d.threadIds.length + 2,
+      total: thread.length + 1,
+      under,
+    };
+  return p.firstComment && !d.commentRemoteId
+    ? { text: p.firstComment, part: null, total: thread.length + 1, under }
+    : null;
+}
+
 type Claimed = { d: DeliveryRow; p: PostRow; a: AccountRow; interrupted: boolean; dueAt: Date | null };
 
 async function claim(deps: PublishDeps, deliveryId: string): Promise<Claimed | { skip: string }> {
@@ -58,7 +76,7 @@ async function claim(deps: PublishDeps, deliveryId: string): Promise<Claimed | {
       .for("update", { of: socialDeliveries });
     if (!row) return { skip: "no such delivery" };
     const { d, a } = row;
-    if (d.status !== "published" || !d.remoteId || !row.p.firstComment)
+    if (d.status !== "published" || !d.remoteId || !nextStep(row.p, d, a))
       return { skip: "nothing to comment on" };
     const interrupted = d.commentStatus === "sending";
     if (interrupted) {
@@ -82,9 +100,14 @@ async function claim(deps: PublishDeps, deliveryId: string): Promise<Claimed | {
   });
 }
 
-/** The comment as this account sends it: web addresses short when the post asks for it and the result still fits. */
-async function commentText(deps: PublishDeps, p: PostRow, d: DeliveryRow, a: AccountRow): Promise<string> {
-  const text = p.firstComment!;
+/** The text as this account sends it: web addresses short when the post asks for it and the result still fits. */
+async function shortened(
+  deps: PublishDeps,
+  p: PostRow,
+  d: DeliveryRow,
+  a: AccountRow,
+  text: string,
+): Promise<string> {
   if (!p.shortLinks) return text;
   const short = await replaceUrls(text, (url) => shortUrlFor(deps.media.db, deps.accounts.appUrl, d.id, url));
   const { max, count } = NETWORK_LIMITS[a.network].comment;
@@ -95,16 +118,28 @@ async function commentText(deps: PublishDeps, p: PostRow, d: DeliveryRow, a: Acc
 const refused = (error: TemporaryError) => error.status >= 400 && error.status < 500 && error.status !== 408;
 
 /**
- * Adds the first comment under a post that is already published. The post and its delivery keep their status whatever
- * happens here. A comment whose outcome is unknown is sent again only on networks that recognise the repeat; on the
- * others it stops and asks a member to look, because a second comment is worse than a missing one.
+ * Sends what follows a post that is already published: the parts of its thread, each under the one before, then the
+ * first comment. The post and its delivery keep their status whatever happens here. A part or comment whose outcome is unknown is sent again only on networks that recognise the repeat; on the
+ * others it stops and asks a member to look, because a second one is worse than a missing one.
  */
 export async function commentOne(deps: PublishDeps, deliveryId: string): Promise<CommentOutcome> {
+  for (;;) {
+    const outcome = await sendNext(deps, deliveryId);
+    if (outcome.done !== "part") return outcome;
+  }
+}
+
+async function sendNext(
+  deps: PublishDeps,
+  deliveryId: string,
+): Promise<CommentOutcome | { done: "part"; remoteId: string }> {
   const claimed = await claim(deps, deliveryId);
   if ("skip" in claimed) return { done: "skipped", why: claimed.skip };
   const { d, p, a, interrupted, dueAt } = claimed;
   const db = deps.media.db;
   const name = NETWORK_NAMES[a.network];
+  const step = nextStep(p, d, a)!;
+  const inThread = step.part !== null;
   const set = (patch: Partial<typeof socialDeliveries.$inferInsert>) =>
     db.update(socialDeliveries).set(patch).where(eq(socialDeliveries.id, d.id));
   const log = (action: string, details: Record<string, unknown>) =>
@@ -124,12 +159,18 @@ export async function commentOne(deps: PublishDeps, deliveryId: string): Promise
       commentAttemptId: mayHaveArrived ? d.commentAttemptId : null,
       commentError: message,
     });
-    await log("social.comment_failed", { reason: reason.slice(0, 200) });
+    await log(inThread ? "social.thread_failed" : "social.comment_failed", {
+      reason: reason.slice(0, 200),
+      ...(inThread ? { part: step.part } : {}),
+    });
     if (p.authorId)
       await notify(db, {
         memberId: p.authorId,
         kind: "social.failed",
-        message: M.commentFailedNotice(name, a.name, reason).slice(0, 480),
+        message: (inThread
+          ? M.threadFailedNotice(name, a.name, step.part! - 1, step.total, reason)
+          : M.commentFailedNotice(name, a.name, reason)
+        ).slice(0, 480),
         link: `/compose?post=${p.id}`,
       });
     return { done: "failed", reason: message };
@@ -138,7 +179,7 @@ export async function commentOne(deps: PublishDeps, deliveryId: string): Promise
     await set({
       commentStatus: "waiting",
       commentAttempts: Math.max(0, d.commentAttempts - 1),
-      commentError: M.commentNeedsReconnect,
+      commentError: inThread ? M.threadNeedsReconnect : M.commentNeedsReconnect,
     });
     return { done: "waiting", reason };
   };
@@ -162,9 +203,11 @@ export async function commentOne(deps: PublishDeps, deliveryId: string): Promise
     now: deps.accounts.now,
     sleep: deps.sleep,
   });
-  if (interrupted && !adapter.commentRepeatable) return fail(M.commentUnknown(name));
+  const unknown = inThread ? M.threadUnknown(name, step.part!) : M.commentUnknown(name);
+  if (interrupted && !adapter.commentRepeatable) return fail(unknown);
 
-  if (!interrupted && dueAt && isTooLate(dueAt, nowOf(deps))) return fail(M.commentTooLate);
+  if (!interrupted && dueAt && isTooLate(dueAt, nowOf(deps)))
+    return fail(inThread ? M.threadTooLate : M.commentTooLate);
 
   let credentials;
   try {
@@ -176,15 +219,30 @@ export async function commentOne(deps: PublishDeps, deliveryId: string): Promise
         : waitForAccount(error.message);
     return again(error instanceof Error ? error.message : "Could not read the saved access.", null);
   }
-  const text = await commentText(deps, p, d, a);
+  const text = await shortened(deps, p, d, a, step.text);
   try {
     const remoteId = await adapter.comment(
       credentials,
       { externalId: a.externalId, handle: a.handle },
-      d.remoteId!,
+      step.under,
       text,
       d.commentAttemptId!,
     );
+    if (inThread) {
+      const threadIds = [...d.threadIds, remoteId];
+      const more = nextStep(p, { ...d, threadIds }, a) !== null;
+      await set({
+        threadIds,
+        commentStatus: more ? "waiting" : "published",
+        commentAttemptId: null,
+        commentAttempts: 0,
+        commentError: null,
+        commentAt: nowOf(deps),
+      });
+      if (more) return { done: "part", remoteId };
+      await log("social.thread_published", { parts: step.total });
+      return { done: "published", remoteId };
+    }
     await set({
       commentStatus: "published",
       commentRemoteId: remoteId,
@@ -203,7 +261,7 @@ export async function commentOne(deps: PublishDeps, deliveryId: string): Promise
     if (error instanceof TemporaryError)
       return refused(error) || adapter.commentRepeatable
         ? again(error.message, error.retryAfterSeconds)
-        : fail(`${error.message} ${M.commentUnknown(name)}`);
+        : fail(`${error.message} ${unknown}`);
     // Unexpected: the row stays `sending`, and the sweep takes it up again as interrupted.
     throw error;
   }

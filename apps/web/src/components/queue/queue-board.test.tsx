@@ -19,6 +19,8 @@ const show = (canAccounts: boolean, groups: BoardGroup[] = []) =>
       canSchedule
       canApprove={false}
       canAccounts={canAccounts}
+      canDraft
+      publicAddress
       groups={groups}
       waiting={[]}
       drafts={null}

@@ -59,6 +59,18 @@ describe("answers to websites", () => {
   });
 });
 
+describe("the page for a client", () => {
+  it("is not stored, not indexed, and its address stays with the reader", () => {
+    const at = (path: string) => proxy(new NextRequest(`https://studio.example.com${path}`)).headers;
+    for (const path of ["/show/abc", "/show/abc/file/1"]) {
+      expect(at(path).get("cache-control")).toBe("no-store");
+      expect(at(path).get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(at(path).get("referrer-policy")).toBe("no-referrer");
+    }
+    expect(at("/posts").get("x-robots-tag")).toBeNull();
+  });
+});
+
 describe("while a backup is imported", () => {
   const at = (path: string) => proxy(new NextRequest(`https://studio.example.com${path}`));
   const importing = (writtenAt = new Date()) => {

@@ -11,7 +11,7 @@ import { AuthRevokedError, NetworkError, PermanentError, TemporaryError } from "
 import type { PostMedia, PublishInput, RemotePost } from "../adapters/types";
 import { NETWORK_LIMITS } from "../adapters/limits";
 import { NETWORK_NAMES } from "../media-limits";
-import { textFor, type Variants } from "./compose";
+import { mediaFor, textFor, threadFor, type Variants } from "./compose";
 import { PUBLISH_MESSAGES as M } from "./messages";
 import { isTooLate, lateText } from "@studio/core/schedule/missed";
 import { shortUrlFor } from "@studio/core/links/short-links";
@@ -77,7 +77,12 @@ async function inputFor(
 ): Promise<PublishInput> {
   const variants = post.variants as Variants;
   const files = await mediaByIds(deps.media.db, post.mediaIds);
-  const ordered = post.mediaIds.map((id) => files.find((f) => f.id === id)).filter((f): f is MediaRow => !!f);
+  const wanted = mediaFor(
+    account.network,
+    post.mediaIds.map((id) => ({ id })),
+    variants,
+  );
+  const ordered = wanted.map(({ id }) => files.find((f) => f.id === id)).filter((f): f is MediaRow => !!f);
   const input: PublishInput = {
     text: textFor(account.network, post.mainText, variants),
     media: await postMedia(deps, ordered),
@@ -339,10 +344,14 @@ export async function deliverOne(deps: PublishDeps, deliveryId: string): Promise
       const taken = new Set(
         (
           await db
-            .select({ remoteId: socialDeliveries.remoteId, commentId: socialDeliveries.commentRemoteId })
+            .select({
+              remoteId: socialDeliveries.remoteId,
+              commentId: socialDeliveries.commentRemoteId,
+              threadIds: socialDeliveries.threadIds,
+            })
             .from(socialDeliveries)
             .where(and(eq(socialDeliveries.accountId, account.id), isNotNull(socialDeliveries.remoteId)))
-        ).flatMap((r) => [r.remoteId!, r.commentId ?? r.remoteId!]),
+        ).flatMap((r) => [r.remoteId!, r.commentId ?? r.remoteId!, ...r.threadIds]),
       );
       const recent = await adapter.findRecent(
         credentials,
@@ -502,7 +511,9 @@ async function markPublished(
       errorKind: null,
       lastError: null,
       nextAttemptAt: null,
-      ...(post.firstComment && deps.accounts.settings[account.network].comments
+      // The rest of a thread and the first comment follow on a course of their own (comment.ts).
+      ...((post.firstComment || threadFor(account.network, post.variants as Variants).length > 0) &&
+      deps.accounts.settings[account.network].comments
         ? { commentStatus: "waiting" as const, commentAt: now }
         : {}),
     },

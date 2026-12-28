@@ -416,7 +416,7 @@ test("a Social manager chooses Social post on 23 December: the composer opens fo
     await expect(page.getByRole("dialog")).toContainText("Add a post on");
     await page.getByRole("link", { name: "Social post" }).click();
     await expect(page).toHaveURL(new RegExp(`/compose\\?day=${day}`));
-    await expect(page.getByLabel(/^Send at/).first()).toHaveValue(`${day}T12:30`);
+    await expect(page.locator('[data-testid="when"]:visible')).toContainText("23 Dec, 12:30");
     await expect(page.getByTestId("composer-day-note").first()).toContainText("first free posting time");
   } finally {
     await exitPreview(page);
@@ -432,7 +432,7 @@ test("an empty day with no held slot opens the composer at the first slot, and a
   await expect(page.locator(`[data-day="${day}"]`)).toHaveCount(1);
   await page.locator(`[data-day="${day}"]`).locator('[data-testid="calendar-add"]:visible').click();
   await page.getByRole("link", { name: "Social post" }).click();
-  await expect(page.getByLabel(/^Send at/).first()).toHaveValue(`${day}T09:00`);
+  await expect(page.locator('[data-testid="when"]:visible')).toContainText("23 Dec, 09:00");
 
   await page.goto(`/calendar?view=month&date=${day}`);
   await expect(page.locator(`[data-day="${day}"]`)).toHaveCount(1);

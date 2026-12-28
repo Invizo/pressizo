@@ -73,3 +73,11 @@ export function websiteHeaders(all: Record<string, string>, pathname: string): R
     "cross-origin-resource-policy": picture ? "cross-origin" : "same-origin",
   };
 }
+
+/** For a page whose address is the key to it: search engines leave it out, nobody stores it, and no other site learns it. */
+export const secretAddressHeaders = (all: Record<string, string>): Record<string, string> => ({
+  ...all,
+  "referrer-policy": "no-referrer",
+  "x-robots-tag": "noindex, nofollow",
+  "cache-control": "no-store",
+});

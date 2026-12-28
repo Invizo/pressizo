@@ -2,7 +2,7 @@ import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { db } from "@studio/core/db/client";
 import { parseDay } from "@studio/core/calendar/days";
 import { formatInZone, toLocalInput } from "@studio/core/blog/time";
-import { listMedia } from "@studio/core/media/service";
+import { listMedia, mediaByIds, mediaInScope } from "@studio/core/media/service";
 import { aiUse } from "@studio/core/ai/connection";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { shortLinksWork } from "@studio/core/links/short-links";
@@ -10,7 +10,8 @@ import { listAccounts } from "@studio/networks/accounts/accounts";
 import { commentNetworks } from "@studio/networks/accounts/config";
 import type { Variants } from "@studio/networks/publishing/compose";
 import { firstFreeSlotOnDayFor } from "@studio/networks/schedule/slots";
-import { loadVisiblePost } from "@studio/networks/publishing/posts";
+import { loadVisiblePost, revisionOfPost } from "@studio/networks/publishing/posts";
+import { shareState } from "@studio/networks/publishing/share";
 import { Badge, DeniedState } from "@studio/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -26,7 +27,15 @@ import { timeZone } from "../../../lib/time-zone";
 export const metadata: Metadata = { title: "Compose" };
 export const dynamic = "force-dynamic";
 
-type Search = Promise<{ post?: string; queued?: string; day?: string; account?: string }>;
+type Search = Promise<{ post?: string; queued?: string; day?: string; account?: string; without?: string }>;
+
+/** "2-1" in the address of a copy: accounts and files of the original that are gone. */
+function copyNote(without: string | undefined): string | null {
+  const [accounts = 0, files = 0] = /^\d{1,3}-\d{1,3}$/.test(without ?? "")
+    ? without!.split("-").map(Number)
+    : [];
+  return accounts + files > 0 ? t.duplicateWithout(accounts, files) : null;
+}
 
 export default async function ComposePage({ searchParams }: { searchParams: Search }) {
   const guard = await guardPage(["social.draft"], "/compose");
@@ -50,6 +59,8 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
   {
     const detail = query.post ? await loadVisiblePost(deps, session, query.post) : null;
     if (query.post && !detail) notFound();
+    const share = detail ? await shareState(deps, detail.post) : null;
+    const publicAddress = shortLinksWork(deps.accounts.appUrl);
     if (detail && detail.post.status !== "draft") {
       return (
         <>
@@ -66,6 +77,9 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
                 : null
             }
             postId={detail.post.id}
+            openUntil={share?.openUntil ?? null}
+            answers={share?.answers ?? []}
+            publicAddress={publicAddress}
           />
         </>
       );
@@ -97,19 +111,13 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
         startNote = t.dayPrefill(`${formatInZone(slot, zone, "EEEE d MMMM, HH:mm")} (${zone})`);
       } else startNote = t.dayNoSlot(formatInZone(new Date(`${day}T12:00:00Z`), "UTC", "EEEE d MMMM"));
     }
-    const { items } = await listMedia(db(), session, { limit: 200 });
+    const { items: newest } = await listMedia(db(), session, { limit: 200 });
+    // The files of this draft are shown however old they are.
+    const older = (detail?.post.mediaIds ?? []).filter((id) => !newest.some((m) => m.id === id));
+    const items = [...newest, ...(await mediaByIds(db(), older)).filter((m) => mediaInScope(session, m))];
+    const copied = copyNote(query.without);
     return (
       <>
-        <PageHeader title={t.title} />
-        {detail?.post.reviewNote ? (
-          <p
-            role="status"
-            className="mb-4 max-w-[70ch] rounded-md bg-warn-bg px-3 py-2 text-sm font-medium text-warn"
-          >
-            {t.sentBackLabel(detail.post.reviewNote)}
-          </p>
-        ) : null}
-        <p className="mb-4 max-w-[90ch] text-sm text-text-2">{t.intro}</p>
         <Composer
           csrfToken={csrfToken}
           memberId={session.member.id}
@@ -122,16 +130,18 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
             width: m.width,
             height: m.height,
             durationSeconds: m.durationSeconds,
+            description: m.description,
           }))}
           canUpload={effectivePermissions(session).includes("blog.upload")}
           canSchedule={canSchedule}
           canAccounts={effectivePermissions(session).includes("social.accounts")}
           timeZone={zone}
           commentNetworks={commentNetworks(deps.accounts.settings)}
-          shortLinksWork={shortLinksWork(deps.accounts.appUrl)}
+          shortLinksWork={publicAddress}
           ai={ai}
           initial={{
             id: detail?.post.id ?? null,
+            revision: detail ? revisionOfPost(detail.post) : null,
             mainText: detail?.post.mainText ?? "",
             link: detail?.post.link ?? "",
             firstComment: detail?.post.firstComment ?? "",
@@ -143,7 +153,15 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
               detail?.deliveries.map((d) => d.accountId) ??
               accounts.filter((a) => a.id === query.account).map((a) => a.id),
             at: startAt,
-            atNote: startNote,
+            notes: [
+              ...(detail?.post.reviewNote
+                ? [{ id: "review" as const, text: t.sentBackLabel(detail.post.reviewNote) }]
+                : []),
+              ...(startNote ? [{ id: "day" as const, text: startNote }] : []),
+              ...(copied ? [{ id: "copy" as const, text: copied }] : []),
+            ],
+            openUntil: share?.openUntil ?? null,
+            answers: share?.answers ?? [],
           }}
         />
       </>

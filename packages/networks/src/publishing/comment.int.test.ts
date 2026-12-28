@@ -204,6 +204,93 @@ describe("first comment", () => {
   });
 });
 
+describe("a thread", () => {
+  const thread = (parts: string[], firstComment: string | null = null): Partial<PostInput> => ({
+    mainText: "The whole story",
+    firstComment,
+    variants: { x: { text: "Part one", thread: parts }, bluesky: { text: "Part one", thread: parts } },
+  });
+
+  it("sends each part under the one before, once, and the first comment last", async () => {
+    const { postId, id } = await published(
+      await fx.connect("x"),
+      thread(["Part two", "Part three"], "Guide"),
+    );
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "published" });
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "skipped" });
+    const after = await row(id);
+    expect(after.threadIds).toHaveLength(2);
+    const sent = await comments();
+    expect(sent.map((p) => [p.text, p.extra.replyTo])).toEqual([
+      ["Part two", after.remoteId],
+      ["Part three", after.threadIds[0]],
+      ["Guide", after.threadIds[1]],
+    ]);
+    const detail = await loadVisiblePost(fx.publish, fx.ownerGuard, postId);
+    expect(statusView(detail!).deliveries[0]).toMatchObject({
+      thread: { status: "published", sent: 3, total: 3, error: null },
+      comment: { status: "published" },
+    });
+  });
+
+  it("without a first comment ends with its last part", async () => {
+    const { id } = await published(await fx.connect("x"), thread(["Part two"]));
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "published" });
+    expect(await row(id)).toMatchObject({ commentStatus: "published", commentRemoteId: null });
+    expect(await comments()).toHaveLength(1);
+  });
+
+  it("goes on with the part that failed, and says how far it is", async () => {
+    const { postId, id } = await published(
+      await fx.connect("x"),
+      thread(["Part two", "Part three"], "Guide"),
+    );
+    // The first part is accepted, the second one refused.
+    await fx.auth.db
+      .update(socialPosts)
+      .set({ variants: { x: { text: "Part one", thread: ["Part two"] } }, firstComment: null })
+      .where(eq(socialPosts.id, postId));
+    await commentOne(fx.publish, id);
+    await fx.auth.db
+      .update(socialPosts)
+      .set({
+        variants: { x: { text: "Part one", thread: ["Part two", "Part three"] } },
+        firstComment: "Guide",
+      })
+      .where(eq(socialPosts.id, postId));
+    await fx.auth.db.update(socialDeliveries).set({ commentStatus: "waiting" });
+    await control.fail({ service: "x", status: 403, times: 1, method: "POST" });
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "failed" });
+    const detail = await loadVisiblePost(fx.publish, fx.ownerGuard, postId);
+    expect(statusView(detail!).deliveries[0]).toMatchObject({
+      status: "published",
+      thread: { status: "failed", sent: 2, total: 3 },
+      comment: { status: "waiting", error: null },
+    });
+    const told = (await fx.auth.db.select().from(notifications)).filter((n) => n.kind === "social.failed");
+    expect(told[0]!.message).toContain("stopped after part 2 of 3");
+
+    expect(await retryFailedComments(fx.publish, fx.ownerGuard, postId)).toEqual({ ok: true, retried: 1 });
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "published" });
+    expect((await comments()).map((p) => p.text)).toEqual(["Part two", "Part three", "Guide"]);
+  });
+
+  it("on Bluesky every part names the first post as the root of the thread", async () => {
+    const { id } = await published(await fx.connect("bluesky"), thread(["Part two", "Part three"]));
+    expect(await commentOne(fx.publish, id)).toMatchObject({ done: "published" });
+    const { remoteId } = await row(id);
+    expect((await comments()).map((p) => p.extra.root)).toEqual([remoteId, remoteId]);
+  });
+
+  it("is not sent on a network that has none", async () => {
+    const { id } = await published(await fx.connect("linkedin"), {
+      firstComment: null,
+      variants: { linkedin: { thread: ["Part two"] } },
+    });
+    expect((await row(id)).commentStatus).toBeNull();
+  });
+});
+
 describe("short links", () => {
   it("go out in place of the link and of addresses in the first comment, and count clicks per account", async () => {
     const { postId, id } = await published(await fx.connect("x"), { link: BLOG, shortLinks: true });

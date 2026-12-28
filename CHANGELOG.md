@@ -3,6 +3,28 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.15
+
+- **Compose shows every network beside the text.** The post is one sheet, and next to it stands a preview for each network. Type in a
+  preview to change the text for that network only. What is too long is marked in the text, and each problem has the button that
+  solves it, on its own preview.
+- **Drafts save themselves.** There is no "Save draft" any more. When somebody else changed the same draft, nothing is written over;
+  you choose which one stays.
+- **Pictures by drop and paste.** Drop files anywhere on the page or paste a copied picture. Put them in order, write the description
+  for people who cannot see them, or leave a file out on one network.
+- **One button to send.** "When" offers the next free posting time, a time of your choice from the free ones of the week, or now.
+- **Threads on X.** A text that is too long becomes a thread with one press, and you can change each part. When a part fails, the retry
+  goes on from there and sends nothing twice.
+- **Show a post to a client.** "Show to a client" makes an address that works without an account for 7, 30 or 90 days, or until you end
+  it. The client says "Looks good" or asks for a change. Their answer stands beside the approval; only a member approves.
+- **Duplicate a post** from Queue, from the drafts, or from a post that was sent. The copy is a new draft.
+
+The API and MCP take the same: `leaveOut` and `thread` in the versions of a social post. A request for a social post whose body cannot
+be read is now refused with 400; before, it counted as empty.
+
+To update, back up first, then deploy again. The database changes once by itself: two tables for the client pages and their answers,
+and a column for the parts of a thread.
+
 ## 0.1.14
 
 - **Accounts shows your accounts.** Each connected account has its own picture with the network's mark on it. An account that needs

@@ -1,7 +1,15 @@
 import { record } from "@studio/core/activity/record";
 import { settings, socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
-import { DEFAULT_SLOTS, firstFreeSlotOnDay, nextFreeSlot, normalizeSlots } from "@studio/core/schedule/slots";
+import {
+  dayIn,
+  DEFAULT_SLOTS,
+  firstFreeSlotOnDay,
+  nextFreeSlot,
+  normalizeSlots,
+  slotsOnDay,
+} from "@studio/core/schedule/slots";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import type { NetworkId } from "../media-limits";
 import { getAccountView, fail, type Failure } from "../accounts/accounts";
 import { nowOf, type Scope } from "../accounts/context";
 import { ACCOUNT_MESSAGES } from "../accounts/messages";
@@ -71,10 +79,19 @@ export async function takenMoments(
   accountIds: string[],
   exceptPostId?: string,
 ): Promise<Date[]> {
+  return (await heldBy(deps, accountIds, exceptPostId)).map((r) => r.at);
+}
+
+async function heldBy(
+  deps: Pick<AccountDeps, "db">,
+  accountIds: string[],
+  exceptPostId?: string,
+): Promise<{ at: Date; network: NetworkId }[]> {
   if (accountIds.length === 0) return [];
   const rows = await deps.db
-    .select({ at: socialPosts.scheduledAt, id: socialPosts.id })
+    .select({ at: socialPosts.scheduledAt, id: socialPosts.id, network: socialAccounts.network })
     .from(socialDeliveries)
+    .innerJoin(socialAccounts, eq(socialAccounts.id, socialDeliveries.accountId))
     .innerJoin(socialPosts, eq(socialPosts.id, socialDeliveries.socialPostId))
     .where(
       and(
@@ -83,7 +100,48 @@ export async function takenMoments(
         isNotNull(socialPosts.scheduledAt),
       ),
     );
-  return rows.filter((r) => r.id !== exceptPostId).map((r) => r.at!);
+  return rows.filter((r) => r.id !== exceptPostId).map((r) => ({ at: r.at!, network: r.network }));
+}
+
+export type WeekSlot = {
+  at: string;
+  state: "free" | "taken" | "past";
+  /** The networks whose account has another post then. Which post it is stays unsaid: it may belong to other apps. */
+  networks: NetworkId[];
+};
+
+/** The posting times of these accounts for a number of days, and the next free one, for the choice of a time in Compose. */
+export async function postingTimes(
+  deps: AccountDeps,
+  accountIds: string[],
+  zone: string,
+  options: { from?: string; days?: number; exceptPostId?: string } = {},
+): Promise<{ next: string | null; days: { day: string; slots: WeekSlot[] }[] }> {
+  const now = nowOf(deps);
+  const slots = [...new Set((await Promise.all(accountIds.map((id) => slotsForAccount(deps, id)))).flat())];
+  const held = await heldBy(deps, accountIds, options.exceptPostId);
+  const today = dayIn(now, zone);
+  const from = options.from && options.from > today ? options.from : today;
+  const days = Array.from({ length: options.days ?? 7 }, (_, i) => {
+    const date = new Date(`${from}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + i);
+    const day = date.toISOString().slice(0, 10);
+    return {
+      day,
+      slots: slotsOnDay(day, slots, zone).map((at): WeekSlot => {
+        const networks = [
+          ...new Set(held.filter((h) => h.at.getTime() === at.getTime()).map((h) => h.network)),
+        ];
+        return {
+          at: at.toISOString(),
+          state: at <= now ? "past" : networks.length > 0 ? "taken" : "free",
+          networks,
+        };
+      }),
+    };
+  });
+  const next = slots.length === 0 ? null : nextFreeSlot({ now, slots, zone, taken: held.map((h) => h.at) });
+  return { next: next?.toISOString() ?? null, days };
 }
 
 /**

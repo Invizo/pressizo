@@ -1,5 +1,6 @@
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { toLocalInput, formatInZone } from "@studio/core/blog/time";
+import { shortLinksWork } from "@studio/core/links/short-links";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listWaitingApproval } from "@studio/networks/publishing/approval";
 import { listSocialPosts } from "@studio/networks/publishing/posts";
@@ -79,6 +80,7 @@ export default async function QueuePage() {
     atLabel: label(w.scheduledAt),
     atInput: w.scheduledAt ? toLocalInput(w.scheduledAt, zone) : "",
     accounts: w.accounts.map(metaAccount),
+    answers: w.answers,
   }));
   const boardDrafts: BoardDraft[] | null =
     drafts &&
@@ -117,6 +119,8 @@ export default async function QueuePage() {
         canSchedule={perms.includes("social.schedule")}
         canApprove={perms.includes("social.approve")}
         canAccounts={perms.includes("social.accounts")}
+        canDraft={perms.includes("social.draft")}
+        publicAddress={shortLinksWork(deps.accounts.appUrl)}
         groups={boardGroups}
         waiting={boardWaiting}
         drafts={boardDrafts}

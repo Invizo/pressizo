@@ -67,7 +67,7 @@ Images are inserted only from the file library, with required alt text, as `/blo
 
 ### For the AI writing help (group 6)
 
-`BodyEditor` (`apps/web/src/components/posts/rich-editor.tsx`) takes a `toolbarExtra` node that is drawn at the end of the visual toolbar, and its ref (`BodyEditorHandle`) offers `getSelectedText()`, `replaceSelection(markdown)` and `focus()`, in both modes. The composer's `PlainTextField` has the same handle and an `actions` slot under the text box.
+`BodyEditor` (`apps/web/src/components/posts/rich-editor.tsx`) takes a `toolbarExtra` node that is drawn at the end of the visual toolbar, and its ref (`BodyEditorHandle`) offers `getSelectedText()`, `replaceSelection(markdown)` and `focus()`, in both modes. `PlainTextField` on the Content plan has the same handle and an `actions` slot under the text box, and the social composer's `PostText` has the handle too.
 
 ## Writing skills
 
@@ -81,4 +81,9 @@ The instructions of a writing skill are written in `MarkdownField` (`apps/web/sr
 
 ## Social composer
 
-The composer text box is a native text area wrapped by `PlainTextField`. Whatever is pasted is reduced to its plain text and odd characters are removed; there is no bold or link markup. The per-network previews and limit checks read the same string, so the preview is the text that is posted.
+The composer (`apps/web/src/components/compose/composer.tsx`) is one sheet with the previews beside it, on a phone two tabs.
+
+- `PostText` is a native text area that grows with its text. A layer behind it marks what is longer than a network allows. Whatever is pasted is reduced to its plain text and odd characters are removed; there is no bold or link markup.
+- Each preview (`previews.tsx`) is an editor of its own: typing in it makes that network's version, and "Use the shared text" takes it back. Limits, problems and previews read the same string that is sent (`publishing/compose.ts` in `packages/networks`).
+- `draft.ts` holds the draft and every change to it as plain functions. `composer.tsx` saves it 1.2 seconds after the last change, with the revision it has read; a 409 means that somebody else changed the draft, and the person chooses.
+- A version can hold `leaveOut` (files that this network does not get) and, for X, `thread` (the texts after the first post).

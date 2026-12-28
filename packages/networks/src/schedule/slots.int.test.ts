@@ -7,6 +7,7 @@ import { createPublishFixture, type PublishFixture } from "../publishing/testing
 import {
   firstFreeSlotOnDayFor,
   nextFreeSlotFor,
+  postingTimes,
   setAccountSlots,
   slotsForAccount,
   workspaceSlots,
@@ -117,5 +118,40 @@ describe("first free slot on a calendar day", () => {
     expect((await firstFreeSlotOnDayFor(fx.deps, [x], "2026-12-23", ZONE))?.toISOString()).toBe(
       "2026-12-23T08:00:00.000Z",
     );
+  });
+});
+
+describe("the posting times of a week", () => {
+  it("are free, taken by a named network, or past, and lead to the next free one", async () => {
+    const [li, x] = [await fx.connect("linkedin"), await fx.connect("x")];
+    // 10:00 in Berlin on Monday 11 January 2027
+    fx.auth.clock.now = new Date("2027-01-11T09:00:00.000Z");
+    await holdSlot(li, new Date("2027-01-11T11:30:00.000Z"));
+    const week = await postingTimes(fx.deps, [li, x], ZONE);
+    expect(week.days.map((d) => d.day)).toEqual([
+      "2027-01-11",
+      "2027-01-12",
+      "2027-01-13",
+      "2027-01-14",
+      "2027-01-15",
+      "2027-01-16",
+      "2027-01-17",
+    ]);
+    expect(week.days[0]!.slots).toEqual([
+      { at: "2027-01-11T08:00:00.000Z", state: "past", networks: [] },
+      { at: "2027-01-11T11:30:00.000Z", state: "taken", networks: ["linkedin"] },
+      { at: "2027-01-11T16:00:00.000Z", state: "free", networks: [] },
+    ]);
+    expect(week.next).toBe("2027-01-11T16:00:00.000Z");
+    expect((await postingTimes(fx.deps, [x], ZONE)).next).toBe("2027-01-11T11:30:00.000Z");
+  });
+
+  it("start at the day asked for, never before today", async () => {
+    const li = await fx.connect("linkedin");
+    fx.auth.clock.now = new Date("2027-01-11T09:00:00.000Z");
+    const days = async (from: string) =>
+      (await postingTimes(fx.deps, [li], ZONE, { from })).days.map((d) => d.day);
+    expect((await days("2027-01-30"))[2]).toBe("2027-02-01");
+    expect((await days("2020-01-01"))[0]).toBe("2027-01-11");
   });
 });

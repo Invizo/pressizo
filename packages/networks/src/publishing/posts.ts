@@ -12,7 +12,7 @@ import { commentNetworks } from "../accounts/config";
 import { ACCOUNT_MESSAGES } from "../accounts/messages";
 import { factsFromMedia } from "../media-check";
 import type { NetworkId } from "../media-limits";
-import { checkComposition, cleanLink, type ComposeCheck, type Variants } from "./compose";
+import { checkComposition, cleanLink, MAX_THREAD, type ComposeCheck, type Variants } from "./compose";
 import { PUBLISH_MESSAGES as M } from "./messages";
 import { failure, nowOf, type Failure, type PublishDeps } from "./types";
 
@@ -33,6 +33,7 @@ export type PostInput = {
 
 const MAX_TEXT = 70_000;
 const MAX_MEDIA = 20;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const actorOf = (session: GuardSession, ip?: string | null) => ({
   memberId: session.member.id,
@@ -60,6 +61,15 @@ export function cleanVariants(value: unknown): Variants {
     const v: Variants[NetworkId] = {};
     if (typeof r.text === "string" && r.text.trim() !== "") v.text = r.text.slice(0, MAX_TEXT);
     if (typeof r.title === "string" && r.title.trim() !== "") v.title = r.title.trim().slice(0, 300);
+    const leaveOut = Array.isArray(r.leaveOut)
+      ? [...new Set(r.leaveOut.filter((id): id is string => typeof id === "string" && UUID.test(id)))]
+      : [];
+    if (leaveOut.length > 0) v.leaveOut = leaveOut.slice(0, MAX_MEDIA);
+    const thread = Array.isArray(r.thread)
+      ? r.thread.filter((part): part is string => typeof part === "string" && part.trim() !== "")
+      : [];
+    // One more than allowed is kept, so the check can say that it is too many instead of dropping text in silence.
+    if (thread.length > 0) v.thread = thread.slice(0, MAX_THREAD + 1).map((part) => part.slice(0, MAX_TEXT));
     if (r.privacy === "public" || r.privacy === "unlisted" || r.privacy === "private") v.privacy = r.privacy;
     if (Object.keys(v).length > 0) out[network] = v;
   }
@@ -104,7 +114,7 @@ export function checkFor(deps: PublishDeps, resolved: Resolved, input: PostInput
     mainText: input.mainText,
     link: input.link,
     variants: input.variants,
-    media: resolved.media.map(factsFromMedia),
+    media: resolved.media.map((m) => ({ id: m.id, ...factsFromMedia(m) })),
     firstComment: input.firstComment,
     commentNetworks: commentNetworks(deps.accounts.settings),
   });
@@ -125,6 +135,14 @@ async function prepare(deps: PublishDeps, session: GuardSession, input: PostInpu
   };
   const resolved = await resolve(deps, session, clean);
   if ("ok" in resolved) return resolved;
+  // A file taken off the post needs no mark that one network leaves it out.
+  const files = new Set(resolved.media.map((m) => m.id));
+  for (const [network, v] of Object.entries(clean.variants) as [NetworkId, Variants[NetworkId] & object][]) {
+    const leaveOut = v.leaveOut?.filter((id) => files.has(id)) ?? [];
+    if (leaveOut.length > 0) v.leaveOut = leaveOut;
+    else delete v.leaveOut;
+    if (Object.keys(v).length === 0) delete clean.variants[network];
+  }
   return { ok: true, clean, resolved, check: checkFor(deps, resolved, clean) } as const;
 }
 
@@ -138,24 +156,29 @@ export async function checkSocialPost(
   return prepared.ok ? { ok: true, check: prepared.check, accounts: prepared.resolved.accounts } : prepared;
 }
 
-export type SaveResult = { ok: true; id: string; check: ComposeCheck } | Failure;
+export type SaveResult = { ok: true; id: string; revision: string; check: ComposeCheck } | Failure;
+
+/** Names the state of a post for `saveSocialPost`: whoever saves over another state is told instead. */
+export const revisionOfPost = (post: Pick<SocialPostRow, "updatedAt">): string =>
+  post.updatedAt.toISOString();
 
 /**
  * Creates a draft, or updates one (`id`). A draft keeps its chosen accounts as `pending` delivery rows, which
- * nothing sends until the post is queued. Only drafts can be edited.
+ * nothing sends until the post is queued. Only drafts can be edited. With `revision` the draft must still be in that
+ * state, so a page that saves by itself never overwrites a change made elsewhere.
  */
 export async function saveSocialPost(
   deps: PublishDeps,
   session: GuardSession,
   input: PostInput,
-  options: { id?: string | null; ip?: string | null } = {},
+  options: { id?: string | null; revision?: string | null; ip?: string | null } = {},
 ): Promise<SaveResult> {
   const db = deps.media.db;
   const prepared = await prepare(deps, session, input);
   if (!prepared.ok) return prepared;
   const { clean, resolved, check } = prepared;
 
-  let id = options.id ?? null;
+  const now = nowOf(deps);
   const values = {
     mainText: clean.mainText,
     link: clean.link,
@@ -163,44 +186,117 @@ export async function saveSocialPost(
     shortLinks: clean.shortLinks === true,
     mediaIds: resolved.media.map((m) => m.id),
     variants: clean.variants,
-    updatedAt: nowOf(deps),
   };
-  if (id) {
-    const existing = await loadVisiblePost(deps, session, id);
-    if (!existing) return failure(404, "not_found", M.notFound);
-    if (existing.post.status !== "draft") return failure(409, "not_draft", M.notDraft);
-    await db.update(socialPosts).set(values).where(eq(socialPosts.id, id));
-  } else {
-    const [row] = await db
+  const chosen = resolved.accounts.map((a) => a.id);
+  if (options.id) {
+    const id = options.id;
+    if (!(await loadVisiblePost(deps, session, id))) return failure(404, "not_found", M.notFound);
+    return db.transaction(async (tx): Promise<SaveResult> => {
+      const [post] = await tx.select().from(socialPosts).where(eq(socialPosts.id, id)).for("update");
+      if (!post) return failure(404, "not_found", M.notFound);
+      if (post.status !== "draft") return failure(409, "not_draft", M.notDraft);
+      if (options.revision && options.revision !== revisionOfPost(post))
+        return failure(409, "conflict", M.changedElsewhere);
+      // Later than the state before it even within one millisecond, so two states never share a revision.
+      const updatedAt = new Date(Math.max(now.getTime(), post.updatedAt.getTime() + 1));
+      await tx
+        .update(socialPosts)
+        .set({ ...values, updatedAt })
+        .where(eq(socialPosts.id, id));
+      await setAccounts(tx, id, chosen);
+      return { ok: true, id, revision: revisionOfPost({ updatedAt }), check };
+    });
+  }
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
       .insert(socialPosts)
       .values({
         ...values,
+        updatedAt: now,
         authorId: session.member.id,
         authorName: session.member.name.trim() || session.member.email,
       })
       .returning({ id: socialPosts.id });
-    id = row!.id;
-    await record(db, {
-      ...actorOf(session, options.ip),
-      action: "social.created",
-      targetType: "social_post",
-      targetId: id,
-      targetLabel: shortLabel(clean.mainText),
-    });
-  }
-  // Accounts: add the new ones, drop the ones no longer chosen. A draft's rows have not been sent anywhere.
-  const keep = resolved.accounts.map((a) => a.id);
-  if (keep.length === 0) await db.delete(socialDeliveries).where(eq(socialDeliveries.socialPostId, id));
-  else
-    await db
-      .delete(socialDeliveries)
-      .where(and(eq(socialDeliveries.socialPostId, id), notInArray(socialDeliveries.accountId, keep)));
-  if (keep.length > 0)
-    await db
+    await setAccounts(tx, row!.id, chosen);
+    return row!.id;
+  });
+  await record(db, {
+    ...actorOf(session, options.ip),
+    action: "social.created",
+    targetType: "social_post",
+    targetId: id,
+    targetLabel: shortLabel(clean.mainText),
+  });
+  return { ok: true, id, revision: revisionOfPost({ updatedAt: now }), check };
+}
+
+type Tx = Parameters<Parameters<PublishDeps["media"]["db"]["transaction"]>[0]>[0];
+
+/** The accounts of a draft: adds the new ones, drops those no longer chosen. Nothing was sent from its rows. */
+async function setAccounts(tx: Tx, postId: string, accountIds: string[]) {
+  await tx
+    .delete(socialDeliveries)
+    .where(
+      and(
+        eq(socialDeliveries.socialPostId, postId),
+        accountIds.length > 0 ? notInArray(socialDeliveries.accountId, accountIds) : undefined,
+      ),
+    );
+  if (accountIds.length > 0)
+    await tx
       .insert(socialDeliveries)
-      .values(keep.map((accountId) => ({ socialPostId: id!, accountId })))
+      .values(accountIds.map((accountId) => ({ socialPostId: postId, accountId })))
       .onConflictDoNothing();
-  return { ok: true, id, check };
+}
+
+export type DuplicateResult =
+  | {
+      ok: true;
+      id: string;
+      /** What the copy goes without, because it is gone or not the member's to use. */
+      missing: { accounts: string[]; files: number };
+    }
+  | Failure;
+
+/**
+ * Makes a new draft of the member from any post they can open, sent ones too. The time, the results, the approval and
+ * what a client said stay with the original.
+ */
+export async function duplicateSocialPost(
+  deps: PublishDeps,
+  session: GuardSession,
+  id: string,
+  options: { ip?: string | null } = {},
+): Promise<DuplicateResult> {
+  const found = await loadVisiblePost(deps, session, id);
+  if (!found) return failure(404, "not_found", M.notFound);
+  const { post, deliveries, media } = found;
+  const usable = new Set((await listAccounts(deps.accounts, session.member.appScope)).map((a) => a.id));
+  const files = new Set(media.filter((m) => mediaInScope(session, m)).map((m) => m.id));
+  const mediaIds = post.mediaIds.filter((m) => files.has(m));
+  const saved = await saveSocialPost(
+    deps,
+    session,
+    {
+      mainText: post.mainText,
+      link: post.link,
+      mediaIds,
+      variants: post.variants as Variants,
+      accountIds: deliveries.filter((d) => usable.has(d.accountId)).map((d) => d.accountId),
+      firstComment: post.firstComment,
+      shortLinks: post.shortLinks,
+    },
+    options,
+  );
+  if (!saved.ok) return saved;
+  return {
+    ok: true,
+    id: saved.id,
+    missing: {
+      accounts: deliveries.filter((d) => !usable.has(d.accountId)).map((d) => d.accountName),
+      files: post.mediaIds.length - mediaIds.length,
+    },
+  };
 }
 
 /**

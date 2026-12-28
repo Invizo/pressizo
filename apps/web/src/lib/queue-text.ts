@@ -76,6 +76,7 @@ export const queueText = {
   publishNow: "Publish now",
   toDrafts: "Back to drafts",
   openStatus: "Open status",
+  showToClient: "Show to a client",
   working: "Working",
   done: {
     rescheduled: "Time changed.",

@@ -36,6 +36,10 @@ const NO_PERMISSION_NEEDED: Record<string, string> = {
     "public invite: the invite link plus its emailed code create the member and session",
   // For the readers of published posts. It leads only to addresses that members put in a post.
   "app/l/[code]/route.ts": "public: a short link of a published post, answered with a redirect",
+  // For clients without an account. The address holds 32 random bytes and is the guard: it leads to one post, ends, and
+  // is limited per network address (specs/client-review).
+  "app/show/[token]/file/[id]/route.ts": "public: a picture of the one post that a client's page shows",
+  "app/show/[token]/answer/route.ts": "public: what the client says about that post; it approves nothing",
   // For websites, not for members: the website key is the guard, in packages/core/src/website/guard.ts. It reads the
   // visible posts of one app and never the sign-in cookie.
   "app/api/content/v1/[app]/posts/route.ts": "website key: the visible posts of its app",

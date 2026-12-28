@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { ToastProvider } from "@studio/ui";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,22 +18,52 @@ const empty = { id: null, mainText: "", link: "", mediaIds: [], variants: {}, ac
 
 function show(over: Partial<ComponentProps<typeof Composer>> = {}) {
   return render(
-    <Composer
-      csrfToken="t"
-      memberId="m1"
-      accounts={[]}
-      media={[]}
-      canUpload
-      canSchedule
-      canAccounts
-      timeZone="Europe/Berlin"
-      initial={empty}
-      {...over}
-    />,
+    <ToastProvider>
+      <Composer
+        csrfToken="t"
+        memberId="m1"
+        accounts={[]}
+        media={[]}
+        canUpload
+        canSchedule
+        canAccounts
+        timeZone="Europe/Berlin"
+        initial={empty}
+        {...over}
+      />
+    </ToastProvider>,
   );
 }
 
+/** Answers like the Studio, and keeps what was stored. */
+function studio(
+  answer: (body: Record<string, unknown>, n: number) => Response | undefined = () => undefined,
+) {
+  const saves: Record<string, unknown>[] = [];
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string | undefined) ?? "{}") as Record<string, unknown>;
+      if (path.startsWith("/api/social/slots")) return Response.json({ next: null, days: [] });
+      if (path !== "/api/social/posts") {
+        sent.push({ path, body });
+        return Response.json({ message: "Stopped here for the test." }, { status: 422 });
+      }
+      saves.push(body);
+      return (
+        answer(body, saves.length) ??
+        Response.json({ id: body.id ?? "p9", revision: `r${saves.length}`, problems: [] })
+      );
+    }),
+  );
+  return { saves, sent };
+}
+
 beforeEach(() => {
+  // jsdom has no layout, so it cannot scroll.
+  Element.prototype.scrollIntoView = () => {};
+  studio();
   sessionStorage.clear();
   window.history.replaceState(null, "", "/compose");
 });
@@ -72,12 +103,12 @@ describe("an account whose queue is paused", () => {
 
   it("says so at the account, which can still be chosen", () => {
     show({ accounts: [paused, other] });
-    expect(screen.getAllByText(t.queuePaused)).toHaveLength(1);
+    expect(screen.getAllByText(t.paused)).toHaveLength(1);
     expect((screen.getByRole("checkbox", { name: /Example Shop/ }) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByTestId("paused-note")).toBeNull();
   });
 
-  it("says at the send buttons that the post will wait, once such an account is chosen", async () => {
+  it("says that the post will wait, once such an account is chosen", async () => {
     show({ accounts: [paused, other] });
     await userEvent.click(screen.getByRole("checkbox", { name: /Example Blog/ }));
     expect(screen.queryByTestId("paused-note")).toBeNull();
@@ -99,11 +130,13 @@ describe("an account whose queue is paused", () => {
 describe("text written before an account is connected", () => {
   const write = async () => {
     await userEvent.type(screen.getByLabelText(t.mainLabel), "New opening hours");
-    await userEvent.type(screen.getByLabelText(t.linkLabel), "https://example.com/hours");
+    await userEvent.click(screen.getByRole("button", { name: t.linkLabel }));
+    await userEvent.type(screen.getByRole("textbox", { name: t.linkLabel }), "https://example.com/hours");
     // jsdom cannot open another page; the click is what the test is about.
     const link = screen.getByRole("link", { name: t.connectAccount });
     link.addEventListener("click", (e) => e.preventDefault());
     await userEvent.click(link);
+    await waitFor(() => expect(sessionStorage.length).toBe(1));
   };
   const text = () => (screen.getByLabelText(t.mainLabel) as HTMLTextAreaElement).value;
 
@@ -113,7 +146,9 @@ describe("text written before an account is connected", () => {
     cleanup();
     show({ accounts: [account] });
     expect(text()).toBe("New opening hours");
-    expect((screen.getByLabelText(t.linkLabel) as HTMLInputElement).value).toBe("https://example.com/hours");
+    expect((screen.getByRole("textbox", { name: t.linkLabel }) as HTMLInputElement).value).toBe(
+      "https://example.com/hours",
+    );
     expect(sessionStorage.length).toBe(0);
     cleanup();
     show({ accounts: [account] });
@@ -159,13 +194,17 @@ describe("text written before an account is connected", () => {
 });
 
 describe("a first comment", () => {
+  const comment = async (words: string) => {
+    await userEvent.click(screen.getByRole("button", { name: t.commentLabel }));
+    await userEvent.type(screen.getByRole("textbox", { name: t.commentLabel }), words);
+  };
   const facebook = { ...account, id: "a2", network: "facebook" as const, name: "Example Page" };
 
   it("counts it per network and shows it under that network's post", async () => {
     show({ accounts: [account], commentNetworks: ["linkedin"] });
     await userEvent.click(screen.getByRole("checkbox", { name: /Example/ }));
     expect(screen.queryByTestId("comment-counter-linkedin")).toBeNull();
-    await userEvent.type(screen.getByLabelText(t.commentLabel), "The guide");
+    await comment("The guide");
     expect(screen.getByTestId("comment-counter-linkedin").textContent).toContain("9 / 1,250");
     expect(screen.getByTestId("preview-comment-linkedin").textContent).toContain("The guide");
     expect(screen.queryByTestId("comment-left-out")).toBeNull();
@@ -175,35 +214,176 @@ describe("a first comment", () => {
     show({ accounts: [account, facebook], commentNetworks: ["linkedin"] });
     await userEvent.click(screen.getByRole("checkbox", { name: /Example Page/ }));
     expect(screen.queryByTestId("comment-left-out")).toBeNull();
-    await userEvent.type(screen.getByLabelText(t.commentLabel), "The guide");
+    await comment("The guide");
     expect(screen.getByTestId("comment-left-out").textContent).toBe(t.commentLeftOut(["Facebook"]));
     expect(screen.queryByTestId("preview-comment-facebook")).toBeNull();
   });
 });
 
-describe("what a draft saves about the comment and the links", () => {
-  const save = async (over: Partial<ComponentProps<typeof Composer>>) => {
-    const fetched = vi.fn(async (_path: string, _init: RequestInit) => Response.json({ id: "p1" }));
-    vi.stubGlobal("fetch", fetched);
+describe("a draft saves itself", () => {
+  const save = async (over: Partial<ComponentProps<typeof Composer>> = {}) => {
+    const { saves } = studio();
     show({ accounts: [account], ...over });
     await userEvent.type(screen.getByLabelText(t.mainLabel), "Hello");
-    await userEvent.click(screen.getByRole("button", { name: t.saveDraft }));
-    return JSON.parse(fetched.mock.calls[0]![1].body as string) as Record<string, unknown>;
+    await waitFor(() => expect(saves).not.toHaveLength(0), { timeout: 4000 });
+    return saves;
   };
 
-  it("sends both as they were set", async () => {
-    const initial = { ...empty, firstComment: "The guide", shortLinks: true };
-    expect(await save({ initial, shortLinksWork: true })).toMatchObject({
+  it("stores nothing for a page that was only opened, or for a chosen account alone", async () => {
+    const { saves } = studio();
+    show({ accounts: [account] });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example/ }));
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(saves).toHaveLength(0);
+    expect(window.location.search).toBe("");
+  });
+
+  it("stores the text a moment after typing, says so, and gives the draft its address", async () => {
+    const saves = await save();
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toMatchObject({ id: null, mainText: "Hello" });
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state").textContent).toMatch(/^Draft saved \d\d:\d\d$/),
+    );
+    expect(window.location.search).toBe("?post=p9");
+  });
+
+  it("sends the comment and the short links as they were set", async () => {
+    const initial = { ...empty, link: "https://example.com", firstComment: "The guide", shortLinks: true };
+    expect((await save({ initial, shortLinksWork: true }))[0]).toMatchObject({
       firstComment: "The guide",
       shortLinks: true,
     });
   });
 
   it("does not ask for short links that nobody outside could open, and says why", async () => {
-    const body = await save({ initial: { ...empty, shortLinks: true } });
-    expect(body).toMatchObject({ firstComment: null, shortLinks: false });
+    const saves = await save({ initial: { ...empty, link: "https://example.com", shortLinks: true } });
+    expect(saves[0]).toMatchObject({ firstComment: null, shortLinks: false });
     const box = screen.getByRole("checkbox", { name: t.shortLinks }) as HTMLInputElement;
     expect([box.disabled, box.checked]).toEqual([true, false]);
     expect(screen.getByText(t.shortLinksOff)).toBeTruthy();
+  });
+
+  it("keeps the words when the Studio does not answer, and offers to save again", async () => {
+    const { saves } = studio((_, n) =>
+      n === 1 ? Response.json({ message: "Down." }, { status: 503 }) : undefined,
+    );
+    show({ accounts: [account] });
+    await userEvent.type(screen.getByLabelText(t.mainLabel), "Hello");
+    const again = await screen.findByRole("button", { name: t.save.again }, { timeout: 4000 });
+    await userEvent.click(again);
+    await waitFor(() => expect(screen.getByTestId("save-state").textContent).toMatch(/^Draft saved/));
+    expect(saves.map((b) => b.mainText)).toEqual(["Hello", "Hello"]);
+  });
+
+  it("asks which version stays when the draft was changed elsewhere", async () => {
+    const { saves } = studio((b) =>
+      b.revision === "old"
+        ? Response.json({ error: "conflict", message: "No." }, { status: 409 })
+        : undefined,
+    );
+    show({ accounts: [account], initial: { ...empty, id: "p1", revision: "old", mainText: "Mine" } });
+    await userEvent.type(screen.getByLabelText(t.mainLabel), "!");
+    const choice = await screen.findByTestId("save-choice", {}, { timeout: 4000 });
+    expect(choice.textContent).toContain(t.save.conflictTitle);
+    expect(saves).toHaveLength(1);
+    await userEvent.click(within(choice).getByRole("button", { name: t.save.conflictMine }));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toMatchObject({ id: "p1", mainText: "Mine!" });
+    expect(saves[1]!.revision).toBeUndefined();
+    await waitFor(() => expect(screen.queryByTestId("save-choice")).toBeNull());
+  });
+});
+
+describe("sending", () => {
+  const x = { ...account, id: "a3", network: "x" as const, name: "Example" };
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("asks for an account first, then for words, and sends nothing", async () => {
+    const { sent, saves } = studio();
+    show({ accounts: [account] });
+    await press(t.schedule);
+    expect(screen.getByRole("alert").textContent).toBe(t.noAccountChosen);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Example/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press(t.schedule);
+    expect(screen.getByTestId("composer-notice").textContent).toBe(t.nothingYet);
+    expect([sent, saves]).toEqual([[], []]);
+  });
+
+  it("does not send what does not fit; one press cuts it for that network alone, one press takes it back", async () => {
+    const { sent } = studio();
+    const long = `${"The shop is open every day now. ".repeat(9)}Come by.`;
+    show({
+      accounts: [account, x],
+      initial: {
+        ...empty,
+        id: "p1",
+        revision: "r",
+        mainText: long,
+        accountIds: ["a1", "a3"],
+        at: "2099-01-12T14:00",
+      },
+    });
+    await press(t.schedule);
+    expect(screen.getByTestId("composer-notice").textContent).toBe(t.blocked(1));
+    expect(sent).toEqual([]);
+    const box = screen.getByRole("textbox", { name: t.versionLabel("X") }) as HTMLTextAreaElement;
+    const linkedIn = screen.getByRole("textbox", { name: t.versionLabel("LinkedIn") }) as HTMLTextAreaElement;
+    await press(t.fix.cut.sentence);
+    expect(box.value.length).toBeLessThanOrEqual(280);
+    expect(box.value.endsWith(".")).toBe(true);
+    expect(linkedIn.value).toBe(long);
+    expect(screen.queryByTestId("needs-x")).toBeNull();
+    await userEvent.click(
+      screen.getByText(t.editor.undo, { selector: "[data-radix-collection-item] *, li *" }),
+    );
+    expect(box.value).toBe(long);
+    expect(screen.getByTestId("needs-x")).toBeTruthy();
+  });
+
+  it("sends the chosen time after everything is stored, and shows the Studio's refusal", async () => {
+    const { sent, saves } = studio();
+    show({
+      accounts: [account],
+      initial: {
+        ...empty,
+        id: "p1",
+        revision: "r",
+        mainText: "Hi",
+        accountIds: ["a1"],
+        at: "2099-01-12T14:00",
+      },
+    });
+    await userEvent.type(screen.getByLabelText(t.mainLabel), "!");
+    await press(t.schedule);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(saves.at(-1)).toMatchObject({ mainText: "Hi!", revision: "r" });
+    expect(sent[0]).toEqual({ path: "/api/social/posts/p1/queue", body: { at: "2099-01-12T14:00" } });
+    expect((await screen.findByTestId("composer-notice")).textContent).toBe("Stopped here for the test.");
+  });
+
+  it("offers a member who cannot schedule only the way to an approver", () => {
+    show({ accounts: [account], canSchedule: false });
+    expect(screen.getByRole("button", { name: t.sendForApproval })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t.publishNow })).toBeNull();
+  });
+});
+
+describe("a thread", () => {
+  const x = { ...account, id: "a3", network: "x" as const };
+  const initial = { ...empty, mainText: "First. ".repeat(60).trim(), accountIds: ["a3"] };
+
+  it("turns a long text into parts that fit", async () => {
+    show({ accounts: [x], commentNetworks: ["x"], initial });
+    await userEvent.click(screen.getByRole("button", { name: t.fix.thread }));
+    expect(screen.getByRole("textbox", { name: t.thread.part("X", 2) })).toBeTruthy();
+    expect(screen.queryByTestId("needs-x")).toBeNull();
+  });
+
+  it("is not offered where this Studio may not answer its own posts", () => {
+    show({ accounts: [x], commentNetworks: [], initial });
+    expect(screen.queryByRole("button", { name: t.fix.thread })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.thread.add })).toBeNull();
   });
 });

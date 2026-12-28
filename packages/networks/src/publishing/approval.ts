@@ -16,6 +16,7 @@ import {
   queueSocialPost,
   type QueueResult,
 } from "./posts";
+import { answersOf, type ShareAnswer } from "./share";
 import { failure, nowOf, type Failure, type PublishDeps } from "./types";
 
 const has = (session: GuardSession, permission: string) => effectivePermissions(session).includes(permission);
@@ -80,6 +81,8 @@ export type WaitingPost = {
   scheduledAt: Date | null;
   createdAt: Date;
   accounts: { id: string; network: NetworkId; name: string }[];
+  /** What clients said about it, newest first. */
+  answers: ShareAnswer[];
 };
 
 /** The approvers' list: posts waiting for approval that the member can see, soonest first (no time last). */
@@ -101,6 +104,7 @@ export async function listWaitingApproval(deps: PublishDeps, session: GuardSessi
         posts.map((p) => p.id),
       ),
     );
+  const answers = await answersOf(deps, posts);
   const out: WaitingPost[] = [];
   for (const p of posts) {
     const accountIds = rows.filter((r) => r.postId === p.id).map((r) => r.accountId);
@@ -117,6 +121,7 @@ export async function listWaitingApproval(deps: PublishDeps, session: GuardSessi
         .map((a) => visible.get(a))
         .filter((a): a is NonNullable<typeof a> => !!a)
         .map((a) => ({ id: a.id, network: a.network, name: a.name })),
+      answers: answers.get(p.id) ?? [],
     });
   }
   return out;

@@ -5,9 +5,10 @@ import { readText } from "../net/body";
 
 /** Helpers shared by the role routes. The routes themselves call the guard (route-manifest.test.ts). */
 
-export async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+/** The object in the body; an empty one when it is not JSON or longer than `max` characters. */
+export async function readJsonBody(request: Request, max = 10_000): Promise<Record<string, unknown>> {
   try {
-    const text = await readText(request, 10_000);
+    const text = await readText(request, max);
     if (text === null) return {};
     const value: unknown = JSON.parse(text);
     return value && typeof value === "object" && !Array.isArray(value)

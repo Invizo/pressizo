@@ -6,7 +6,7 @@ import {
   scheduleSocialPost,
   sendBackSocialPost,
 } from "@studio/networks/publishing/approval";
-import type { ComposeCheck, Variants } from "@studio/networks/publishing/compose";
+import { MAX_THREAD, type ComposeCheck, type Variants } from "@studio/networks/publishing/compose";
 import { PUBLISH_MESSAGES } from "@studio/networks/publishing/messages";
 import {
   checkSocialPost,
@@ -18,6 +18,7 @@ import {
 } from "@studio/networks/publishing/posts";
 import { publishNow, rescheduleSocialPost, toDrafts } from "@studio/networks/publishing/queue";
 import type { Failure } from "@studio/networks/publishing/types";
+import { followUps } from "@studio/networks/publishing/view";
 import { nextFreeSlotFor } from "@studio/networks/schedule/slots";
 import { z } from "zod";
 import {
@@ -80,6 +81,18 @@ const version = z
       .enum(["public", "unlisted", "private"])
       .optional()
       .describe("Who can see the video. Only YouTube uses it."),
+    leaveOut: z
+      .array(z.uuid())
+      .max(20)
+      .optional()
+      .describe("IDs of files of the post that this network does not get."),
+    thread: z
+      .array(z.string().max(70_000))
+      .max(MAX_THREAD + 1)
+      .optional()
+      .describe(
+        `Further posts of a thread, in order, each under the one before. At most ${MAX_THREAD}. Only X, Bluesky and Threads use it.`,
+      ),
   })
   .describe("What differs on this network.");
 const versionsField = z
@@ -304,6 +317,15 @@ const social: Operation[] = [
             url: z.string().nullable().describe("The published post on the network."),
             publishedAt: time.nullable().describe("When it went out, UTC."),
             error: z.string().nullable().describe("Why it is waiting or failed."),
+            thread: z
+              .object({
+                status: z.enum(["waiting", "sending", "published", "failed"]).describe("How far it is."),
+                sent: z.number().int().describe("Posts of the thread that are out, the first one counted."),
+                total: z.number().int().describe("Posts the thread has."),
+                error: z.string().nullable().describe("Why it is waiting or failed."),
+              })
+              .nullable()
+              .describe("The rest of the thread, or null when this copy is a single post or not out yet."),
             firstComment: z
               .object({
                 status: z.enum(["waiting", "sending", "published", "failed"]).describe("How far it is."),
@@ -360,7 +382,8 @@ const social: Operation[] = [
           url: d.remoteUrl,
           publishedAt: isoOrNull(d.publishedAt),
           error: d.lastError,
-          firstComment: d.commentStatus ? { status: d.commentStatus, error: d.commentError } : null,
+          thread: followUps(post, d).thread,
+          firstComment: followUps(post, d).comment,
           clicks: detail.clicks.get(d.id) ?? null,
         })),
         problems: !checked

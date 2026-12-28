@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { acceptRequestId } from "@studio/core/logging/context";
 import { maintenance, maintenanceJson, maintenancePage } from "./lib/maintenance";
-import { newNonce, securityHeaders, websiteHeaders } from "./lib/security-headers";
+import { newNonce, secretAddressHeaders, securityHeaders, websiteHeaders } from "./lib/security-headers";
 
 /** Largest request body the Studio accepts anywhere: the biggest upload (200 MB video) plus form overhead. Routes keep their own, smaller limits. */
 const MAX_BODY_BYTES = 201 * 1024 * 1024;
@@ -48,7 +48,11 @@ export function proxy(request: NextRequest): NextResponse {
     ? NextResponse.next({ request: { headers: requestHeaders } })
     : new NextResponse(...answerOf(isProgram(pathname) ? maintenanceJson(importing) : maintenancePage()));
   response.headers.set("x-request-id", requestId);
-  const sent = pathname.startsWith("/api/content/") ? websiteHeaders(headers, pathname) : headers;
+  const sent = pathname.startsWith("/api/content/")
+    ? websiteHeaders(headers, pathname)
+    : pathname.startsWith("/show/")
+      ? secretAddressHeaders(headers)
+      : headers;
   for (const [name, value] of Object.entries(sent)) response.headers.set(name, value);
   return response;
 }

@@ -33,6 +33,8 @@ const expectedTables = [
   "oauth_tokens",
   "pending_connections",
   "post_revisions",
+  "post_share_answers",
+  "post_shares",
   "post_sites",
   "post_versions",
   "posts",

@@ -251,13 +251,15 @@ export function createBlueskyAdapter(deps: AdapterDeps): NetworkAdapter & {
         creds,
       );
       const parent = { uri: remoteId, cid: String(post.body?.cid ?? "") };
+      // Under a part of a thread, every answer names the thread's first post as its root.
+      const root = post.body?.value?.reply?.root ?? parent;
       const facets = buildFacets(text);
       return createPost(creds, did, rkeyFor(idempotencyKey), {
         $type: "app.bsky.feed.post",
         text,
         createdAt: now().toISOString(),
         ...(facets.length ? { facets } : {}),
-        reply: { root: parent, parent },
+        reply: { root, parent },
       });
     },
 

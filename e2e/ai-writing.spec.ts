@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab } from "./composer";
 import { withDb } from "./db";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 
@@ -75,6 +76,8 @@ async function openComposer(page: Page) {
   await page.goto("/compose");
   await page.waitForLoadState("networkidle");
   await page.getByRole("checkbox", { name: /Gridora on X/ }).check();
+  const help = page.getByRole("button", { name: "Writing help", exact: true }).first();
+  if (await help.isVisible()) await help.click();
 }
 
 const TEXT = "First line stays. Second line changes. Third line stays.";
@@ -218,8 +221,10 @@ test("nothing is sent until Send, and an answer replaces only the selection", as
     `First line stays. Suggestion: ${MIDDLE} Third line stays.`,
   );
   await expect(panel).toHaveCount(0);
-  // Nothing was saved or queued because of an AI result.
-  expect(await withDb((sql) => sql`select count(*)::int as n from social_posts`)).toEqual([{ n: 0 }]);
+  // Nothing was queued because of an AI result.
+  expect(
+    await withDb((sql) => sql`select count(*)::int as n from social_posts where status <> 'draft'`),
+  ).toEqual([{ n: 0 }]);
 });
 
 test("the answer appears while it is written, and Stop keeps the part that is there", async ({ page }) => {
@@ -299,7 +304,8 @@ test("Shorten past the network limit shows in the live check like any other text
   await connectKey(page);
   await openComposer(page);
   await page.getByLabel("Post text").fill("word ".repeat(120).trim());
-  await page.getByRole("checkbox", { name: "Write a different version for X" }).check();
+  await openTab(page, "Previews");
+  await page.getByRole("button", { name: "Writing help for X" }).click();
   await press(page, "Shorten", "ai-version-x");
   await page.getByText("See exactly what is sent").click();
   await expect(page.getByTestId("ai-sent-instruction")).toContainText("at most 280 characters");
@@ -353,6 +359,7 @@ for (const theme of THEMES) {
     await openInTheme(page, "/compose", theme);
     await page.waitForLoadState("networkidle");
     await page.getByRole("checkbox", { name: /Gridora on X/ }).check();
+    await page.getByRole("button", { name: "Writing help", exact: true }).first().click();
     await page.getByLabel("Post text").fill(TEXT);
     await press(page, "Rewrite");
     await page.getByText("See exactly what is sent").click();

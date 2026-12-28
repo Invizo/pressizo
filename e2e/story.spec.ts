@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 import { tinyMp4 } from "../packages/core/src/media/testing";
 import { mockControl } from "../tools/mock-servers/src/client";
 import { seriousViolations } from "./axe";
+import { chooseTime, openTab } from "./composer";
 import { withDb } from "./db";
 import { connectAndApprove } from "./github";
 import { markdownMode, openSnippet } from "./post-body";
@@ -244,13 +245,14 @@ test("Owner, Writer and Social manager take a post from draft to published", asy
     for (const box of await accounts.getByRole("checkbox").all()) await box.check();
     await s.getByLabel("Post text").fill("Stock sync is live in Gridora.");
     const mediaBox = s.getByRole("group", { name: "Pictures and video" });
-    await mediaBox.getByRole("button", { name: "Add pictures or video" }).click();
+    await mediaBox.getByRole("button", { name: "From Files" }).click();
     await s.getByRole("dialog").getByRole("checkbox", { name: "launch.mp4" }).check();
     await s.getByRole("button", { name: "Use 1 file" }).click();
-    await expect(mediaBox).toContainText("launch.mp4");
+    await expect(mediaBox.getByRole("button", { name: /^Video launch\.mp4, 1 of 1/ })).toBeVisible();
+    await openTab(s, "Previews");
     const title = s.getByLabel(/YouTube title/i);
     if (await title.count()) await title.fill("Stock sync is live");
-    await s.locator('input[type="datetime-local"]').fill(localIn(60));
+    await chooseTime(s, localIn(60));
     await screenIsClean(s);
     await s.getByRole("button", { name: "Schedule post" }).click();
     await s.waitForURL(/queued=schedule/);

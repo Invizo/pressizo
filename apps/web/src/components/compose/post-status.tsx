@@ -2,10 +2,12 @@
 
 import { lateText } from "@studio/core/schedule/missed";
 import { Badge, Button, EmptyState, ErrorState, LoadingState } from "@studio/ui";
+import type { ShareAnswer } from "@studio/networks/publishing/share";
 import type { PostStatusView } from "@studio/networks/publishing/view";
 import { NETWORK_NAMES, type NetworkId } from "@studio/networks/media-limits";
 import { useCallback, useEffect, useState } from "react";
 import { composeText as t } from "../../lib/compose-text";
+import { ClientAnswers, duplicatePost, ShareDialog } from "./share-dialog";
 
 type Props = {
   csrfToken: string;
@@ -13,12 +15,27 @@ type Props = {
   timeZone: string;
   postId: string;
   queued: "now" | "schedule" | "approval" | null;
+  /** When the open page for a client ends, and what clients said. */
+  openUntil: string | null;
+  answers: ShareAnswer[];
+  publicAddress: boolean;
 };
 
 const tone = (s: string) =>
   s === "published" ? "ok" : s === "failed" || s === "missed" ? "crit" : s === "paused" ? "warn" : "info";
 
-export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Props) {
+export function PostStatus({
+  postId,
+  queued,
+  timeZone,
+  csrfToken,
+  canRetry,
+  openUntil,
+  answers,
+  publicAddress,
+}: Props) {
+  const [sharing, setSharing] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [view, setView] = useState<PostStatusView | null>(null);
@@ -59,6 +76,15 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
       setRetryError(t.noNetwork);
     }
     setRetrying(null);
+  }
+
+  async function duplicate() {
+    setCopying(true);
+    setRetryError(null);
+    const refused = await duplicatePost(csrfToken, postId);
+    if (!refused) return;
+    setRetryError(refused);
+    setCopying(false);
   }
 
   const when = (iso: string) =>
@@ -125,6 +151,25 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
                   {t.clicks(d.clicks)}
                 </p>
               ) : null}
+              {d.thread ? (
+                <div className="grid gap-1" data-testid={`thread-${d.network}`}>
+                  <p className={d.thread.status === "failed" ? "text-sm text-crit" : "text-sm text-text-2"}>
+                    {d.thread.status === "failed"
+                      ? t.threadFailed(d.thread.sent, d.thread.total, d.thread.error ?? t.failed)
+                      : t.threadParts[d.thread.status](d.thread.sent, d.thread.total)}
+                  </p>
+                  {d.thread.status === "failed" && canRetry ? (
+                    <Button
+                      className="w-fit"
+                      disabled={retrying !== null}
+                      aria-label={t.threadRetryFor(d.accountName)}
+                      onClick={() => void retry(d.accountId, "comment")}
+                    >
+                      {retrying === `comment-${d.accountId}` ? t.retrying : t.threadRetry}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {d.comment ? (
                 <div className="grid gap-1" data-testid={`comment-${d.network}`}>
                   {d.comment.status === "failed" ? (
@@ -174,9 +219,28 @@ export function PostStatus({ postId, queued, timeZone, csrfToken, canRetry }: Pr
           {retryError}
         </p>
       ) : null}
-      <a href="/compose" className="w-fit text-sm text-link underline">
-        {t.newPost}
-      </a>
+      <ClientAnswers answers={answers} timeZone={timeZone} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={copying} onClick={() => void duplicate()}>
+          {copying ? t.duplicating : t.duplicate}
+        </Button>
+        <Button onClick={() => setSharing(true)}>{t.share.action}</Button>
+        <a
+          href="/compose"
+          className="ml-2 inline-flex min-h-8 items-center text-sm text-link underline touch:min-h-tap"
+        >
+          {t.newPost}
+        </a>
+      </div>
+      <ShareDialog
+        open={sharing}
+        onOpenChange={setSharing}
+        csrfToken={csrfToken}
+        post={async () => postId}
+        openUntil={openUntil}
+        timeZone={timeZone}
+        publicAddress={publicAddress}
+      />
     </section>
   );
 }

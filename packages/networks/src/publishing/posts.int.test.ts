@@ -1,18 +1,28 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { activityLog, ideas, socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import {
+  activityLog,
+  ideas,
+  media as mediaTable,
+  socialAccounts,
+  socialDeliveries,
+  socialPosts,
+} from "@studio/core/db/schema";
 import { createIdea } from "@studio/core/plan/ideas";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import { convertIdeaToSocial } from "./idea-social";
+import { mockControl } from "../../../../tools/mock-servers/src/client";
+import { deliverOne } from "./deliver";
 import {
   deleteSocialDraft,
+  duplicateSocialPost,
   listSocialPosts,
   loadVisiblePost,
   queueSocialPost,
   saveSocialPost,
   type PostInput,
 } from "./posts";
-import { createPublishFixture, type PublishFixture } from "./testing";
+import { createPublishFixture, firstDelivery, type PublishFixture } from "./testing";
 
 let fx: PublishFixture;
 beforeAll(async () => {
@@ -237,5 +247,139 @@ describe("deleting a draft", () => {
         status: 404,
       });
     expect(await deletions(saved.id)).toEqual([]);
+  });
+});
+
+describe("a draft that saves by itself", () => {
+  it("is not overwritten when it was changed after the page read it", async () => {
+    const first = await saveSocialPost(fx.publish, fx.ownerGuard, input());
+    if (!first.ok) throw new Error(first.message);
+    const save = (mainText: string, revision: string) =>
+      saveSocialPost(fx.publish, fx.ownerGuard, input({ mainText }), { id: first.id, revision });
+    // The clock of this test stands still, and still the two states have two revisions.
+    const mine = await save("Window one", first.revision);
+    expect(mine).toMatchObject({ ok: true });
+    expect(await save("Window two", first.revision)).toMatchObject({
+      ok: false,
+      status: 409,
+      code: "conflict",
+    });
+    const kept = await loadVisiblePost(fx.publish, fx.ownerGuard, first.id);
+    expect(kept!.post.mainText).toBe("Window one");
+    if (mine.ok) expect(await save("Window one again", mine.revision)).toMatchObject({ ok: true });
+  });
+
+  it("two saves at the same moment: one is stored, the other is told", async () => {
+    const first = await saveSocialPost(fx.publish, fx.ownerGuard, input());
+    if (!first.ok) throw new Error(first.message);
+    const results = await Promise.all(
+      ["A", "B"].map((mainText) =>
+        saveSocialPost(fx.publish, fx.ownerGuard, input({ mainText }), {
+          id: first.id,
+          revision: first.revision,
+        }),
+      ),
+    );
+    expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
+  });
+
+  it("is refused once the draft was scheduled elsewhere", async () => {
+    const x = await fx.connect("x");
+    const first = await saveSocialPost(fx.publish, fx.ownerGuard, input({ accountIds: [x] }));
+    if (!first.ok) throw new Error(first.message);
+    await queueSocialPost(fx.publish, fx.ownerGuard, first.id, { at: new Date("2027-01-11T09:00:00Z") });
+    expect(
+      await saveSocialPost(fx.publish, fx.ownerGuard, input({ accountIds: [x] }), {
+        id: first.id,
+        revision: first.revision,
+      }),
+    ).toMatchObject({ ok: false, code: "not_draft" });
+  });
+});
+
+describe("a file left out on one network", () => {
+  it("is not sent there and still sent to the others", async () => {
+    const [x, li] = [await fx.connect("x"), await fx.connect("linkedin")];
+    const [one, two] = [await fx.addMedia({ name: "one.jpg" }), await fx.addMedia({ name: "two.jpg" })];
+    const saved = await saveSocialPost(
+      fx.publish,
+      fx.ownerGuard,
+      input({
+        accountIds: [x, li],
+        mediaIds: [one.id, two.id],
+        // An id that is not on the post, and one that is none at all, are not kept.
+        variants: { x: { leaveOut: [two.id, crypto.randomUUID(), "x"] }, linkedin: { leaveOut: [] } },
+      }),
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    const stored = await loadVisiblePost(fx.publish, fx.ownerGuard, saved.id);
+    expect(stored!.post.variants).toEqual({ x: { leaveOut: [two.id] } });
+    await queueSocialPost(fx.publish, fx.ownerGuard, saved.id, { at: null });
+    for (const d of stored!.deliveries)
+      expect(await deliverOne(fx.publish, d.id)).toMatchObject({ done: "published" });
+    const sent = await mockControl(fx.mockUrl).posted();
+    expect(Object.fromEntries(sent.map((p) => [p.network, p.mediaIds.length]))).toEqual({
+      x: 1,
+      linkedin: 2,
+    });
+  });
+});
+
+describe("duplicating a post", () => {
+  it("makes a draft of the member with everything but the time, the result and the approval", async () => {
+    const x = await fx.connect("x");
+    const file = await fx.addMedia();
+    const saved = await saveSocialPost(
+      fx.publish,
+      fx.ownerGuard,
+      input({
+        accountIds: [x],
+        mediaIds: [file.id],
+        link: "https://example.com/hours",
+        firstComment: "The full list",
+        shortLinks: true,
+        variants: { x: { text: "For X", thread: ["More"] } },
+      }),
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    await queueSocialPost(fx.publish, fx.ownerGuard, saved.id, { at: null });
+    await deliverOne(fx.publish, (await firstDelivery(fx, saved.id)).id);
+    const writer = await fx.memberWithRole("writer@example.com", "writer");
+    const copy = await duplicateSocialPost(fx.publish, writer, saved.id);
+    if (!copy.ok) throw new Error(copy.message);
+    expect(copy.missing).toEqual({ accounts: [], files: 0 });
+    const { post, deliveries } = (await loadVisiblePost(fx.publish, writer, copy.id))!;
+    expect(post).toMatchObject({
+      status: "draft",
+      mainText: "Hello from the Studio",
+      link: "https://example.com/hours",
+      firstComment: "The full list",
+      shortLinks: true,
+      mediaIds: [file.id],
+      variants: { x: { text: "For X", thread: ["More"] } },
+      scheduledAt: null,
+      authorId: writer.memberId,
+    });
+    expect(deliveries).toMatchObject([{ accountId: x, status: "pending", remoteId: null, threadIds: [] }]);
+    const original = await loadVisiblePost(fx.publish, fx.ownerGuard, saved.id);
+    expect(original!.post.status).toBe("published");
+  });
+
+  it("says what is gone, and hides a post of other apps", async () => {
+    const x = await fx.connect("x");
+    const file = await fx.addMedia();
+    const saved = await saveSocialPost(
+      fx.publish,
+      fx.ownerGuard,
+      input({ accountIds: [x], mediaIds: [file.id] }),
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    const stranger = await fx.memberWithRole("elsewhere@example.com", "social_manager", ["another-app"]);
+    expect(await duplicateSocialPost(fx.publish, stranger, saved.id)).toMatchObject({ status: 404 });
+    await fx.auth.db.delete(mediaTable).where(eq(mediaTable.id, file.id));
+    await fx.auth.db.update(socialAccounts).set({ status: "disconnected" });
+    const copy = await duplicateSocialPost(fx.publish, fx.ownerGuard, saved.id);
+    expect(copy).toMatchObject({ ok: true, missing: { files: 1 } });
+    if (copy.ok) expect(copy.missing.accounts).toHaveLength(1);
   });
 });

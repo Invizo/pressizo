@@ -1,4 +1,6 @@
+import { threadFor, type Variants } from "./compose";
 import type { PostDetail } from "./posts";
+import type { NetworkId } from "../media-limits";
 
 /** What the browser may see of a post's delivery records. No credentials, no internal attempt ids. */
 export type DeliveryView = {
@@ -18,6 +20,13 @@ export type DeliveryView = {
   error: string | null;
   /** The first comment under this account's post; null when there is none. */
   comment: { status: "waiting" | "sending" | "published" | "failed"; error: string | null } | null;
+  /** The rest of a thread: how many of its parts are out, the post itself counted. Null when there is none. */
+  thread: {
+    status: "waiting" | "sending" | "published" | "failed";
+    sent: number;
+    total: number;
+    error: string | null;
+  } | null;
   /** Clicks on the short links this account sent; null when it sent none. */
   clicks: number | null;
 };
@@ -28,6 +37,38 @@ export type PostStatusView = {
   scheduledAt: string | null;
   deliveries: DeliveryView[];
 };
+
+/**
+ * The rest of a thread and the first comment share one course on the delivery: while parts are missing its state is
+ * the thread's, and the comment waits behind it.
+ */
+export function followUps(
+  post: { firstComment: string | null; variants: unknown },
+  d: Pick<
+    PostDetail["deliveries"][number],
+    "network" | "commentStatus" | "commentError" | "commentRemoteId" | "threadIds"
+  >,
+): Pick<DeliveryView, "comment" | "thread"> {
+  if (!d.commentStatus) return { comment: null, thread: null };
+  const parts = threadFor(d.network as NetworkId, post.variants as Variants).length;
+  const out = d.threadIds.length >= parts;
+  return {
+    thread:
+      parts === 0
+        ? null
+        : {
+            status: out ? "published" : d.commentStatus,
+            sent: d.threadIds.length + 1,
+            total: parts + 1,
+            error: out ? null : d.commentError,
+          },
+    comment: !post.firstComment
+      ? null
+      : out
+        ? { status: d.commentStatus, error: d.commentError }
+        : { status: "waiting", error: null },
+  };
+}
 
 export function statusView(detail: PostDetail): PostStatusView {
   return {
@@ -48,7 +89,7 @@ export function statusView(detail: PostDetail): PostStatusView {
       lateBySeconds: d.lateBySeconds,
       errorKind: d.errorKind,
       error: d.lastError,
-      comment: d.commentStatus ? { status: d.commentStatus, error: d.commentError } : null,
+      ...followUps(detail.post, d),
       clicks: detail.clicks.get(d.id) ?? null,
     })),
   };

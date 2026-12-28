@@ -239,7 +239,10 @@ export const blueskyApi = defineRoutes(S, [
         text: record.text,
         mediaIds: images,
         url: `https://bsky.app/profile/${BLUESKY_ACCOUNT.handle}/post/${rkey}`,
-        extra: { facets: record.facets ?? [], ...(parent ? { replyTo: parent.uri } : {}) },
+        extra: {
+          facets: record.facets ?? [],
+          ...(parent ? { replyTo: parent.uri, root: record.reply.root.uri } : {}),
+        },
       });
       send(ctx, 200, {
         uri,

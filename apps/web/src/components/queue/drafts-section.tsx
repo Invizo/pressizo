@@ -3,6 +3,7 @@
 import { Button } from "@studio/ui";
 import { useRef, useState } from "react";
 import { queueText as t } from "../../lib/queue-text";
+import { DuplicateButton } from "./duplicate-button";
 import { PostMeta, type MetaAccount } from "./post-meta";
 import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
 
@@ -50,6 +51,7 @@ export function DraftsSection({ csrfToken, drafts }: { csrfToken: string; drafts
             <DraftRow
               key={d.id}
               draft={d}
+              csrfToken={csrfToken}
               busy={busy !== null}
               call={call}
               onAnswered={() => heading.current?.focus()}
@@ -63,11 +65,13 @@ export function DraftsSection({ csrfToken, drafts }: { csrfToken: string; drafts
 
 function DraftRow({
   draft,
+  csrfToken,
   busy,
   call,
   onAnswered,
 }: {
   draft: BoardDraft;
+  csrfToken: string;
   busy: boolean;
   call: Call;
   /** Moves focus to the heading, next to the result: the row may be far down the list, or gone. */
@@ -84,7 +88,7 @@ function DraftRow({
         facts={[t.by(draft.author || "unknown"), t.lastChanged(draft.changedLabel)]}
       />
       {confirming ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div key="ask" className="flex flex-wrap items-center gap-2">
           <p className="basis-full text-sm font-medium text-text">{t.deleteDraftQuestion}</p>
           <Button autoFocus disabled={busy} onClick={() => setConfirming(false)}>
             {t.keepDraft}
@@ -103,10 +107,11 @@ function DraftRow({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div key="act" className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <a href={`/compose?post=${draft.id}`} className={linkClass}>
             {t.openDraft}
           </a>
+          <DuplicateButton variant="plain" csrfToken={csrfToken} postId={draft.id} />
           <Button
             variant="plain"
             autoFocus={asked}

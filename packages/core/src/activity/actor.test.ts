@@ -44,6 +44,7 @@ const STUDIO = words(`
   social.approved social.sent_back social.publish_now social.delivery_published social.delivery_failed
   social.delivery_missed social.delivery_retried social.delivery_paused
   social.comment_published social.comment_failed social.comment_retried
+  social.thread_published social.thread_failed social.shared social.share_ended
   idea.created idea.updated idea.deleted idea.converted
   autopilot.on autopilot.off autopilot.written
   skill.created skill.updated skill.deleted

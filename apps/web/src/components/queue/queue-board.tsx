@@ -1,12 +1,15 @@
 "use client";
 
 import type { NetworkId } from "@studio/networks/media-limits";
+import type { ShareAnswer } from "@studio/networks/publishing/share";
 import { Badge, Button, EmptyState, Input, Textarea, buttonClasses } from "@studio/ui";
 import { useId, useState } from "react";
 import { queueText as t } from "../../lib/queue-text";
 import { useReaderTime } from "../../lib/reader-time";
 import { NetworkMark } from "../accounts/network-mark";
+import { ClientAnswers, ShareDialog } from "../compose/share-dialog";
 import { DraftsSection, type BoardDraft } from "./drafts-section";
+import { DuplicateButton } from "./duplicate-button";
 import { PostMeta, type MetaAccount } from "./post-meta";
 import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
 
@@ -43,6 +46,8 @@ export type BoardWaiting = {
   atLabel: string | null;
   atInput: string;
   accounts: MetaAccount[];
+  /** What clients said about it. */
+  answers: ShareAnswer[];
 };
 
 /** Rows of one list, split by a line: a box around each would put a card in a card. */
@@ -54,6 +59,10 @@ type Props = {
   canSchedule: boolean;
   canApprove: boolean;
   canAccounts: boolean;
+  /** The member may write social posts, so they may copy one and show one to a client. */
+  canDraft: boolean;
+  /** People outside can open this Studio's address. */
+  publicAddress: boolean;
   groups: BoardGroup[];
   waiting: BoardWaiting[];
   /** Null for a member who may not write social drafts: the list is left out. */
@@ -90,7 +99,16 @@ export function QueueBoard(props: Props) {
           {waiting.length > 0 ? (
             <ul className={rows} data-testid="waiting-list">
               {waiting.map((w) => (
-                <WaitingCard key={w.id} item={w} timeZone={timeZone} busy={busy} call={call} />
+                <WaitingCard
+                  key={w.id}
+                  item={w}
+                  timeZone={timeZone}
+                  csrfToken={csrfToken}
+                  canDraft={props.canDraft}
+                  publicAddress={props.publicAddress}
+                  busy={busy}
+                  call={call}
+                />
               ))}
             </ul>
           ) : null}
@@ -124,11 +142,13 @@ export function QueueBoard(props: Props) {
 function WaitingCard({
   item,
   timeZone,
+  csrfToken,
+  canDraft,
+  publicAddress,
   busy,
   call,
-}: {
+}: Pick<Props, "timeZone" | "csrfToken" | "canDraft" | "publicAddress"> & {
   item: BoardWaiting;
-  timeZone: string;
   busy: string | null;
   call: Call;
 }) {
@@ -136,6 +156,7 @@ function WaitingCard({
   const [at, setAt] = useState(item.atInput);
   const theirTime = useReaderTime(at, timeZone);
   const [noting, setNoting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState(false);
   const mine = busy !== null;
@@ -153,6 +174,7 @@ function WaitingCard({
           facts={[item.atLabel ?? t.noTime, t.by(item.author || "unknown")]}
         />
       </div>
+      <ClientAnswers answers={item.answers} timeZone={timeZone} />
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid gap-1 phone:w-full">
           <label htmlFor={`${uid}-at`} className="text-xs text-text">
@@ -184,6 +206,22 @@ function WaitingCard({
         <Button disabled={mine} onClick={() => setNoting((v) => !v)} aria-expanded={noting}>
           {t.sendBack}
         </Button>
+        {canDraft ? (
+          <>
+            <Button disabled={mine} onClick={() => setSharing(true)}>
+              {t.showToClient}
+            </Button>
+            <ShareDialog
+              open={sharing}
+              onOpenChange={setSharing}
+              csrfToken={csrfToken}
+              post={async () => item.id}
+              openUntil={null}
+              timeZone={timeZone}
+              publicAddress={publicAddress}
+            />
+          </>
+        ) : null}
         {theirTime ? (
           <p id={`${uid}-at-theirs`} className="basis-full text-xs text-text-2">
             {theirTime}
@@ -239,10 +277,10 @@ function GroupSection({
   canAccounts,
   timeZone,
   csrfToken,
+  canDraft,
   busy,
   call,
 }: Props & { group: BoardGroup; busy: string | null; call: Call }) {
-  void csrfToken;
   const uid = useId();
   const [editing, setEditing] = useState(false);
   const [times, setTimes] = useState(g.slots.join(", "));
@@ -380,6 +418,8 @@ function GroupSection({
               key={`${i.postId}`}
               item={i}
               canSchedule={canSchedule}
+              canDraft={canDraft}
+              csrfToken={csrfToken}
               timeZone={timeZone}
               busy={busy}
               call={call}
@@ -394,13 +434,13 @@ function GroupSection({
 function ItemRow({
   item: i,
   canSchedule,
+  canDraft,
+  csrfToken,
   timeZone,
   busy,
   call,
-}: {
+}: Pick<Props, "canSchedule" | "canDraft" | "csrfToken" | "timeZone"> & {
   item: BoardItem;
-  canSchedule: boolean;
-  timeZone: string;
   busy: string | null;
   call: Call;
 }) {
@@ -469,6 +509,7 @@ function ItemRow({
             {t.openStatus}
           </a>
         )}
+        {canDraft ? <DuplicateButton csrfToken={csrfToken} postId={i.postId} /> : null}
       </div>
       {changing ? (
         <div className="flex flex-wrap items-end gap-2">

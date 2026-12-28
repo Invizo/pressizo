@@ -56,9 +56,10 @@ test("keyboard only, from opening the composer to a scheduled post", async ({ pa
   // Accounts: Tab to each checkbox, Space to choose it.
   const x = page.getByRole("checkbox", { name: /Gridora on X/ });
   await tabTo(page, x);
-  await expectFocusVisible(x);
+  await expectFocusVisible(page.locator("label").filter({ has: x }));
   await page.keyboard.press("Space");
   await expect(x).toBeChecked();
+  // A chip is a check box: the ring is drawn around the chip it belongs to.
   const li = page.getByRole("checkbox", { name: /Gridora on LinkedIn/ });
   await tabTo(page, li);
   await page.keyboard.press("Space");
@@ -81,27 +82,38 @@ test("keyboard only, from opening the composer to a scheduled post", async ({ pa
   await expect(announcer).not.toContainText("X allows 280 characters", { timeout: 5000 });
   await expect(announcer).not.toHaveText("");
 
-  // Scheduling with no time asks for one, in an alert, and keeps focus on the button that was pressed.
-  const schedule = page.getByRole("button", { name: "Schedule post" });
-  await tabTo(page, schedule);
-  await expectFocusVisible(schedule);
+  // The time: Enter opens the question, the arrow keys choose, and the date takes typed digits (day and month are the
+  // same number, so the browser's field order does not matter).
+  const when = page.getByTestId("when");
+  await tabTo(page, when);
+  await expectFocusVisible(when);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert").first()).toContainText("Leave empty and use Publish now");
-
-  // Time: the date and time fields take typed digits (day and month are the same number, so the browser's field order does not matter).
-  const at = page.getByLabel(/^Send at/);
-  // Tab from the Save draft button lands on the first segment of the field (the month).
-  await tabTo(page, page.getByRole("button", { name: "Save draft" }));
-  await page.keyboard.press("Tab");
-  expect(await at.evaluate((el) => el === document.activeElement)).toBe(true);
+  const dialog = page.getByRole("dialog", { name: "When does it go out?" });
+  await expect(dialog).toBeVisible();
+  const slot = dialog.getByRole("radio", { name: /^Next free posting time/ });
+  await tabTo(page, slot);
+  await page.keyboard.press("ArrowDown");
+  await expect(dialog.getByRole("radio", { name: /^Pick a time/ })).toBeChecked();
+  const at = dialog.getByLabel(/^Send at/);
+  await at.evaluate((el: HTMLInputElement) => el.blur());
+  await expect(dialog.getByRole("button", { name: "Later week" })).toBeVisible();
+  await tabTo(page, dialog.getByRole("radio", { name: /^Pick a time/ }));
+  await tabTo(page, at);
   await expectFocusVisible(at);
   await page.keyboard.type("05052028");
   // The year segment takes up to six digits, so move on to the hour with Tab.
   await page.keyboard.press("Tab");
   await page.keyboard.type("0900AM");
   await expect(at).toHaveValue("2028-05-05T09:00");
+  // Escape closes the question and gives the focus back to its button.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(when).toBeFocused();
+  await expect(when).toContainText("Fri 5 May, 09:00");
 
+  const schedule = page.getByRole("button", { name: "Schedule post" });
   await tabTo(page, schedule);
+  await expectFocusVisible(schedule);
   await page.keyboard.press("Enter");
 
   // Scheduled: the page moves to the status panel and says so, and the post is stored as queued for that time.
@@ -115,9 +127,7 @@ test("keyboard only, from opening the composer to a scheduled post", async ({ pa
   expect(rows[0]!.year).toBe("2028");
 });
 
-test("Escape and Enter never trap or surprise: Tab order follows the page and the blocked list is reachable", async ({
-  page,
-}) => {
+test("sending what does not fit leads with the keyboard to the way out", async ({ page }) => {
   await page.goto("/compose");
   await page.waitForLoadState("networkidle");
   const x = page.getByRole("checkbox", { name: /Gridora on X/ });
@@ -126,13 +136,18 @@ test("Escape and Enter never trap or surprise: Tab order follows the page and th
   const text = page.getByLabel("Post text");
   await tabTo(page, text);
   await page.keyboard.insertText("b".repeat(300));
-  const publish = page.getByRole("button", { name: "Publish now" });
-  await tabTo(page, publish);
+  const send = page.getByRole("button", { name: "Schedule post" });
+  await tabTo(page, send);
   await page.keyboard.press("Enter");
-  // The error is announced as an alert and listed, and nothing was sent.
-  await expect(page.getByRole("alert").first()).toContainText("The problems are listed under each network");
-  await expect(page.getByTestId("blocked-list")).toContainText("X allows 280 characters. This is 300.");
-  expect(await withDb((sql) => sql`select count(*)::int as n from social_posts`)).toEqual([{ n: 0 }]);
-  // Focus was not lost: the button that was pressed still has it, so the next Tab or Shift+Tab continues from there.
-  await expect(publish).toBeFocused();
+  await expect(page.getByTestId("composer-notice")).toHaveRole("alert");
+  const cut = page.getByTestId("preview-x").getByRole("button", { name: "Cut to fit" });
+  await expect(cut).toBeFocused();
+  await expectFocusVisible(cut);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("counter-x")).toContainText("280 / 280");
+  // The focus goes on in the text that was changed.
+  await expect(page.getByLabel("X version")).toBeFocused();
+  expect(
+    await withDb((sql) => sql`select count(*)::int as n from social_posts where status <> 'draft'`),
+  ).toEqual([{ n: 0 }]);
 });

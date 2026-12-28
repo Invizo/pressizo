@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { checkComposition, cleanLink, overflowIndex, textFor } from "./compose";
+import {
+  checkComposition,
+  cleanLink,
+  cutToFit,
+  MAX_THREAD,
+  overflowIndex,
+  splitThread,
+  textFor,
+} from "./compose";
 
 const base = { link: null, variants: {}, media: [] as never[] };
 const image = {
@@ -78,5 +86,136 @@ describe("composer checks", () => {
     expect(cleanLink("not a link")).toEqual({ ok: false });
     expect(cleanLink("")).toEqual({ ok: true, url: null });
     expect(cleanLink("https://example.com/a")).toEqual({ ok: true, url: "https://example.com/a" });
+  });
+});
+
+describe("cutting a text to a network's limit", () => {
+  const sentence = `${"word ".repeat(19)}end.`; // 99 characters
+
+  it("ends at the last full sentence that fits", () => {
+    const text = [sentence, sentence, sentence].join(" ");
+    const cut = cutToFit("x", text, null)!;
+    expect(cut.at).toBe("sentence");
+    expect(cut.text).toBe(`${sentence} ${sentence}`);
+    expect(checkComposition({ ...base, networks: ["x"], mainText: cut.text }).ok).toBe(true);
+  });
+
+  it("keeps a sentence that ends exactly at the limit, and room for the link", () => {
+    const exact = `${"a".repeat(279)}.`;
+    expect(cutToFit("x", `${exact} More.`, null)).toEqual({ text: exact, at: "sentence" });
+    const link = "https://example.com/guide";
+    const withLink = cutToFit("x", [sentence, sentence, sentence].join(" "), link)!;
+    expect(checkComposition({ ...base, networks: ["x"], mainText: withLink.text, link }).ok).toBe(true);
+  });
+
+  it("without a sentence ends at a word, and never in the middle of an emoji", () => {
+    expect(cutToFit("x", `${"a".repeat(270)} ${"b".repeat(50)}`, null)).toEqual({
+      text: "a".repeat(270),
+      at: "word",
+    });
+    expect(cutToFit("x", "😀".repeat(200), null)).toEqual({ text: "😀".repeat(140), at: "character" });
+  });
+
+  it("a dot inside a number or an address ends no sentence", () => {
+    const text = `Version 2.4 is on example.com ${"now ".repeat(80)}`;
+    expect(cutToFit("x", text, null)!.at).toBe("word");
+  });
+
+  it("gives nothing when the text fits", () => {
+    expect(cutToFit("x", "Short.", null)).toBeNull();
+  });
+});
+
+describe("a text as a thread", () => {
+  const sentences = Array.from({ length: 9 }, (_, i) => `${"word ".repeat(17)}number ${i + 1}.`);
+
+  it("makes parts that each fit, end at full sentences and lose nothing", () => {
+    const text = sentences.join(" ");
+    const [first, ...thread] = splitThread("x", text, null);
+    const r = checkComposition({
+      ...base,
+      networks: ["x"],
+      mainText: "",
+      variants: { x: { text: first!, thread } },
+    });
+    expect(r.problems).toEqual([]);
+    expect(thread.length).toBeGreaterThan(1);
+    expect([first, ...thread].every((p) => p!.endsWith("."))).toBe(true);
+    expect([first, ...thread].join(" ")).toBe(text);
+  });
+
+  it("prefers the end of a paragraph, and leaves room for the link in the first part", () => {
+    const text = `${sentences[0]}\n\n${sentences[1]} ${sentences[2]} ${sentences[3]}`;
+    expect(splitThread("x", text, null)[0]).toBe(sentences[0]);
+    const link = "https://example.com/guide";
+    const [first] = splitThread("x", "a ".repeat(400), link);
+    expect(checkComposition({ ...base, networks: ["x"], mainText: first!, link }).ok).toBe(true);
+  });
+
+  it("stops at the most parts a thread may have, and the check says so", () => {
+    const parts = splitThread("x", "a ".repeat(6000), null);
+    expect(parts).toHaveLength(MAX_THREAD + 1);
+    const r = checkComposition({
+      ...base,
+      networks: ["x"],
+      mainText: parts[0]!,
+      variants: { x: { thread: parts.slice(1) } },
+    });
+    expect(r.byNetwork.x!.issues).toMatchObject([{ kind: "thread", part: MAX_THREAD + 1 }]);
+  });
+
+  it("says which part is too long, and that a network without replies cannot send one", () => {
+    const variants = { x: { thread: ["Fine", "a".repeat(290)] } };
+    const input = { ...base, networks: ["x"] as const, mainText: "One", variants };
+    expect(checkComposition(input).problems).toEqual([
+      { network: "x", message: "X allows 280 characters. Part 3 of the thread is 290." },
+    ]);
+    const without = checkComposition({
+      ...input,
+      variants: { x: { thread: ["Fine"] } },
+      commentNetworks: ["linkedin"],
+    });
+    expect(without.problems[0]!.message).toContain("cannot send a thread");
+  });
+
+  it("is ignored on a network that has none", () => {
+    const r = checkComposition({
+      ...base,
+      networks: ["linkedin"],
+      mainText: "One",
+      variants: { linkedin: { thread: ["Two"] } },
+    });
+    expect(r.byNetwork.linkedin!.thread).toEqual([]);
+  });
+});
+
+describe("a file left out on one network", () => {
+  const png = { ...image, id: "f2", name: "plan.png", mimeType: "image/png" };
+  const media = [{ ...image, id: "f1" }, png];
+
+  it("is checked only where it is sent", () => {
+    const before = checkComposition({ ...base, networks: ["instagram", "x"], mainText: "Text", media });
+    expect(before.byNetwork.instagram!.issues).toMatchObject([
+      { kind: "media", code: "wrong_type", fileId: "f2" },
+    ]);
+    const after = checkComposition({
+      ...base,
+      networks: ["instagram", "x"],
+      mainText: "Text",
+      media,
+      variants: { instagram: { leaveOut: ["f2"] } },
+    });
+    expect(after.ok).toBe(true);
+  });
+
+  it("leaving out the last file brings back that Instagram needs one", () => {
+    const r = checkComposition({
+      ...base,
+      networks: ["instagram"],
+      mainText: "Text",
+      media: [png],
+      variants: { instagram: { leaveOut: ["f2"] } },
+    });
+    expect(r.problems).toEqual([{ network: "instagram", message: "Instagram needs an image or video" }]);
   });
 });

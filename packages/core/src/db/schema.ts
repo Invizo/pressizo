@@ -580,7 +580,7 @@ export const socialPosts = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
-    /** Per-network overrides: { x: { text }, youtube: { text, title } }. */
+    /** Per-network overrides: { x: { text, thread }, youtube: { text, title }, instagram: { leaveOut } }. */
     variants: jsonb("variants")
       .notNull()
       .default(sql`'{}'::jsonb`),
@@ -640,6 +640,11 @@ export const socialDeliveries = pgTable(
     commentAt: at("comment_at"),
     commentRemoteId: text("comment_remote_id"),
     commentError: text("comment_error"),
+    /** The further parts of a thread that are out already, in order. They are sent before the first comment, on its course. */
+    threadIds: text("thread_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -648,6 +653,45 @@ export const socialDeliveries = pgTable(
     index("social_deliveries_status_idx").on(t.status),
     index("social_deliveries_comment_idx").on(t.commentStatus, t.commentAt),
   ],
+);
+
+/** A page that shows one social post to somebody without an account, for a while. Only the hash of its address is kept. */
+export const postShares = pgTable(
+  "post_shares",
+  {
+    id: id(),
+    socialPostId: uuid("social_post_id")
+      .notNull()
+      .references(() => socialPosts.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    expiresAt: at("expires_at").notNull(),
+    endedAt: at("ended_at"),
+  },
+  (t) => [index("post_shares_post_idx").on(t.socialPostId)],
+);
+
+/** What somebody said on that page. A note for the member who approves; it changes nothing on the post. */
+export const postShareAnswers = pgTable(
+  "post_share_answers",
+  {
+    id: id(),
+    shareId: uuid("share_id")
+      .notNull()
+      .references(() => postShares.id, { onDelete: "cascade" }),
+    socialPostId: uuid("social_post_id")
+      .notNull()
+      .references(() => socialPosts.id, { onDelete: "cascade" }),
+    /** The name they typed. Nobody checked it. */
+    name: text("name").notNull(),
+    good: boolean("good").notNull(),
+    note: text("note"),
+    /** What the post said at that moment, as a hash, so an answer about an earlier version can be told apart. */
+    contentHash: text("content_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("post_share_answers_post_idx").on(t.socialPostId, t.createdAt)],
 );
 
 /** An address of this Studio that leads to one address of one published post, and counts how often it was opened. */

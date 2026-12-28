@@ -232,6 +232,13 @@
       "when": 1798462206402,
       "tag": "0032_app_names_from_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798468072722,
+      "tag": "0033_composer_threads_client_pages",
+      "breakpoints": true
     }
   ]
 }

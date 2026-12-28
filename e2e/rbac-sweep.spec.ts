@@ -172,6 +172,10 @@ const ROUTES: Record<string, Need> = {
   "POST /api/social/posts/[id]/retry": "social.schedule",
   "GET /api/social/posts/[id]": "social.draft",
   "DELETE /api/social/posts/[id]": "social.draft",
+  "POST /api/social/posts/[id]/duplicate": "social.draft",
+  "POST /api/social/posts/[id]/share": "social.draft",
+  "DELETE /api/social/posts/[id]/share": "social.draft",
+  "GET /api/social/slots": "social.draft",
   "POST /api/social/posts/[id]/send-back": "social.approve",
   "POST /api/social/posts/[id]/to-drafts": "social.draft",
   "POST /api/social/posts": "social.draft",
@@ -200,6 +204,9 @@ const ROUTES: Record<string, Need> = {
   "GET /api/v1/openapi.json": "public",
   // A short link in a published post: anybody may follow it.
   "GET /l/[code]": "public",
+  // The page for a client: whoever has the address may read it and answer, without an account.
+  "GET /show/[token]/file/[id]": "public",
+  "POST /show/[token]/answer": "public",
   "HEAD /l/[code]": "public",
   "GET /api/v1/[[...path]]": "bearer",
   "POST /api/v1/[[...path]]": "bearer",
