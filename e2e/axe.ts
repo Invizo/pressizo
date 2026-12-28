@@ -27,16 +27,16 @@ async function settled(page: Page) {
 export async function seriousViolations(page: Page) {
   await settled(page);
   const found = await new AxeBuilder({ page }).withTags(TAGS).disableRules("target-size").analyze();
-  // The assistant's field stays at the foot of the window while the page scrolls under it. axe measures only the part
-  // of a button that is not covered at this moment, so the sizes are read without the field.
-  const showField = (visibility: string) =>
-    page.evaluate((v) => {
-      const field = document.querySelector<HTMLElement>("[data-assistant-field]");
-      if (field) field.style.visibility = v;
-    }, visibility);
-  await showField("hidden");
+  // The top bar and the assistant's field stay in place while the page scrolls under them. axe measures only the part of
+  // a button that is not covered at this moment, so for the sizes the two scroll along.
+  const pinBars = (pinned: boolean) =>
+    page.evaluate((stay) => {
+      for (const bar of document.querySelectorAll<HTMLElement>("header:has(+ #main), [data-assistant-field]"))
+        bar.style.position = stay ? "" : "static";
+    }, pinned);
+  await pinBars(false);
   const sizes = await new AxeBuilder({ page }).withRules("target-size").analyze();
-  await showField("");
+  await pinBars(true);
   return [...found.violations, ...sizes.violations]
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => ({
