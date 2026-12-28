@@ -11,6 +11,7 @@ import {
   date,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
@@ -900,6 +901,70 @@ export const aiConnections = pgTable("ai_connections", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * The assistant's chats. Each belongs to one member and nobody else reads it, Owners included. Removed three months
+ * after the last message (assistant/store.ts).
+ */
+export const assistantChats = pgTable(
+  "assistant_chats",
+  {
+    id: id(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** One answer at a time: set while the assistant works, and past when that work died. */
+    busyUntil: at("busy_until"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("assistant_chats_member_idx").on(t.memberId, t.updatedAt)],
+);
+
+/** What was said, in order. Nothing is changed or taken out afterwards: some models refuse a history that was edited. */
+export const assistantMessages = pgTable(
+  "assistant_messages",
+  {
+    id: id(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => assistantChats.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    /** A StoredMessage (assistant/types.ts). `json` and not `jsonb`: a provider wants its answer back as it sent it. */
+    message: json("message").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("assistant_messages_seq_idx").on(t.chatId, t.seq)],
+);
+
+/** A change the assistant wants to make. It runs once, after the member said yes, from the input kept here. */
+export const assistantChanges = pgTable(
+  "assistant_changes",
+  {
+    id: id(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => assistantChats.id, { onDelete: "cascade" }),
+    /** The answer that asked for it, and the place among its calls. */
+    seq: integer("seq").notNull(),
+    position: integer("position").notNull(),
+    callId: text("call_id").notNull(),
+    /** An operation of the catalogue. */
+    operation: text("operation").notNull(),
+    input: json("input").notNull(),
+    /** What the card says: a ChangeAbout (assistant/types.ts). */
+    about: json("about").notNull(),
+    /** waiting, running, done, failed, discarded. */
+    status: text("status").notNull().default("waiting"),
+    /** What the model hears about it, and the card after a failure. */
+    result: text("result"),
+    message: text("message"),
+    createdAt: createdAt(),
+    decidedAt: at("decided_at"),
+  },
+  (t) => [unique("assistant_changes_place_idx").on(t.chatId, t.seq, t.position)],
+);
 
 // Connected tools: access tokens and apps that act for a member over MCP or the REST API
 

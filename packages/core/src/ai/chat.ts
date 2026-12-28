@@ -1,5 +1,14 @@
 import { createCaller, modelIds, type AiCallOptions } from "./call";
-import { AiError, type AiErrorKind, type AiProvider, type CompleteRequest } from "./provider";
+import {
+  AiError,
+  type AgentMessage,
+  type AiErrorKind,
+  type AiProvider,
+  type CompleteRequest,
+} from "./provider";
+
+type ToolCallPiece = { index?: number; id?: string; function?: { name?: string; arguments?: string } };
+type ReasoningPiece = { type?: string; index?: number; text?: string; summary?: string };
 
 type ChatAnswer = {
   error?: { code?: unknown };
@@ -8,9 +17,52 @@ type ChatAnswer = {
     error?: { code?: unknown };
     message?: { content?: unknown };
     /** In a stream, the next piece in place of the message. */
-    delta?: { content?: unknown };
+    delta?: {
+      content?: unknown;
+      tool_calls?: ToolCallPiece[] | null;
+      /** DeepSeek and Z.ai. */
+      reasoning_content?: string | null;
+      /** OpenRouter. */
+      reasoning_details?: ReasoningPiece[] | null;
+    };
   }[];
 };
+
+const messagesOf = (messages: readonly AgentMessage[]): unknown[] =>
+  messages.flatMap((message): unknown[] => {
+    if (message.role === "user") return [{ role: "user", content: message.text }];
+    if (message.role === "results")
+      return message.results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.text }));
+    return [message.raw ?? spoken(message.text, message.calls)];
+  });
+
+const spoken = (text: string, calls: readonly { id: string; name: string; input: string }[]) => ({
+  role: "assistant",
+  content: text,
+  ...(calls.length > 0
+    ? {
+        tool_calls: calls.map((c) => ({
+          id: c.id,
+          type: "function",
+          function: { name: c.name, arguments: c.input },
+        })),
+      }
+    : {}),
+});
+
+/** Pieces of the same thought become one, in the order they came. They go back unchanged otherwise. */
+function addReasoning(all: ReasoningPiece[], pieces: readonly ReasoningPiece[]): void {
+  for (const piece of pieces) {
+    const last = all.at(-1);
+    const field =
+      piece.type === "reasoning.text" ? "text" : piece.type === "reasoning.summary" ? "summary" : "";
+    if (field && last && last.type === piece.type && last.index === piece.index) {
+      const joined = (last[field] ?? "") + (piece[field] ?? "");
+      const more = Object.entries(piece).filter(([, value]) => value !== null && value !== undefined);
+      Object.assign(last, Object.fromEntries(more), { [field]: joined });
+    } else all.push({ ...piece });
+  }
+}
 
 export type ChatOptions = AiCallOptions & {
   /** A read that needs a key. Without one, the key is checked with a chat request that names no real model. */
@@ -87,6 +139,51 @@ export function createChatProvider(options: ChatOptions): AiProvider {
       const content = choiceOf(json as ChatAnswer)?.message?.content;
       if (typeof content !== "string" || content.trim() === "") throw api.fail("empty");
       return content;
+    },
+
+    async *converse(request) {
+      const body = {
+        model: request.model,
+        messages: [{ role: "system", content: request.instruction }, ...messagesOf(request.messages)],
+        tools: request.tools.map(({ name, description, input }) => ({
+          type: "function",
+          function: { name, description, parameters: input },
+        })),
+        stream: true,
+        ...options.extra?.(request.model),
+      };
+      let text = "";
+      let thought = "";
+      let ended = false;
+      const details: ReasoningPiece[] = [];
+      const calls: { id: string; name: string; input: string }[] = [];
+      for await (const json of api.stream("/chat/completions", request.credential, body, request.signal)) {
+        const choice = choiceOf(json as ChatAnswer);
+        const delta = choice?.delta;
+        if (typeof delta?.content === "string" && delta.content !== "") {
+          text += delta.content;
+          yield { text: delta.content };
+        }
+        thought += delta?.reasoning_content ?? "";
+        addReasoning(details, delta?.reasoning_details ?? []);
+        for (const piece of delta?.tool_calls ?? []) {
+          const at = piece.index ?? 0;
+          const call = (calls[at] ??= { id: "", name: "", input: "" });
+          if (piece.id) call.id = piece.id;
+          if (piece.function?.name) call.name = piece.function.name;
+          call.input += piece.function?.arguments ?? "";
+        }
+        ended ||= Boolean(choice?.finish_reason);
+      }
+      if (!ended) throw api.fail("unreachable");
+      const made = calls.filter(Boolean).map((c) => ({ ...c, input: c.input || "{}" }));
+      if (!text.trim() && made.length === 0) throw api.fail("empty");
+      const raw = {
+        ...spoken(text, made),
+        ...(thought ? { reasoning_content: thought } : {}),
+        ...(details.length > 0 ? { reasoning_details: details } : {}),
+      };
+      yield { answer: { text, calls: made, raw } };
     },
 
     async *stream(request) {

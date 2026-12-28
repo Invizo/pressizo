@@ -1,3 +1,4 @@
+import { mockAnswer, type MockCall, turnOf } from "../ai/agent";
 import { MOCK_PICTURE } from "../ai/picture";
 import { type Ctx, bearer, body, send, sendEvents } from "../http";
 import { defineRoutes } from "../routes";
@@ -81,14 +82,38 @@ export async function* mockPieces(key: string, text: string): AsyncGenerator<str
   }
 }
 
-async function* responseEvents(key: string, text: string): AsyncGenerator<unknown> {
+async function* responseEvents(
+  key: string,
+  text: string,
+  calls: readonly MockCall[] = [],
+): AsyncGenerator<unknown> {
   const at = { item_id: "msg_mock_1", output_index: 1, content_index: 0 };
   yield { type: "response.created", response: { id: "resp_mock_1", status: "in_progress" } };
   yield { type: "response.reasoning_summary_text.delta", item_id: "rs_mock_1", delta: "The mock thinks." };
   for await (const delta of mockPieces(key, text)) yield { type: "response.output_text.delta", ...at, delta };
   if (key === "sk-mock-breaks")
     yield { type: "error", code: "server_error", message: "The mock broke off.", param: null };
-  else yield { type: "response.completed", response: { id: "resp_mock_1", status: "completed" } };
+  else {
+    const items = [
+      { type: "reasoning", id: "rs_mock_1", summary: [], encrypted_content: "mock" },
+      {
+        type: "message",
+        id: "msg_mock_1",
+        role: "assistant",
+        content: [{ type: "output_text", text, annotations: [] }],
+      },
+      ...calls.map(({ id, name, input }) => ({
+        type: "function_call",
+        id: `fc_${id}`,
+        call_id: id,
+        name,
+        arguments: input,
+      })),
+    ];
+    for (const [output_index, item] of items.entries())
+      yield { type: "response.output_item.done", output_index, item };
+    yield { type: "response.completed", response: { id: "resp_mock_1", status: "completed" } };
+  }
 }
 
 type Said = { role?: string; content?: unknown };
@@ -115,13 +140,24 @@ export const openaiApi = defineRoutes("openai", [
       const key = checkKey(ctx);
       if (!key) return;
       if (failsByKey(ctx, key)) return;
-      const b = body<{ model?: unknown; input?: unknown; instructions?: unknown; stream?: unknown }>(ctx);
+      const b = body<{
+        model?: unknown;
+        input?: unknown;
+        instructions?: unknown;
+        stream?: unknown;
+        tools?: unknown;
+      }>(ctx);
       if (key === "sk-mock-slow" && !b.stream) await new Promise((r) => setTimeout(r, SLOW_MS));
-      const input = lastSaid(b.input);
+      const agent = b.stream && Array.isArray(b.tools) && Array.isArray(b.input) ? turnOf(b.input) : null;
+      const input = agent ? agent.said : lastSaid(b.input);
       if (typeof b.model !== "string" || typeof input !== "string")
         return apiError(ctx, 400, "invalid_request", "model and input are required.");
       if (b.model === "missing-model")
         return apiError(ctx, 404, "model_not_found", `The model ${b.model} does not exist.`);
+      if (agent) {
+        const answer = mockAnswer(agent);
+        return sendEvents(ctx, responseEvents(key, answer.text, answer.calls), { named: true });
+      }
       const text = mockCompletion(typeof b.instructions === "string" ? b.instructions : "", input);
       if (b.stream) return sendEvents(ctx, responseEvents(key, text), { named: true });
       send(ctx, 200, {

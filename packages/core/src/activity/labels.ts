@@ -191,9 +191,10 @@ export function describeEntry(entry: { action: string; details: unknown; targetL
 
 export const knownActionLabels = LABELS;
 
-/** "Claude, over MCP" for an entry that a connected tool caused; null for everything done in the Studio itself. */
+/** "Claude, over MCP" for an entry that a connected tool caused, "Assistant" for the Studio's own; null for what was done by hand. */
 export function describeVia(details: unknown): string | null {
   const via = (details as { via?: { kind?: unknown; name?: unknown } } | null)?.via;
   if (!via || typeof via.name !== "string") return null;
+  if (via.kind === "assistant") return "Assistant";
   return `${via.name}, over ${via.kind === "mcp" ? "MCP" : "the API"}`;
 }

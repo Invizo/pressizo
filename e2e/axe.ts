@@ -26,8 +26,18 @@ async function settled(page: Page) {
 /** Accessibility problems on the page as it is now. The spec fails the build on serious and critical ones. */
 export async function seriousViolations(page: Page) {
   await settled(page);
-  const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  return result.violations
+  const found = await new AxeBuilder({ page }).withTags(TAGS).disableRules("target-size").analyze();
+  // The assistant's field stays at the foot of the window while the page scrolls under it. axe measures only the part
+  // of a button that is not covered at this moment, so the sizes are read without the field.
+  const showField = (visibility: string) =>
+    page.evaluate((v) => {
+      const field = document.querySelector<HTMLElement>("[data-assistant-field]");
+      if (field) field.style.visibility = v;
+    }, visibility);
+  await showField("hidden");
+  const sizes = await new AxeBuilder({ page }).withRules("target-size").analyze();
+  await showField("");
+  return [...found.violations, ...sizes.violations]
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => ({
       rule: v.id,

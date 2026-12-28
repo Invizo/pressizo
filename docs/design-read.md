@@ -202,6 +202,15 @@ Reading this as: a guide for an Owner who has the network's developer portal ope
 - The footer stays in view with the count of finished steps and the link to the portal. The popup hangs from the top of the window, so its heading does not move when a step opens.
 - Motion with a purpose: the line fills once when a step is ticked, and a step's content drops 6px from its heading. No fade, so the text can be read from the first frame.
 
+## The assistant
+
+Reading this as: a helper that stands beside the work, for the same small marketing team, in the arrangement of Shopify's Sidekick because the owner asked for it by name, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+
+- Closed it is one field at the foot of the page, 448 px wide and centred. It takes room at the end of the page, so it never lies on the last button for good. On Home it is a part of the page, above "Needs your attention".
+- Open it is a panel 384 px wide with the shape and shadow of the sidebar, so the page stands between the two. Under 1240 px there is no room for three columns and it lies over the right side of the page; on a phone it fills the window.
+- The accent is on Apply, or on "Start review" when several changes wait. The person's words stand in a tinted box on the right. The assistant's stand free on the left, without a picture, a name or a sparkle: it is a tool, not a person.
+- What was read is a small grey line with a tick, so the person can see where an answer comes from.
+
 ## People and their pictures
 
 A person is a round picture beside their name: 28 px in the top bar, 36 px in a list, 64 px on Settings. Round, because every app marker is square, so a person and an app are never mistaken for each other. Without a picture the initials stand on the neutral tint, in one colour for everyone: a colour per person would look like it means something.
@@ -215,6 +224,8 @@ Instead `packages/ui/src/icons.tsx` holds a small hand-drawn set taken from the 
 Two belong to the figures on Home: a line that climbs and one that falls, in front of "Up 2 from 0" and "Down 3 from 4". They say the direction before the words are read, and the words say it without them. The buttons on those cards have no icon.
 
 Two were added for the connection map on Integrations, where a tile without a picture would not read as a place: a repository (a bound book with a bookmark, drawn on the same grid) and GitHub's own mark, unchanged, from its Octicons set (MIT). The GitHub mark is not redrawn in our stroke, because a redrawn logo is a wrong logo, and it appears only where the Studio names its connection to GitHub.
+
+Five belong to the assistant: an arrow up (send), a square (stop), two arrows apart and two together (expand and collapse), and three dots (options of one chat). The first two stand in a round button in the field, the only round buttons with a colour, because that place has no room for a word; each has its name for screen readers.
 
 The bell stands in front of "Notifications" in the top bar. A phone has no room for that word beside the menu, search and theme buttons, so there the bell stands alone with the word as its accessible name and the unread count beside it.
 

@@ -1,0 +1,156 @@
+"use client";
+
+import type { ChatEntry } from "@studio/core/assistant/types";
+import { Button, CheckIcon, LoadingState } from "@studio/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { assistantText as t } from "../../lib/assistant-text";
+import { ChangeCard } from "./change-card";
+import { countSteps, mayGoOn } from "./conversation";
+import { Markdown } from "./markdown";
+import type { ConversationControl } from "./use-conversation";
+
+/** What was said, the newest at the foot. */
+export function Thread({ conversation, empty }: { conversation: ConversationControl; empty: ReactNode }) {
+  const { entries, working, elsewhere, error, loading, next } = conversation;
+  const box = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const count = entries.filter((e) => e.kind === "user").length;
+
+  // The newest words stay in view unless the person has scrolled away to read. Their own message always shows.
+  useEffect(() => {
+    atEnd.current = true;
+  }, [count]);
+  useEffect(() => {
+    if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [entries, working, error]);
+
+  const last = entries.at(-1);
+  const goOn = mayGoOn(conversation);
+  return (
+    <div
+      ref={box}
+      role="region"
+      aria-label={t.thread}
+      tabIndex={0}
+      aria-busy={working}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+      }}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 -outline-offset-2"
+    >
+      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 py-4">
+        {loading ? (
+          <LoadingState what={t.loading.replace(/^Loading /, "")} />
+        ) : entries.length === 0 ? (
+          empty
+        ) : (
+          <ol className="m-0 grid list-none gap-4 p-0">
+            {entries.map((entry, i) => (
+              <Entry
+                key={i}
+                entry={entry}
+                // Not for what is said between two steps, only for what the assistant ends with.
+                whole={!working && (i === entries.length - 1 || entries[i + 1]?.kind === "user")}
+                conversation={conversation}
+              />
+            ))}
+          </ol>
+        )}
+        {working && last?.kind !== "assistant" ? (
+          <p className="text-sm text-text-2 motion-safe:animate-pulse">{t.working}</p>
+        ) : null}
+        {elsewhere ? <p className="text-sm text-text-2">{t.elsewhere}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm font-medium text-crit">
+            {error}
+          </p>
+        ) : null}
+        {goOn ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={conversation.goOn}>{error ? t.tryAgain : t.goOn}</Button>
+            {error || (last?.kind === "assistant" && last.stopped) ? null : (
+              <span className="text-xs text-text-2">{t.notFinished}</span>
+            )}
+          </div>
+        ) : null}
+      </div>
+      <p role="status" className="sr-only">
+        {working ? t.working : next === "decide" ? t.waiting : last?.kind === "assistant" ? t.finished : ""}
+      </p>
+    </div>
+  );
+}
+
+function Entry({
+  entry,
+  whole,
+  conversation,
+}: {
+  entry: ChatEntry;
+  whole: boolean;
+  conversation: ConversationControl;
+}) {
+  if (entry.kind === "user")
+    return (
+      <li className="grid">
+        <p className="m-0 max-w-[85%] justify-self-end whitespace-pre-wrap rounded-lg bg-pressed px-3 py-2 text-sm [overflow-wrap:anywhere]">
+          <span className="sr-only">{t.you}: </span>
+          {entry.text}
+        </p>
+      </li>
+    );
+  if (entry.kind === "steps")
+    return (
+      <li>
+        <ul className="m-0 grid list-none gap-1 p-0">
+          {countSteps(entry.steps).map(({ step, times }) => (
+            <li key={step} className="flex items-start gap-1.5 text-xs text-text-2">
+              <CheckIcon size={14} className="mt-px flex-none" />
+              {t.times(step, times)}
+            </li>
+          ))}
+        </ul>
+      </li>
+    );
+  if (entry.kind === "changes")
+    return (
+      <li>
+        <ChangeCard changes={entry.changes} onDecide={conversation.decide} />
+      </li>
+    );
+  const text = entry.text.trim();
+  return (
+    <li className="grid gap-1.5" data-testid="assistant-answer">
+      {text ? <Markdown text={text} /> : null}
+      {entry.stopped ? <p className="text-xs text-text-2">{t.stopped}</p> : null}
+      {text && whole ? <CopyButton text={text} /> : null}
+    </li>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [label, setLabel] = useState<string>(t.copy);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setLabel(t.copied);
+    } catch {
+      setLabel(t.copyFailed);
+    }
+    timer.current = setTimeout(() => setLabel(t.copy), 2500);
+  }
+  return (
+    <button
+      type="button"
+      aria-live="polite"
+      onClick={() => void copy()}
+      className="-ml-1.5 w-fit rounded-md px-1.5 py-0.5 text-xs text-text-2 hover:bg-hover hover:text-text touch:min-h-tap"
+    >
+      {label}
+    </button>
+  );
+}

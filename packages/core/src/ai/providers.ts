@@ -53,7 +53,10 @@ function takesEffort(model: string): boolean {
 
 /** Some providers answer an unknown model like any other bad request. Their list tells the two apart. */
 function tellingUnknownModels(name: string, provider: AiProvider): AiProvider {
-  async function told(error: unknown, request: CompleteRequest): Promise<unknown> {
+  async function told(
+    error: unknown,
+    request: Pick<CompleteRequest, "credential" | "model">,
+  ): Promise<unknown> {
     if (!(error instanceof AiError) || error.kind !== "rejected") return error;
     const ids = (await provider.listModels?.(request.credential).catch(() => null)) ?? [];
     // OpenRouter takes an id with an ending such as ":nitro" that its list does not have.
@@ -65,6 +68,13 @@ function tellingUnknownModels(name: string, provider: AiProvider): AiProvider {
     async complete(request) {
       try {
         return await provider.complete(request);
+      } catch (error) {
+        throw await told(error, request);
+      }
+    },
+    async *converse(request) {
+      try {
+        yield* provider.converse(request);
       } catch (error) {
         throw await told(error, request);
       }
@@ -107,6 +117,7 @@ export function createAiProviders(
   return {
     anthropic: createClaudeProvider({
       ...at("anthropic"),
+      own: true,
       headers: () => ({ "anthropic-version": "2026-10-21" }),
     }),
     openai: createOpenAiProvider(at("openai")),
@@ -128,6 +139,7 @@ export function createAiProviders(
       ...commandCodeChat,
       complete: (request) => commandCodeFor(request.model).complete(request),
       stream: (request) => commandCodeFor(request.model).stream(request),
+      converse: (request) => commandCodeFor(request.model).converse(request),
     }),
     openrouter: {
       ...telling(

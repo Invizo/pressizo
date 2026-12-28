@@ -68,7 +68,7 @@ export const aiText = {
   // Settings: connect panel
   settingsHeading: "AI writing help",
   settingsIntro:
-    "Connect your own key from one of these providers to draft, rewrite and shorten text in the composer and the blog editor. Each key is stored encrypted for you only. Nobody else, including Owners, can read it. Text is sent only when you press Send, or when you have switched on Autopilot in the Content plan: it then writes planned ideas with your key.",
+    "Connect your own key from one of these providers to draft, rewrite and shorten text in the composer and the blog editor, and to ask the assistant. Each key is stored encrypted for you only. Nobody else, including Owners, can read it. Text is sent only when you press Send. To answer you, the assistant also sends what it reads in the Studio. Autopilot in the Content plan, once you switch it on, writes planned ideas with your key.",
   providerLabel: "Provider",
   optionInUse: (name: string) => `${name} (in use)`,
   optionConnected: (name: string) => `${name} (connected)`,

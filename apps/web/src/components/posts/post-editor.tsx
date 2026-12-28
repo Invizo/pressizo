@@ -32,6 +32,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { blogText } from "../../lib/blog-text";
 import { useEditorWords } from "./editor-words";
+import { onHandIn } from "../../lib/hand-in";
 import { imageAddress, previewMap } from "../../lib/post-images";
 import {
   categoryOn,
@@ -372,6 +373,11 @@ export function PostEditor({
     };
   }, []);
 
+  // The assistant reads and changes the stored text, so it gets the newest one.
+  const handOver = useRef(flush);
+  handOver.current = flush;
+  useEffect(() => onHandIn(() => handOver.current()), []);
+
   const setField = <K extends keyof PostFields>(key: K, value: PostFields[K]) => {
     setFields((f) => ({ ...f, [key]: value }));
     touch();
@@ -537,7 +543,7 @@ export function PostEditor({
 
   return (
     <div ref={root} data-fill className="@container bg-surface">
-      <div className="@3xl:flex @3xl:h-[calc(100dvh-3.5rem)] @3xl:flex-col">
+      <div className="@3xl:flex @3xl:h-[calc(100dvh-3.5rem-var(--foot,0px))] @3xl:flex-col">
         <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
           <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-3">
             <a

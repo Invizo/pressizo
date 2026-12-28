@@ -364,6 +364,8 @@ for (const theme of THEMES) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("option")).toHaveCount(0);
     await expect(chat(page)).toBeVisible();
+    // The menu gives the focus back a moment after it is gone.
+    await expect(page.getByRole("button", { name: "Model: mock-model" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(chat(page)).toHaveCount(0);
   });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type Ctx, bearer, body, header, send, sendEvents } from "../http";
 import { lastSaid, mockCompletion, mockPieces, SLOW_MS } from "../openai/openai";
 import { defineRoutes, type RouteTable } from "../routes";
+import { mockAnswer, type MockCall, turnOf } from "./agent";
 import { answerMessage } from "./anthropic";
 import { MOCK_PICTURE } from "./picture";
 
@@ -96,9 +97,18 @@ function accepted(ctx: Ctx, service: Service): string | null {
   return null;
 }
 
-type ChatBody = { model?: unknown; messages?: { role?: string; content?: unknown }[]; stream?: unknown };
+type ChatBody = {
+  model?: unknown;
+  messages?: { role?: string; content?: unknown }[];
+  stream?: unknown;
+  tools?: unknown;
+};
 
-async function* chatChunks(key: string, text: string): AsyncGenerator<unknown> {
+async function* chatChunks(
+  key: string,
+  text: string,
+  calls: readonly MockCall[] = [],
+): AsyncGenerator<unknown> {
   const chunk = (delta: unknown, finish_reason: string | null = null) => ({
     object: "chat.completion.chunk",
     choices: [{ index: 0, delta, finish_reason }],
@@ -108,7 +118,14 @@ async function* chatChunks(key: string, text: string): AsyncGenerator<unknown> {
   for await (const content of mockPieces(key, text)) yield chunk({ content });
   if (key === "sk-mock-breaks")
     yield { ...chunk({ content: "" }, "error"), error: { code: 502, message: "The mock broke off." } };
-  else yield chunk({ content: "" }, "stop");
+  else {
+    for (const [index, { id, name, input }] of calls.entries()) {
+      yield chunk({ tool_calls: [{ index, id, type: "function", function: { name, arguments: "" } }] });
+      for (const piece of input.match(/.{1,40}/gs) ?? [])
+        yield chunk({ tool_calls: [{ index, function: { arguments: piece } }] });
+    }
+    yield chunk({ content: "" }, calls.length > 0 ? "tool_calls" : "stop");
+  }
 }
 
 async function answerChat(ctx: Ctx, service: Service): Promise<void> {
@@ -118,7 +135,7 @@ async function answerChat(ctx: Ctx, service: Service): Promise<void> {
     return fail(ctx, service, "invalid");
   for (const problem of ["ratelimit", "nocredit", "noaccess"] as const)
     if (key === `sk-mock-${problem}`) return fail(ctx, service, problem);
-  const { model, messages, stream } = body<ChatBody>(ctx);
+  const { model, messages, stream, tools } = body<ChatBody>(ctx);
   const system = messages?.find((m) => m.role === "system")?.content;
   const user = lastSaid(messages);
   if (typeof model !== "string" || typeof user !== "string") return fail(ctx, service, "invalid");
@@ -128,6 +145,13 @@ async function answerChat(ctx: Ctx, service: Service): Promise<void> {
     (service === "commandcode" && model.startsWith("claude-"))
   )
     return fail(ctx, service, "model");
+  if (stream && Array.isArray(tools)) {
+    // DeepSeek refuses an earlier call whose thinking was left out.
+    const lost = messages?.some((m) => "tool_calls" in m && !("reasoning_content" in m));
+    if (service === "deepseek" && lost) return fail(ctx, service, "invalid");
+    const answer = mockAnswer(turnOf(messages ?? []));
+    return sendEvents(ctx, chatChunks(key, answer.text, answer.calls), { end: "data: [DONE]\n\n" });
+  }
   const text = mockCompletion(typeof system === "string" ? system : "", user);
   if (stream) return sendEvents(ctx, chatChunks(key, text), { end: "data: [DONE]\n\n" });
   if (key === "sk-mock-slow") await new Promise((r) => setTimeout(r, SLOW_MS));

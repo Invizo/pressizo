@@ -87,6 +87,33 @@ export type StreamRequest = CompleteRequest & {
   signal?: AbortSignal | undefined;
 };
 
+/** Something the model may ask the Studio to do. `input` is a JSON Schema. */
+export type AgentTool = { name: string; description: string; input: Record<string, unknown> };
+/** `input` is the JSON as the model wrote it. It may be broken. */
+export type AgentCall = { id: string; name: string; input: string };
+export type AgentResult = { id: string; name: string; text: string; failed: boolean };
+export type AgentMessage =
+  | { role: "user"; text: string }
+  /**
+   * `raw` is the answer as the provider sent it, with the thinking it wants back unchanged. It is good only for the
+   * same provider and model; without it the answer is built from the text and the calls.
+   */
+  | { role: "assistant"; text: string; calls: AgentCall[]; raw?: unknown }
+  /** One result for each call of the answer before it. */
+  | { role: "results"; results: AgentResult[] };
+
+export type AgentRequest = {
+  credential: string;
+  model: string;
+  instruction: string;
+  messages: AgentMessage[];
+  tools: AgentTool[];
+  signal?: AbortSignal | undefined;
+};
+export type AgentAnswer = { text: string; calls: AgentCall[]; raw: unknown };
+/** The text in pieces, then once the whole answer. */
+export type AgentPiece = { text: string } | { answer: AgentAnswer };
+
 export type MakeImageRequest = {
   credential: string;
   model: string;
@@ -109,6 +136,8 @@ export interface AiProvider {
   complete(request: CompleteRequest): Promise<string>;
   /** The same suggestion in pieces, as the provider writes it. Throws AiError when it ends before it is whole. */
   stream(request: StreamRequest): AsyncIterable<string>;
+  /** One answer in a conversation with tools. Throws AiError when it ends before it is whole. */
+  converse(request: AgentRequest): AsyncIterable<AgentPiece>;
   /** Present for the providers in `IMAGE_PROVIDER_IDS`. */
   images?: ImageMaker;
 }

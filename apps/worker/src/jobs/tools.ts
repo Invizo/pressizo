@@ -1,9 +1,10 @@
+import { cleanUpChats } from "@studio/core/assistant/store";
 import { cleanUpTools } from "@studio/core/tools/cleanup";
 import { cleanUpWebsiteCounts } from "@studio/core/website/usage";
 import { logger } from "@studio/core/logging/logger";
 import type { JobModule } from "./types";
 
-/** Every hour: old repeat keys, used codes, ended tokens, unused connections, apps nobody allowed, and old numbers of website keys. */
+/** Every hour: old repeat keys, used codes, ended tokens, unused connections, apps nobody allowed, old numbers of website keys, and old chats with the assistant. */
 export const TOOLS_CLEANUP = "tools-cleanup";
 
 export function toolJobs(): JobModule[] {
@@ -17,7 +18,11 @@ export function toolJobs(): JobModule[] {
         const db = (ctx.accounts?.db ?? ctx.media?.db)!;
         const report = await cleanUpTools(db, new Date());
         const websiteCounts = await cleanUpWebsiteCounts(db, new Date());
-        logger().info({ event: "tools.cleaned_up", ...report, websiteCounts }, "connected tools cleaned up");
+        const chats = await cleanUpChats(db, new Date());
+        logger().info(
+          { event: "tools.cleaned_up", ...report, websiteCounts, chats },
+          "connected tools cleaned up",
+        );
       },
     },
   ];

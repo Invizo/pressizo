@@ -218,6 +218,13 @@
       "when": 1798456087610,
       "tag": "0030_show_authors",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798457157099,
+      "tag": "0031_assistant",
+      "breakpoints": true
     }
   ]
 }

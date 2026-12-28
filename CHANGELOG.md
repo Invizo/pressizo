@@ -3,6 +3,20 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.12
+
+- **An assistant on every page.** Ask it about your posts, or say what to do: "Write a social post about this blog post", "What goes
+  out this week?". On Home its field is part of the page, everywhere else it waits at the foot of the window. It opens beside the
+  page and can be expanded. It uses your own AI key, like the writing help, and is for every role with "Use AI writing help".
+- **Nothing changes until you apply it.** The assistant reads by itself, but every change is a card with what will be written. Apply
+  it, discard it, or look at the original first. Several changes can be reviewed one after the other. It can do only what your
+  role lets you do, and Activity shows its changes with "Assistant".
+- **Earlier chats.** Only you see your chats. Search them, rename or delete them. A chat is deleted 90 days after its last message.
+- **The API and connected tools** can fill in more when they create a blog post: its text, permalink, description, cover, SEO title,
+  category and tags.
+
+To update, back up first, then deploy again. The database changes once by itself: three tables for the chats are added.
+
 ## 0.1.11
 
 - **Choose the author of a post.** The section Status of the post editor has "Author", for members who may publish. It can be

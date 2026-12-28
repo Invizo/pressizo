@@ -1,6 +1,9 @@
+import type { AiUse } from "@studio/core/ai/catalogue";
+import { aiUse } from "@studio/core/ai/connection";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { ownPictureUrl } from "@studio/core/auth/picture";
 import { redirect } from "next/navigation";
+import { aiDeps } from "./ai";
 import type { ShellApp } from "./apps";
 import { visibleHrefs } from "./nav";
 import { db } from "@studio/core/db/client";
@@ -38,6 +41,8 @@ export type ShellContext = {
   previewRoleName: string | null;
   /** True when the member may start a preview (they hold "manage roles" as themselves). */
   canPreview: boolean;
+  /** Where the assistant's answers come from, or null for a member who may not use AI writing help. */
+  assistant: AiUse | null;
 };
 
 /**
@@ -70,6 +75,9 @@ export async function findShellContext(): Promise<ShellContext | null> {
     previewRoleName: session.preview?.name ?? null,
     canSetUp: !session.preview && session.role.permissions.includes("workspace.setup"),
     canPreview: session.role.permissions.includes("workspace.roles"),
+    // A preview only reads, and every message is stored.
+    assistant:
+      !session.preview && permissions.includes("ai.use") ? await aiUse(aiDeps(), session.member.id) : null,
   };
 }
 

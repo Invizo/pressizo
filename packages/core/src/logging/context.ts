@@ -1,8 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 
-/** The connected tool a request came from: over MCP or the REST API, and the token's or app's name. */
-export type Via = { kind: "mcp" | "api"; name: string };
+/**
+ * What acted for the member: a connected tool over MCP or the REST API, with the token's or app's name, or the
+ * Studio's own assistant after the member said yes.
+ */
+export type Via = { kind: "mcp" | "api" | "assistant"; name: string };
 
 /**
  * The request ID follows a piece of work from the web request into the database rows and the worker jobs it causes.

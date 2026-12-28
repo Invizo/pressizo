@@ -338,11 +338,82 @@ const postHistory = operation({
 
 // Writing
 
+const fieldText = (max: number, what: string) => z.string().max(max).optional().describe(what);
+
+const day = z
+  .string()
+  .regex(DAY, "Write the day as 2027-01-31.")
+  .optional()
+  .describe("The date shown on the site, as 2027-01-31.");
+
+/** What a draft holds besides its title and date. */
+const draftFields = {
+  slug: fieldText(FIELD_LIMITS.slug, "The last part of the address: small letters, digits and hyphens."),
+  description: fieldText(
+    FIELD_LIMITS.description,
+    "One or two sentences. studio_info says how long the site allows it to be.",
+  ),
+  cover: fieldText(
+    FIELD_LIMITS.cover,
+    "The cover image: the blogAddress of a file, from upload_image or get_file. Empty removes it.",
+  ),
+  coverAlt: fieldText(FIELD_LIMITS.coverAlt, "What the cover image shows, for people who cannot see it."),
+  seoTitle: fieldText(
+    FIELD_LIMITS.seoTitle,
+    "A title for search engines. Sent to the site when its setup has a field for it.",
+  ),
+  canonicalUrl: fieldText(
+    FIELD_LIMITS.canonicalUrl,
+    "The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it.",
+  ),
+  focusKeyword: fieldText(
+    FIELD_LIMITS.focusKeyword,
+    "The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it.",
+  ),
+  tags: z
+    .array(z.string().max(FIELD_LIMITS.tag))
+    .max(FIELD_LIMITS.tags)
+    .optional()
+    .describe("Replaces all tags. Sent to the site when its setup has a field for it."),
+  category: fieldText(
+    FIELD_LIMITS.tag,
+    "The category on its app's website. list_app_terms has those that were set up. Empty removes it.",
+  ),
+  body: fieldText(
+    BODY_MAX,
+    "The whole text in Markdown; it replaces the old text. Images use a file's blogAddress.",
+  ),
+};
+
+const websitesField = z
+  .array(
+    z.strictObject({
+      app: appField,
+      slug: fieldText(FIELD_LIMITS.slug, "The last part of the address there."),
+      category: fieldText(FIELD_LIMITS.tag, "The category there."),
+      tags: z
+        .array(z.string().max(FIELD_LIMITS.tag))
+        .max(FIELD_LIMITS.tags)
+        .optional()
+        .describe("The tags there."),
+      date: z
+        .string()
+        .regex(DAY, "Write the day as 2027-01-31.")
+        .optional()
+        .describe("The date shown there, as 2027-01-31."),
+    }),
+  )
+  .max(100)
+  .optional()
+  .describe(
+    "The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio.",
+  );
+
 const newPost = operation({
   name: "create_post",
   title: "Create a blog post",
   description:
-    "Starts a hidden post for one app with a title; its address is made from the title. Write the rest with update_post_draft.",
+    "Starts a hidden post for one app with a title; its address is made from the title. Send the text and the other fields along, or write them later with update_post_draft.",
   area: "blog",
   scope: "write",
   permissions: ["blog.write"],
@@ -351,18 +422,16 @@ const newPost = operation({
   input: z.strictObject({
     app: appField,
     title: z.string().trim().min(1, "Write a title first.").max(200).describe("The title."),
-    date: z
-      .string()
-      .regex(DAY, "Write the day as 2027-01-31.")
-      .optional()
-      .describe("The date shown on the site, as 2027-01-31. Today when left out."),
+    date: day.describe("The date shown on the site, as 2027-01-31. Today when left out."),
+    ...draftFields,
   }),
   output: z.object({
     ...changed,
+    problems: problemsField,
     slug: z.string().describe("The last part of the address on the site."),
     link: z.string().describe("The post in the Studio."),
   }),
-  async run(ctx, { app, title, date }) {
+  async run(ctx, { app, title, date, ...rest }) {
     const { db, timeZone, now } = ctx.studio;
     const made = unwrap(
       await createPost({ db, timeZone, now }, ctx.session, ctx.actor, {
@@ -371,16 +440,16 @@ const newPost = operation({
         ...(date === undefined ? {} : { date }),
       }),
     );
+    if (hasDraftFields(rest)) await writeDraft(ctx, await postOf(ctx, made.id), rest);
     const post = await postOf(ctx, made.id);
     return {
       ...(await changedPost(ctx, made.id, "Created as a hidden draft.")),
+      problems: await problemsOf(ctx, post),
       slug: post.slug,
       link: linkOf(ctx, made.id),
     };
   },
 });
-
-const fieldText = (max: number, what: string) => z.string().max(max).optional().describe(what);
 
 type WebsiteInput = { app: string } & Partial<Omit<PostSite, "app">>;
 
@@ -416,6 +485,33 @@ async function websitesOf(
   });
 }
 
+type DraftInput = { body?: string | undefined; websites?: WebsiteInput[] | undefined } & Record<
+  string,
+  unknown
+>;
+const hasDraftFields = (given: object) => Object.values(given).some((value) => value !== undefined);
+
+/** Puts the given fields over the post's draft and leaves the others. */
+async function writeDraft(
+  ctx: OperationContext,
+  post: PostRow,
+  { body, websites, ...given }: DraftInput,
+): Promise<void> {
+  const fields = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+  const now = editorState(post);
+  const next = { ...now.fields, ...fields };
+  const sites = websites ? await websitesOf(ctx, post, now.fields, next, websites) : now.fields.sites;
+  unwrap(
+    await saveDraft(
+      ctx.studio.db,
+      ctx.session,
+      post.id,
+      { body: body ?? now.body, fields: { ...next, sites } },
+      ctx.studio.now(),
+    ),
+  );
+}
+
 const updateDraft = operation({
   name: "update_post_draft",
   title: "Change a blog post's draft",
@@ -430,91 +526,19 @@ const updateDraft = operation({
     id,
     revision: revisionField,
     title: fieldText(FIELD_LIMITS.title, "The title, on one line."),
-    slug: fieldText(FIELD_LIMITS.slug, "The last part of the address: small letters, digits and hyphens."),
-    description: fieldText(
-      FIELD_LIMITS.description,
-      "One or two sentences. studio_info says how long the site allows it to be.",
-    ),
-    date: z
-      .string()
-      .regex(DAY, "Write the day as 2027-01-31.")
-      .optional()
-      .describe("The date shown on the site, as 2027-01-31."),
-    cover: fieldText(
-      FIELD_LIMITS.cover,
-      "The cover image: the blogAddress of a file, from upload_image or get_file. Empty removes it.",
-    ),
-    coverAlt: fieldText(FIELD_LIMITS.coverAlt, "What the cover image shows, for people who cannot see it."),
-    seoTitle: fieldText(
-      FIELD_LIMITS.seoTitle,
-      "A title for search engines. Sent to the site when its setup has a field for it.",
-    ),
-    canonicalUrl: fieldText(
-      FIELD_LIMITS.canonicalUrl,
-      "The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it.",
-    ),
-    focusKeyword: fieldText(
-      FIELD_LIMITS.focusKeyword,
-      "The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it.",
-    ),
-    tags: z
-      .array(z.string().max(FIELD_LIMITS.tag))
-      .max(FIELD_LIMITS.tags)
-      .optional()
-      .describe("Replaces all tags. Sent to the site when its setup has a field for it."),
-    category: fieldText(
-      FIELD_LIMITS.tag,
-      "The category on its app's website. list_app_terms has those that were set up. Empty removes it.",
-    ),
-    websites: z
-      .array(
-        z.strictObject({
-          app: appField,
-          slug: fieldText(FIELD_LIMITS.slug, "The last part of the address there."),
-          category: fieldText(FIELD_LIMITS.tag, "The category there."),
-          tags: z
-            .array(z.string().max(FIELD_LIMITS.tag))
-            .max(FIELD_LIMITS.tags)
-            .optional()
-            .describe("The tags there."),
-          date: z
-            .string()
-            .regex(DAY, "Write the day as 2027-01-31.")
-            .optional()
-            .describe("The date shown there, as 2027-01-31."),
-        }),
-      )
-      .max(100)
-      .optional()
-      .describe(
-        "The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio.",
-      ),
-    body: fieldText(
-      BODY_MAX,
-      "The whole text in Markdown; it replaces the old text. Images use a file's blogAddress.",
-    ),
+    date: day,
+    ...draftFields,
+    websites: websitesField,
   }),
   output: z.object({ ...changed, problems: problemsField }),
-  async run(ctx, { id: postId, revision, body, websites, ...given }) {
-    const fields = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
-    if (body === undefined && websites === undefined && Object.keys(fields).length === 0)
+  async run(ctx, { id: postId, revision, ...given }) {
+    if (!hasDraftFields(given))
       throw new OperationError(400, "invalid_input", "Nothing to change was sent.", {
         problems: [{ field: "body", message: "Send at least one field to change, such as title or body." }],
       });
     const post = await postOf(ctx, postId);
     requireRevision(post, revision);
-    const now = editorState(post);
-    const next = { ...now.fields, ...fields };
-    const sites = websites ? await websitesOf(ctx, post, now.fields, next, websites) : now.fields.sites;
-    unwrap(
-      await saveDraft(
-        ctx.studio.db,
-        ctx.session,
-        postId,
-        { body: body ?? now.body, fields: { ...next, sites } },
-        ctx.studio.now(),
-      ),
-    );
+    await writeDraft(ctx, post, given);
     return {
       ...(await changedPost(ctx, postId, "The draft was changed. The site is as it was.")),
       problems: await problemsOf(ctx, await postOf(ctx, postId)),

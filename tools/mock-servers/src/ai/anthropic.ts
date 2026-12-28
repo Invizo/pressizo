@@ -1,6 +1,7 @@
 import { type Ctx, bearer, body, header, send, sendEvents } from "../http";
 import { lastSaid, mockCompletion, mockPieces, SLOW_MS } from "../openai/openai";
 import { defineRoutes } from "../routes";
+import { mockAnswer, type MockCall, turnOf } from "./agent";
 
 /**
  * Stand-in for the Claude API: GET /v1/models and POST /v1/messages (docs/ai-writing.md lists the pages).
@@ -41,17 +42,42 @@ type MessageBody = {
   system?: unknown;
   messages?: { role?: string; content?: unknown }[];
   stream?: unknown;
+  tools?: unknown;
 };
 
-async function* messageEvents(key: string, text: string): AsyncGenerator<unknown> {
+/** Thinking as the real API refuses it: sent back without the signature it came with. */
+const brokenThinking = (messages: MessageBody["messages"]) =>
+  messages?.some(
+    (m) =>
+      Array.isArray(m.content) &&
+      m.content.some(
+        (b: { type?: string; signature?: string }) => b.type === "thinking" && b.signature !== "mock",
+      ),
+  );
+
+async function* messageEvents(
+  key: string,
+  text: string,
+  calls: readonly MockCall[] = [],
+): AsyncGenerator<unknown> {
   yield { type: "message_start", message: { id: "msg_mock_1", content: [], stop_reason: null } };
   yield { type: "ping" };
+  yield { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } };
   yield { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "" } };
+  yield { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "mock" } };
+  yield { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } };
   for await (const piece of mockPieces(key, text))
     yield { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: piece } };
   if (key === "sk-mock-breaks")
     return yield { type: "error", error: { type: "overloaded_error", message: "The mock broke off." } };
-  yield { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null } };
+  for (const [i, call] of calls.entries()) {
+    const block = { type: "tool_use", id: call.id, name: call.name, input: {} };
+    yield { type: "content_block_start", index: i + 2, content_block: block };
+    for (const partial_json of call.input.match(/.{1,40}/gs) ?? [])
+      yield { type: "content_block_delta", index: i + 2, delta: { type: "input_json_delta", partial_json } };
+  }
+  const stop_reason = calls.length > 0 ? "tool_use" : "end_turn";
+  yield { type: "message_delta", delta: { stop_reason, stop_sequence: null } };
   yield { type: "message_stop" };
 }
 
@@ -73,11 +99,17 @@ export async function answerMessage(
     return void fail(ctx, 429, "rate_limit_error", "Spend limit reached", {
       details: { error_code: "enforced_spend_limit_reached" },
     });
-  const { model, max_tokens, system, messages, stream } = body<MessageBody>(ctx);
-  const said = lastSaid(messages);
+  const { model, max_tokens, system, messages, stream, tools } = body<MessageBody>(ctx);
+  const said = Array.isArray(tools) ? turnOf(messages ?? []).said : lastSaid(messages);
   if (typeof model !== "string" || typeof max_tokens !== "number" || typeof said !== "string")
     return void fail(ctx, 400, "invalid_request_error", "model, max_tokens and messages are required");
   if (!models.includes(model)) return void unknownModel(ctx, model);
+  if (brokenThinking(messages))
+    return void fail(ctx, 400, "invalid_request_error", "Invalid `signature` in `thinking` block.");
+  if (stream && Array.isArray(tools)) {
+    const answer = mockAnswer(turnOf(messages ?? []));
+    return sendEvents(ctx, messageEvents(key, answer.text, answer.calls), { named: true });
+  }
   const text = mockCompletion(typeof system === "string" ? system : "", said);
   if (stream) return sendEvents(ctx, messageEvents(key, text), { named: true });
   if (key === "sk-mock-slow") await new Promise((r) => setTimeout(r, SLOW_MS));

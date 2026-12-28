@@ -308,13 +308,23 @@ The last 30 saved versions of a post, newest first, from the site's repository. 
 
 `POST /api/v1/posts`, scope `write`, permission `blog.write`.
 
-Starts a hidden post for one app with a title; its address is made from the title. Write the rest with update_post_draft.
+Starts a hidden post for one app with a title; its address is made from the title. Send the text and the other fields along, or write them later with update_post_draft.
 
 | Field | Type | What it is |
 | --- | --- | --- |
 | `app` | string | The app's short name (slug), as studio_info lists it. |
 | `title` | string | The title. |
 | `date` (optional) | string | The date shown on the site, as 2027-01-31. Today when left out. |
+| `slug` (optional) | string | The last part of the address: small letters, digits and hyphens. |
+| `description` (optional) | string | One or two sentences. studio_info says how long the site allows it to be. |
+| `cover` (optional) | string | The cover image: the blogAddress of a file, from upload_image or get_file. Empty removes it. |
+| `coverAlt` (optional) | string | What the cover image shows, for people who cannot see it. |
+| `seoTitle` (optional) | string | A title for search engines. Sent to the site when its setup has a field for it. |
+| `canonicalUrl` (optional) | string | The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it. |
+| `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
+| `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
+| `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
+| `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. |
 
 #### `update_post_draft`
 
@@ -327,9 +337,9 @@ Changes the fields you send and keeps the others. The change stays a draft in th
 | `id` | string | The ID of the post. |
 | `revision` | string | The revision from the last read. A newer item is not overwritten. |
 | `title` (optional) | string | The title, on one line. |
+| `date` (optional) | string | The date shown on the site, as 2027-01-31. |
 | `slug` (optional) | string | The last part of the address: small letters, digits and hyphens. |
 | `description` (optional) | string | One or two sentences. studio_info says how long the site allows it to be. |
-| `date` (optional) | string | The date shown on the site, as 2027-01-31. |
 | `cover` (optional) | string | The cover image: the blogAddress of a file, from upload_image or get_file. Empty removes it. |
 | `coverAlt` (optional) | string | What the cover image shows, for people who cannot see it. |
 | `seoTitle` (optional) | string | A title for search engines. Sent to the site when its setup has a field for it. |
@@ -337,8 +347,8 @@ Changes the fields you send and keeps the others. The change stays a draft in th
 | `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
-| `websites` (optional) | list of object | The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio. |
 | `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. |
+| `websites` (optional) | list of object | The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio. |
 
 #### `save_post`
 

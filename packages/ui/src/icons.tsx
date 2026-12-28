@@ -96,6 +96,33 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M10 4.5v11M4.5 10h11" />
   </Glyph>
 );
+/** Sends a message. */
+export const ArrowUpIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M10 15.5v-11M5.2 9.3 10 4.5l4.8 4.8" />
+  </Glyph>
+);
+export const StopIcon = (p: IconProps) => (
+  <Glyph {...p} fill="currentColor">
+    <rect x="6" y="6" width="8" height="8" rx="1" />
+  </Glyph>
+);
+export const ExpandIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M11.5 4h4.5v4.5M16 4l-4.8 4.8M8.5 16H4v-4.5M4 16l4.8-4.8" />
+  </Glyph>
+);
+export const CollapseIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M15.7 8.8h-4.5V4.3M11.2 8.8 16 4M4.3 11.2h4.5v4.5M8.8 11.2 4 16" />
+  </Glyph>
+);
+/** More options of one row. */
+export const MoreIcon = (p: IconProps) => (
+  <Glyph {...p} strokeWidth={2.6}>
+    <path d="M4.5 10v.01M10 10v.01M15.5 10v.01" />
+  </Glyph>
+);
 export const AlertIcon = (p: IconProps) => (
   <Glyph {...p}>
     <path d="M10 3.5 17 16H3z" />

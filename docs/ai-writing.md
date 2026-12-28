@@ -1,6 +1,6 @@
 # AI writing help
 
-Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. Apart from Autopilot (below), the Studio sends text only when the person presses Send in the writing help, "Send and draft" or "Write the text from this outline" on an idea in the plan, "Find ideas" on the plan, or "Make picture" for a cover, and it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. Outside Autopilot, an answer is never saved, scheduled or posted by itself.
+Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. Apart from Autopilot (below), the Studio sends text only when the person presses Send in the writing help, "Send and draft" or "Write the text from this outline" on an idea in the plan, "Find ideas" on the plan, "Make picture" for a cover, or a message to the assistant. Except in the assistant, which reads what it needs by itself (below), it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. Outside Autopilot, an answer is never saved, scheduled or posted by itself.
 
 ## Provider calls (confirmed against the official reference, task 6.1)
 
@@ -31,6 +31,27 @@ GLM and Command Code answer 401 before they look at the model, so the check asks
 Draft, Rewrite and Shorten open a chat for one field. `POST /api/ai/suggest` takes the action, the text, the first instruction and `turns`: each answer so far with what the person asked next, at most 20 of them and 60,000 characters. Nothing of the chat is stored; it is gone when the page is left.
 
 With `stream: true` the answer has status 200 and one JSON object per line: `{"text"}` for each piece, then `{"done": true}` or `{"error", "message"}`. An empty line every 15 seconds keeps proxies from closing the connection. Whatever goes wrong before the text is sent is an ordinary answer with its own status. Stop, or leaving the page, ends the call to the provider as well. "Draft with AI" on the plan asks without `stream`, because it needs the whole answer to fill the title, the description and the text.
+
+## The assistant (read from their documentation, 2026-12-28)
+
+The assistant answers questions about the Studio and prepares changes in it, with the member's own key. Code: `packages/api/src/assistant/` (the turn, the card, the routes), `packages/core/src/assistant/` (what is stored), `converse` in `packages/core/src/ai/`, and `apps/web/src/components/assistant/`.
+
+- The provider gets the instruction, the operations the member may use, this chat, the address of the open page, and everything the assistant reads in the Studio to answer. The note under the field says so and names the provider.
+- `POST /api/assistant/messages` answers with one JSON object per line: `chat`, `text`, `step` (something was read), `changes` (cards to decide), and at the end `done` or `error`. `POST /api/assistant/changes` applies or discards.
+- An answer takes at most 12 rounds of asking and reading, with 20 calls each; a longer one stops and offers "Go on". One result is cut after 60,000 characters, a chat is full at 300,000. The limit of 20 requests a minute is shared with the writing help.
+- Chats are stored for their member alone and deleted 90 days after the last message.
+
+| Provider      | Tool call and result                        | What has to go back unchanged                           |
+| ------------- | ------------------------------------------- | ------------------------------------------------------- |
+| Claude        | `tool_use`, `tool_result`                   | thinking blocks, as long as nothing before them changed |
+| OpenAI        | `function_call`, `function_call_output`     | the reasoning items                                     |
+| DeepSeek, GLM | `tool_calls`, `role: "tool"`                | `reasoning_content`                                     |
+| OpenRouter    | `tool_calls`, `role: "tool"`                | `reasoning_details`, in their order                     |
+| Command Code  | as OpenAI chat, or as Claude for `claude-*` | the same; one session id for a chat in a header         |
+
+When a member goes on with another provider or model, the reasoning of the one before is left out. Not every model can use tools; its refusal is shown in the chat. Not verified with real keys.
+
+In the mock the message decides what the model does: a line `use <tool> <json>` calls a tool, `then` starts the next round, and `$id` and `$revision` stand for those of the last result.
 
 ## Ideas and outlines on the plan
 

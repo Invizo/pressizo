@@ -1,0 +1,138 @@
+/** Words for the assistant: its field, its panel, the changes it asks for and the earlier chats. */
+export const assistantText = {
+  name: "Assistant",
+  open: "Ask the assistant",
+  panel: "Assistant",
+  heading: "What do you want to do?",
+  homeLabel: "Ask the assistant",
+
+  chats: "Earlier chats",
+  backToChat: "Back to the chat",
+  newChat: "New chat",
+  expand: "Expand",
+  collapse: "Collapse",
+  close: "Close the assistant",
+
+  message: "Message",
+  placeholder: "Ask about your posts, or say what to do",
+  send: "Send",
+  stop: "Stop",
+  more: "Add to the message",
+  mention: "Mention a post",
+  mentions: "Posts to mention",
+  mentionBlog: "Blog post",
+  mentionSocial: "Social post",
+  mentionNone: "No post matches.",
+  mentionLoading: "Looking for posts",
+  sees: (provider: string) =>
+    `${provider} gets this chat and what the assistant reads in the Studio, with your own key.`,
+  modelNeeded: "Choose a model first. It writes the answers, with your own key.",
+  tooLong: (max: number) => `Keep your message under ${max.toLocaleString("en-US")} characters.`,
+
+  you: "You",
+  thread: "Chat",
+  working: "Working on it",
+  finished: "The answer is finished.",
+  waiting: "Changes wait for your decision.",
+  stopped: "Stopped here.",
+  goOn: "Go on",
+  tryAgain: "Try again",
+  notFinished: "The assistant has not finished.",
+  elsewhere: "The assistant is answering in another window.",
+  brokeOff: "The connection broke before the answer was finished.",
+  noNetwork: "Could not reach the Studio. Check your connection and try again.",
+  loading: "Loading the chat",
+  copy: "Copy",
+  copied: "Copied",
+  copyFailed: "Not copied",
+  queued: "Sent when this answer is finished",
+  queuedAfter: "Sent after your decision",
+  unqueue: (text: string) => `Do not send: ${text}`,
+  times: (step: string, n: number) => (n > 1 ? `${step} (${n} times)` : step),
+
+  changes: (n: number) => (n === 1 ? "1 change to approve" : `${n} changes to approve`),
+  changesDone: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
+  changeLabel: (n: number, of: number) => `Change ${n} of ${of}`,
+  nothingYet: "Nothing is changed until you apply it.",
+  apply: "Apply",
+  applyAll: "Apply all",
+  applying: "Applying",
+  discard: "Discard",
+  discardAll: "Discard all",
+  review: "Start review",
+  showOriginal: "Show original",
+  hideOriginal: "Hide original",
+  original: "Original",
+  emptyValue: "Empty",
+  public: "The public can see the result.",
+  destructive: "This is hard to undo.",
+  status: {
+    waiting: "Waiting for you",
+    running: "Being applied",
+    done: "Applied",
+    failed: "Not applied",
+    discarded: "Discarded",
+  },
+  openItem: "Open",
+  reloadPage: "Reload this page to see it",
+  decisionFailed: "Your decision did not reach the Studio. Nothing more was changed. Try again.",
+
+  search: "Search your chats",
+  noChats: "You have no earlier chats. They stay here for 90 days after the last message.",
+  noMatch: "No chat has these words.",
+  kept: "Chats are deleted 90 days after the last message. Only you can see them.",
+  chatMenu: (title: string) => `Options for ${title}`,
+  rename: "Rename",
+  renameTitle: "Rename chat",
+  nameLabel: "Name",
+  save: "Save name",
+  delete: "Delete",
+  deleteTitle: "Delete this chat?",
+  deleteBody: (title: string) =>
+    `"${title}" is deleted for good. What the assistant changed in the Studio stays as it is.`,
+  deleteConfirm: "Delete chat",
+  cancel: "Cancel",
+  listFailed: "Your chats could not be loaded.",
+
+  noKeyTitle: "Connect your own AI key first",
+  noKeyBody:
+    "The assistant looks things up and prepares changes in the Studio for you. It uses your own key for the AI provider you choose. Nothing is sent until you connect one.",
+  noKeyAction: "Open Settings",
+} as const;
+
+export type Suggestion = {
+  label: string;
+  /** What is sent. Ends with a space when the person still has to add something: then it is only typed in. */
+  text: string;
+};
+
+const ANYWHERE: { needs?: string; suggestion: Suggestion }[] = [
+  { suggestion: { label: "What needs my attention?", text: "What needs my attention?" } },
+  {
+    needs: "/calendar",
+    suggestion: { label: "What goes out this week?", text: "What goes out this week, and when?" },
+  },
+  { needs: "/posts", suggestion: { label: "Write a blog post about...", text: "Write a blog post about " } },
+  {
+    needs: "/plan",
+    suggestion: {
+      label: "Suggest three new ideas",
+      text: "Look at my last posts and suggest three new ideas for the content plan.",
+    },
+  },
+];
+const ON_POST: Suggestion[] = [
+  {
+    label: "Improve the SEO of this post",
+    text: "Improve the SEO title, the description and the focus keyword of this post.",
+  },
+  { label: "Correct spelling and grammar", text: "Correct the spelling and grammar of this post." },
+  { label: "Write a social post about it", text: "Write a social post about this blog post." },
+  { label: "Change this post so that...", text: "Change this post so that " },
+];
+
+/** What to offer in an empty chat: about the open post, or about the Studio pages this person sees. */
+export const suggestionsFor = (path: string, visibleHrefs: readonly string[]): Suggestion[] =>
+  /^\/posts\/[0-9a-f-]{36}/.test(path)
+    ? ON_POST
+    : ANYWHERE.filter((s) => !s.needs || visibleHrefs.includes(s.needs)).map((s) => s.suggestion);

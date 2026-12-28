@@ -1,0 +1,247 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openInTheme, seriousViolations, THEMES } from "./axe";
+import { withDb } from "./db";
+
+/** The assistant against the same mock as ai-writing.spec.ts. What the mock model does is written in the message. */
+const MOCK = process.env.E2E_AI_MOCK_URL;
+test.skip(!MOCK, "needs E2E_AI_MOCK_URL (the web server must use <mock>/openai/v1 as OPENAI_API_URL)");
+
+let postId = "";
+
+async function clean() {
+  await withDb(async (sql) => {
+    await sql`delete from assistant_chats`;
+    await sql`delete from ai_keys`;
+    await sql`delete from rate_limit_counters where bucket = 'ai-suggest'`;
+    await sql`delete from posts where app_slug = 'e2e-assist'`;
+    await sql`delete from apps where slug = 'e2e-assist'`;
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await fetch(`${MOCK}/control/reset`, { method: "POST" });
+  await clean();
+  await withDb(async (sql) => {
+    await sql`insert into apps (slug, name, blog_enabled, in_site) values ('e2e-assist', 'Assist App', true, true)`;
+    const [row] =
+      await sql`insert into posts (app_slug, slug, title, description, date, body, status, author_name)
+      values ('e2e-assist', 'winter-offer', 'Winter offer', 'What is new.', '2027-01-05', 'Text of the post', 'hidden', 'Ana')
+      returning id`;
+    postId = row!.id as string;
+  });
+  await page.addInitScript(() => localStorage.setItem("studio-app", "e2e-assist"));
+});
+test.afterAll(clean);
+
+async function connectKey(page: Page) {
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Provider", { exact: true }).selectOption("openai");
+  await page.getByLabel("OpenAI API key").fill("sk-mock-e2e");
+  await page.getByRole("button", { name: "Check and connect key" }).click();
+  await expect(page.locator("#ai").getByText("Connected", { exact: true })).toBeVisible();
+  await withDb((sql) => sql`update ai_keys set model = 'mock-model'`);
+}
+
+const panel = (page: Page) => page.getByRole("complementary", { name: "Assistant" });
+const closedField = (page: Page) => page.locator("[data-assistant-field] button");
+const isPhone = (page: Page) => page.evaluate(() => matchMedia("(max-width: 760px)").matches);
+const noSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+async function say(place: Locator, text: string) {
+  await place.getByLabel("Message", { exact: true }).fill(text);
+  await place.getByRole("button", { name: "Send", exact: true }).click();
+}
+const change = (fields: Record<string, unknown>) =>
+  `Make it better\nuse get_post ${JSON.stringify({ id: postId })}\nthen\n` +
+  `use update_post_draft ${JSON.stringify({ id: "$id", revision: "$revision", ...fields })}`;
+const title = async () => {
+  const [row] = await withDb((sql) => sql`select title, draft_fields from posts where id = ${postId}`);
+  return ((row!.draft_fields as { title?: string } | null)?.title ?? row!.title) as string;
+};
+
+test("without a key the panel leads to Settings", async ({ page }) => {
+  await page.goto("/posts");
+  await closedField(page).click();
+  await expect(panel(page).getByRole("heading", { name: "Connect your own AI key first" })).toBeVisible();
+  await expect(panel(page).getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+    "href",
+    "/settings#ai",
+  );
+});
+
+test("a change waits for the person, is applied in the open post, and the assistant hears of it", async ({
+  page,
+}) => {
+  await connectKey(page);
+  await page.goto(`/posts/${postId}`);
+  await page.waitForLoadState("networkidle");
+  await closedField(page).click();
+  await expect(panel(page).getByRole("button", { name: "Improve the SEO of this post" })).toBeVisible();
+
+  await say(panel(page), change({ title: "Winter offer, now longer" }));
+  const card = panel(page).getByRole("region", { name: "1 change to approve" });
+  await expect(card).toContainText("Nothing is changed until you apply it.");
+  await expect(card).toContainText("Winter offer, now longer");
+  expect(await title()).toBe("Winter offer");
+  await card.getByRole("button", { name: "Show original" }).click();
+  await expect(card).toContainText("Original: Winter offer");
+
+  await card.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(panel(page).getByText("Applied", { exact: true })).toBeVisible();
+  await expect(panel(page).getByTestId("assistant-answer").last()).toContainText("The Studio said:");
+  expect(await title()).toBe("Winter offer, now longer");
+  await expect(page.getByLabel("Title", { exact: true }).first()).toHaveValue("Winter offer, now longer");
+});
+
+test("several changes are reviewed one after the other, and a discarded one is not made", async ({
+  page,
+}) => {
+  await connectKey(page);
+  await page.goto("/posts");
+  await closedField(page).click();
+  await say(
+    panel(page),
+    'Three ideas\nuse create_idea {"text":"First idea"}\nuse create_idea {"text":"Second idea"}\nuse create_idea {"text":"Third idea"}',
+  );
+  const card = panel(page).getByRole("region", { name: "3 changes to approve" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Start review" }).click();
+  await expect(panel(page).getByText("Change 1 of 3")).toBeVisible();
+  await panel(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(panel(page).getByText("Change 2 of 3")).toBeVisible();
+  await panel(page).getByRole("button", { name: "Apply all" }).click();
+  await expect(panel(page).getByTestId("assistant-answer").last()).toContainText("The Studio said:");
+  await expect(panel(page).getByText("Applied", { exact: true })).toHaveCount(2);
+  await expect(panel(page).getByText("Discarded", { exact: true })).toHaveCount(1);
+  const ideas = await withDb(
+    (sql) =>
+      sql`select text from ideas where text in ('First idea', 'Second idea', 'Third idea') order by text`,
+  );
+  expect(ideas.map((i) => i.text)).toEqual(["Second idea", "Third idea"]);
+  await withDb((sql) => sql`delete from ideas where text in ('Second idea', 'Third idea')`);
+});
+
+test("a chat goes on after a reload and is found, renamed and deleted in the earlier chats", async ({
+  page,
+}) => {
+  await connectKey(page);
+  await page.goto("/posts");
+  await closedField(page).click();
+  await say(panel(page), "Hello there");
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: Hello there");
+  await page.reload();
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: Hello there");
+
+  await panel(page).getByRole("button", { name: "New chat" }).click();
+  await expect(panel(page).getByRole("heading", { name: "What do you want to do?" })).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: /Earlier chats/ })
+    .click();
+  await panel(page).getByLabel("Search your chats").fill("nothing like this");
+  await expect(panel(page).getByText("No chat has these words.")).toBeVisible();
+  await panel(page).getByLabel("Search your chats").fill("hello");
+  await panel(page).getByRole("button", { name: "Options for Hello there" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Greetings");
+  await page.getByRole("dialog").getByRole("button", { name: "Save name" }).click();
+  await panel(page).getByLabel("Search your chats").fill("");
+  await panel(page)
+    .getByRole("button", { name: /^Greetings/ })
+    .click();
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: Hello there");
+
+  await panel(page)
+    .getByRole("button", { name: /Earlier chats/ })
+    .click();
+  await panel(page).getByRole("button", { name: "Options for Greetings" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete chat" }).click();
+  await expect(panel(page).getByText("You have no earlier chats.")).toBeVisible();
+  expect(await withDb((sql) => sql`select count(*)::int as n from assistant_chats`)).toEqual([{ n: 0 }]);
+});
+
+test("Home has the field in the page, and a post is mentioned with @", async ({ page }) => {
+  await connectKey(page);
+  await page.goto("/");
+  const home = page.getByRole("region", { name: "Ask the assistant" });
+  const field = home.getByLabel("Message", { exact: true });
+  await field.click();
+  await field.pressSequentially("Look at @Wint");
+  await page.getByRole("option", { name: /Winter offer/ }).click();
+  await expect(field).toHaveValue("Look at @Winter offer ");
+  await home.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText(
+    "Suggestion: Look at @Winter offer",
+  );
+  await expect(home).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "Close the assistant" }).click();
+  await expect(home.getByRole("button", { name: /Back to the chat/ })).toBeVisible();
+});
+
+test("the panel stands beside the page, expands over it, and Escape goes back", async ({ page }) => {
+  await connectKey(page);
+  await page.goto("/posts");
+  await closedField(page).click();
+  const column = page.locator("div:has(> #main)");
+  if (await isPhone(page)) {
+    await expect(column).toHaveAttribute("inert", "");
+    const box = (await panel(page).boundingBox())!;
+    expect(box.width).toBe(page.viewportSize()!.width);
+    await expect(panel(page).getByRole("button", { name: "Expand" })).toHaveCount(0);
+  } else {
+    await expect(panel(page).getByLabel("Message", { exact: true })).toBeFocused();
+    await expect(column).not.toHaveAttribute("inert", "");
+    await panel(page).getByRole("button", { name: "Expand" }).click();
+    await expect(column).toHaveAttribute("inert", "");
+    await panel(page).getByLabel("Message", { exact: true }).press("Escape");
+    await expect(panel(page).getByRole("button", { name: "Expand" })).toBeVisible();
+    await expect(column).not.toHaveAttribute("inert", "");
+  }
+  expect(await noSideways(page)).toBe(true);
+  await panel(page).getByLabel("Message", { exact: true }).press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(closedField(page)).toBeFocused();
+});
+
+for (const theme of THEMES)
+  test(`no serious accessibility problem (${theme})`, async ({ page }) => {
+    await connectKey(page);
+    await openInTheme(page, "/", theme);
+    await expect(page.getByRole("region", { name: "Ask the assistant" })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+    await openInTheme(page, `/posts/${postId}`, theme);
+    await page.waitForLoadState("networkidle");
+    expect(await seriousViolations(page)).toEqual([]);
+    await closedField(page).click();
+    await say(panel(page), change({ title: "Winter offer, now longer" }));
+    await expect(panel(page).getByRole("region", { name: "1 change to approve" })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+    await panel(page)
+      .getByRole("button", { name: /Earlier chats/ })
+      .click();
+    await expect(panel(page).getByRole("button", { name: /^Options for/ })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+
+test("on a touch screen the field makes room while somebody types and does not take the next tap", async ({
+  page,
+}) => {
+  test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)), "touch screens only");
+  await page.goto(`/posts/${postId}`);
+  await page.waitForLoadState("networkidle");
+  const inView = async () => {
+    const box = await closedField(page).boundingBox();
+    return box !== null && box.y + box.height <= page.viewportSize()!.height;
+  };
+  expect(await inView()).toBe(true);
+  await page.getByLabel("Title", { exact: true }).first().click();
+  await expect.poll(inView).toBe(false);
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect.poll(inView).toBe(true);
+});

@@ -13,6 +13,7 @@ import type { PublishDeps } from "@studio/networks/publishing/types";
 import { LoadingState } from "@studio/ui";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { HomeAssistant } from "../../components/assistant/home-field";
 import { AnalyticsSection } from "../../components/home/analytics-section";
 import { AttentionList } from "../../components/home/attention-list";
 import { HomeFilters } from "../../components/home/filters";
@@ -45,6 +46,7 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
       <>
         <PageHeader title={t.title} />
         <div data-wide className="@container grid gap-4">
+          <HomeAssistant />
           <AttentionList attention={attention} zone={zone} />
           <OwnItems items={await ownItems(deps, session)} />
         </div>
@@ -63,6 +65,7 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
     <>
       <PageHeader title={t.title} description={t.updated(`${formatInZone(now, zone)} ${zone}`)} />
       <div data-wide className="group/home @container grid gap-4">
+        <HomeAssistant />
         <AttentionList attention={attention} zone={zone} />
         <HomeFilters
           shown={{ days, app: app ?? "" }}
