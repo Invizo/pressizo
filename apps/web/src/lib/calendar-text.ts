@@ -25,17 +25,28 @@ export const calendarText = {
   blogPost: "Blog",
   socialPost: "Social",
   noText: "(No text)",
-  rows: (n: number) =>
-    n === 0 ? "Rows of tables" : `${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"} of tables`,
+  extra: {
+    rows: (n: number) =>
+      n === 0 ? "Rows of tables" : `${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"} of tables`,
+    tasks: (n: number) => (n === 0 ? "Tasks" : `${n.toLocaleString("en")} ${n === 1 ? "task" : "tasks"}`),
+  },
   rowsMore: (n: number) =>
     `${n.toLocaleString("en")} more ${n === 1 ? "row does" : "rows do"} not fit here. Open the table to see them.`,
-  rowsNotSaved: "This could not be saved. Check your connection and try again.",
+  tasksMore: (n: number) =>
+    `${n.toLocaleString("en")} more ${n === 1 ? "task does" : "tasks do"} not fit here. Open Tasks to see them.`,
+  extraNotSaved: "This could not be saved. Check your connection and try again.",
   rowOf: (table: string) => `Row of ${table}`,
   tableUntitled: "Untitled table",
   rowUntitled: "Without a name",
   rowOpen: "Open the row",
   rowMove: "Move the row",
   rowLocked: "This row is locked, so it stays on its day.",
+  taskOpen: "Open the task",
+  taskMove: "Move the task",
+  taskNobody: "Nobody has it yet",
+  taskDone: "Done",
+  taskLate: "Late",
+  taskFixed: "This task is done, so it stays on its day.",
   more: (n: number) => `+${n} more`,
   moreLabel: (n: number, day: string) => `${n === 1 ? "+1 more" : `+${n} more`}, show every item on ${day}`,
   dayHeading: (day: string) => day,
@@ -57,8 +68,15 @@ export const calendarText = {
   itemWaitingLocked: "This post cannot be moved right now.",
   moveFailed: "It could not be moved. Nothing was changed. Try again.",
   unreachable: "The Studio could not be reached. Nothing was changed. Check your connection and try again.",
-  dragHelp: (what: { posts: boolean; rows: boolean }) =>
-    `Drag a ${[...(what.posts ? ["scheduled post"] : []), ...(what.rows ? ["row"] : [])].join(" or a ")} to another day, or open it and choose a date.`,
+  dragHelp: (what: { posts: boolean; rows: boolean; tasks: boolean }) => {
+    const words = [
+      ...(what.posts ? ["a scheduled post"] : []),
+      ...(what.rows ? ["a row"] : []),
+      ...(what.tasks ? ["a task"] : []),
+    ];
+    const list = [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" or ");
+    return `Drag ${list} to another day, or open it and choose a date.`;
+  },
   addOn: (day: string) => `Add a post on ${day}`,
   addHeading: (day: string) => `Add a post on ${day}`,
   addIntro: "The day is filled in for you. A social post also gets the first free posting time.",

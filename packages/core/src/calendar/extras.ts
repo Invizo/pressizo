@@ -4,7 +4,7 @@ import { members } from "../db/schema";
 import type { GuardSession } from "../rbac/authorize";
 
 /** What stands in the Calendar beside the posts. Each member can switch each of them off for themselves. */
-export const CALENDAR_EXTRAS = ["rows"] as const;
+export const CALENDAR_EXTRAS = ["rows", "tasks"] as const;
 export type CalendarExtra = (typeof CALENDAR_EXTRAS)[number];
 
 export const isCalendarExtra = (value: unknown): value is CalendarExtra =>

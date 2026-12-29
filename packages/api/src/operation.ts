@@ -53,6 +53,7 @@ export type Area =
   | "plan"
   | "docs"
   | "tables"
+  | "tasks"
   | "files"
   | "accounts"
   // Only the assistant has something in these.

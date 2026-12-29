@@ -17,12 +17,13 @@ export const neededScopes = ({ scope, data }: { scope: ActionScope; data?: DataS
 export const SCOPE_TEXT: Record<ToolScope, { label: string; description: string }> = {
   read: {
     label: "Read",
-    description: "See posts, the calendar, the plan, files, numbers and activity that you can see.",
+    description:
+      "See posts, the calendar, the plan, projects and tasks, files, numbers and activity that you can see.",
   },
   write: {
     label: "Write drafts",
     description:
-      "Create and change drafts, ideas, writing skills and files. Nothing of this is visible on the site.",
+      "Create and change drafts, ideas, projects, tasks, writing skills and files. Nothing of this is visible on the site.",
   },
   publish: {
     label: "Publish",

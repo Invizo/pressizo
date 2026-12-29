@@ -91,7 +91,8 @@ export const connectionsText = {
   nameHelp: "It appears in the list and in the activity log, so name the tool or what it is for.",
   nameStart: "AI tools",
   scopesLegend: "Allowed",
-  readHelp: "See posts, the calendar, the plan, files, numbers and activity, as far as the role allows.",
+  readHelp:
+    "See posts, the calendar, the plan, projects and tasks, files, numbers and activity, as far as the role allows.",
   writingOff: "Has no effect while tools may only read in this Studio.",
   publishingOff: "Has no effect until an Owner allows publishing on this page.",
   noEffectFor: (names: string) => `No effect for ${names}: their role does not allow it.`,

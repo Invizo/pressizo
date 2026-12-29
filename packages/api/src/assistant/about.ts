@@ -8,6 +8,14 @@ import { pathParams } from "../schema";
 import { spokenStudio, STUDIO_LABELS, STUDIO_TARGETS, STUDIO_YES_OR_NO } from "./about-studio";
 import { newTableTarget, rowWords, TABLE_LABELS, tableName, tableTarget } from "./about-table";
 import {
+  deletedTaskTarget,
+  newProjectTarget,
+  newTaskTarget,
+  projectTarget,
+  TASK_LABELS,
+  taskTarget,
+} from "./about-task";
+import {
   missing,
   nameIn,
   NOTHING,
@@ -31,6 +39,7 @@ export type AboutResult = { ok: true; about: ChangeAbout } | { ok: false; error:
 export const LABELS: Record<string, string> = {
   ...STUDIO_LABELS,
   ...TABLE_LABELS,
+  ...TASK_LABELS,
   accountId: "Account",
   accountIds: "Accounts",
   app: "App",
@@ -341,6 +350,11 @@ export const TARGETS: readonly [string, FindTarget][] = [
   ["/tables/{id}", tableTarget],
   ["/tables", newTableTarget],
   ["/private-tables", newTableTarget],
+  ["/projects/{projectId}/deleted-tasks/{id}", deletedTaskTarget],
+  ["/projects/{projectId}/tasks", newTaskTarget],
+  ["/projects/{id}", projectTarget],
+  ["/projects", newProjectTarget],
+  ["/tasks/{id}", taskTarget],
   [
     "/deleted-docs/{id}",
     async (r, input) => {
@@ -418,7 +432,7 @@ const targetOf = async (r: Reader, operation: Operation, input: Data): Promise<F
 };
 
 /** Once it is done there is no page to open. */
-const GONE_AFTER = new Set(["delete_post", "delete_doc", "delete_social_draft"]);
+const GONE_AFTER = new Set(["delete_post", "delete_doc", "delete_social_draft", "delete_task"]);
 /** They take one value of the item away and give another, though they are not a PUT or PATCH. */
 const MOVES = new Set(["move_doc", "move_post_to_app"]);
 

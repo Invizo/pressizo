@@ -3,6 +3,8 @@ import { config } from "@studio/core/config";
 import { db } from "@studio/core/db/client";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
+import { mayWorkOnTasks } from "@studio/core/work/access";
+import { myTasks } from "@studio/core/work/list";
 import { mayViewAnalytics } from "@studio/networks/analytics/access";
 import { attentionList } from "@studio/networks/analytics/attention";
 import { engagementFor } from "@studio/networks/analytics/engagement";
@@ -19,6 +21,8 @@ import { AttentionList } from "../../components/home/attention-list";
 import { HomeFilters } from "../../components/home/filters";
 import { OwnItems } from "../../components/home/own-items";
 import { PageHeader } from "../../components/page-header";
+import { WorkProvider } from "../../components/work/work-context";
+import { YourTasks } from "../../components/work/your-tasks";
 import { dayRange } from "../../lib/chart";
 import { chosenApp } from "../../lib/chosen-app";
 import { guardPage } from "../../lib/guard";
@@ -26,6 +30,7 @@ import { homeText as t } from "../../lib/home-text";
 import { visibleHrefs } from "../../lib/nav";
 import { publishDeps } from "../../lib/publishing";
 import { timeZone } from "../../lib/time-zone";
+import { workUse } from "../../lib/work-use";
 
 export const metadata: Metadata = { title: t.title };
 export const dynamic = "force-dynamic";
@@ -40,6 +45,14 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
   const zone = await timeZone();
   const deps = await publishDeps();
   const attention = await attentionList(deps, session, { zone });
+  // A member without an open task keeps the Home they know.
+  const mine = mayWorkOnTasks(session) ? await myTasks(db(), session, todayIn(zone)) : null;
+  const tasks =
+    mine && mine.tasks.length > 0 ? (
+      <WorkProvider use={await workUse(session)}>
+        <YourTasks initial={mine} />
+      </WorkProvider>
+    ) : null;
 
   if (!mayViewAnalytics(session))
     return (
@@ -48,6 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
         <div data-wide className="@container grid gap-4">
           <HomeAssistant />
           <AttentionList attention={attention} zone={zone} />
+          {tasks}
           <OwnItems items={await ownItems(deps, session)} />
         </div>
       </>
@@ -67,6 +81,7 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
       <div data-wide className="group/home @container grid gap-4">
         <HomeAssistant />
         <AttentionList attention={attention} zone={zone} />
+        {tasks}
         <HomeFilters
           shown={{ days, app: app ?? "" }}
           apps={appOptions.map((a) => ({ value: a.slug, label: a.name }))}

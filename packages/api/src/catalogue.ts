@@ -12,6 +12,7 @@ import { planOperations } from "./operations/plan";
 import { socialOperations } from "./operations/social";
 import { studioOperations } from "./operations/studio";
 import { tablesOperations } from "./operations/tables";
+import { tasksOperations } from "./operations/tasks";
 import { teamOperations } from "./operations/team";
 import { workspaceOperations } from "./operations/workspace";
 
@@ -24,6 +25,7 @@ export const EVERYTHING: readonly Operation[] = [
   ...autopilotOperations,
   ...docsOperations,
   ...tablesOperations,
+  ...tasksOperations,
   ...filesOperations,
   ...accountsOperations,
   ...myAccountOperations,

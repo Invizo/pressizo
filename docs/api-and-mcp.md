@@ -19,12 +19,12 @@ A call is allowed only when all four agree, checked again on every call:
 3. **The scopes** of the token or the connected app.
 4. **The apps** of a connection or a token, when it was limited to some.
 
-| Scope     | What it allows                                                                                                 |
-| --------- | -------------------------------------------------------------------------------------------------------------- |
-| `read`    | See posts, the calendar, the plan, files, numbers and activity that the member can see.                        |
-| `write`   | Create and change drafts, ideas, writing skills and files. Nothing of this is visible on the site.             |
-| `publish` | Change what the public sees: show, schedule and hide posts, change or delete visible posts, send social posts. |
-| `docs`    | Read the docs and tables of the team, and together with `write` write, move, delete and comment on them.       |
+| Scope     | What it allows                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `read`    | See posts, the calendar, the plan, projects and tasks, files, numbers and activity that the member can see.         |
+| `write`   | Create and change drafts, ideas, projects, tasks, writing skills and files. Nothing of this is visible on the site. |
+| `publish` | Change what the public sees: show, schedule and hide posts, change or delete visible posts, send social posts.      |
+| `docs`    | Read the docs and tables of the team, and together with `write` write, move, delete and comment on them.            |
 
 A tool never reaches a doc that a member keeps for themselves, also not with a token of that member. The text from before
 a tool's change stays in the doc's versions, and a deleted doc can be brought back for 30 days. Nobody gives `docs` by
@@ -715,7 +715,7 @@ Blog and social posts with a day, in time order: scheduled, waiting, published a
 | `app` (optional) | string | Only this app. |
 | `network` (optional) | `x`, `linkedin`, `bluesky`, `facebook`, `instagram`, `threads`, `youtube` | Only social posts to this network. |
 | `status` (optional) | `scheduled`, `published`, `waiting`, `failed` | Only posts in this state. |
-| `also` (optional) | list of `rows` | What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out. |
+| `also` (optional) | list of `rows`, `tasks` | What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out. tasks: the tasks of projects on the day they are due, at most 1,000. A filter for a network or a state leaves them out. |
 | `limit` (optional) | number | How many items, at most 100. |
 | `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
 
@@ -1341,6 +1341,247 @@ Puts the rows of a table on their days in the Calendar of the Studio, next to th
 | --- | --- | --- |
 | `id` | string | The table's ID. It is the ID of its doc. |
 | `column` | string or null | The column with the days, by its name or its ID. null: takes them out. |
+
+### Projects and tasks
+
+#### `list_projects`
+
+`GET /api/v1/projects`, scope `read`, permission `marketing.tasks`.
+
+The projects of the team with how many of their tasks are done and late, by name. Without archived, only the active ones.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `archived` (optional) | boolean | true: the archived ones instead. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `find_tasks`
+
+`GET /api/v1/task-search`, scope `read`, permission `marketing.tasks`.
+
+Projects with these words in their name, and tasks with them in their name or text, the open ones first and what was changed last first. Without words: what was changed last.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `words` (optional) | string | The words to look for. |
+| `limit` (optional) | number | How many of each at most. 20 without it. |
+
+#### `get_project`
+
+`GET /api/v1/projects/{id}`, scope `read`, permission `marketing.tasks`.
+
+One project with its states in their order and the people who can be given its tasks. list_project_tasks has the tasks.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the project. |
+
+#### `create_project`
+
+`POST /api/v1/projects`, scope `write`, permission `marketing.manage`.
+
+Creates a project for a client or a goal. It begins with a set of states, or with names of your own.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The project's name: the client, or what it is for. |
+| `app` (optional) | string or null | The app it belongs to, or null for the whole team. Members limited to other apps do not see it. |
+| `states` (optional) | `simple`, `client`, `software` or list of string | simple: To do, In work, Done. client: To do, In work, With the client, Done. software: Ideas, Next, In work, Testing, Done. Or a list of names, the last one for what is done. Without it: simple. |
+
+#### `update_project`
+
+`PATCH /api/v1/projects/{id}`, scope `write`, permission `marketing.manage`. It removes or replaces something.
+
+Changes a project's name, app or states, and leaves what is not sent. States are sent as a whole, in their new order. Tasks of a state that is left out move to the one before it.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the project. |
+| `revision` | string | The revision from the last read. A newer item is not overwritten. |
+| `name` (optional) | string | The project's name: the client, or what it is for. |
+| `app` (optional) | string or null | The app it belongs to, or null for the whole team. It decides who sees the project. |
+| `states` (optional) | list of object | All states in their new order. The last one stays the one for what is done. |
+
+#### `archive_project`
+
+`PUT /api/v1/projects/{id}/archived`, scope `write`, permission `marketing.manage`.
+
+Puts a finished project away. Its open tasks leave the lists of everybody and come back with it. Nothing is deleted.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the project. |
+| `archived` | boolean | false: brings it back. |
+
+#### `list_my_tasks`
+
+`GET /api/v1/my-tasks`, scope `read`, permission `marketing.tasks`.
+
+The open tasks of this member from every active project, by their day. A task that waits for another one is left out until two days before its own day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `waiting` (optional) | boolean | true: also those that wait for another task. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `list_project_tasks`
+
+`GET /api/v1/projects/{projectId}/tasks`, scope `read`, permission `marketing.tasks`.
+
+The tasks of a project, the open ones first and by their day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `projectId` | string | The ID of the project. |
+| `done` (optional) | boolean | true: only what is done. false: only what is open. |
+| `person` (optional) | string or `nobody` | Only the tasks of the member with this ID, or nobody for those without a person. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `get_task`
+
+`GET /api/v1/tasks/{id}`, scope `read`, permission `marketing.tasks`.
+
+One task with its text, parts, files and comments, and who changed its state, person or day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+
+#### `create_task`
+
+`POST /api/v1/projects/{projectId}/tasks`, scope `write`, permission `marketing.tasks`.
+
+Creates a task in a project. Without a state it stands in the first one. Look for the project and its people first.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `projectId` | string | The ID of the project. |
+| `name` | string | What has to be done, in a few words. |
+| `stateId` (optional) | string | The ID of the state it starts in, from get_project. |
+| `personId` (optional) | string or null | The ID of who does it, from the people in get_project, or null for nobody. They are told. |
+| `dueOn` (optional) | string or null | The day it is due, for example 2027-01-31, or null. |
+| `startsOn` (optional) | string or null | The day it starts, for example 2027-01-31, or null. |
+| `priority` (optional) | `urgent`, `high`, `low` or null | null: normal. |
+| `plannedHours` (optional) | number or null | How many hours it should take, for example 1.5, or null. |
+| `note` (optional) | string | What is to do, as plain text. Addresses in it become links. |
+| `parts` (optional) | list of string | The names of its parts, each to be ticked on its own. |
+| `waitsFor` (optional) | string or null | The ID of another task of the same project that has to be done first, or null. |
+| `repeat` (optional) | object or null | Makes the next one when it is done, due one interval after this one. It needs a day. null: once. |
+| `fileIds` (optional) | list of string | IDs of files from Files that belong to it. |
+
+#### `update_task`
+
+`PATCH /api/v1/tasks/{id}`, scope `write`, permission `marketing.tasks`. It removes or replaces something.
+
+Changes the fields of a task that are sent, and leaves the others. done: true finishes it, and makes the next one of a task that comes again.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `revision` | string | The revision from the last read. A newer item is not overwritten. |
+| `name` (optional) | string | What has to be done, in a few words. |
+| `done` (optional) | boolean | true: it is done and moves to the last state. false: it is open again. |
+| `stateId` (optional) | string | The ID of the state to move it to, from get_task. |
+| `personId` (optional) | string or null | The ID of who does it, from the people in get_project, or null for nobody. They are told. |
+| `dueOn` (optional) | string or null | The day it is due, for example 2027-01-31, or null. |
+| `startsOn` (optional) | string or null | The day it starts, for example 2027-01-31, or null. |
+| `priority` (optional) | `urgent`, `high`, `low` or null | null: normal. |
+| `plannedHours` (optional) | number or null | How many hours it should take, for example 1.5, or null. |
+| `note` (optional) | string | The whole new text of what is to do. |
+| `waitsFor` (optional) | string or null | The ID of another task of the same project that has to be done first, or null. |
+| `repeat` (optional) | object or null | Makes the next one when it is done, due one interval after this one. It needs a day. null: once. |
+| `fileIds` (optional) | list of string | All files that belong to it from now on. |
+
+#### `delete_task`
+
+`DELETE /api/v1/tasks/{id}`, scope `write`, permission `marketing.tasks`. It removes or replaces something.
+
+Deletes a task with its parts and comments. undelete_task brings it back for 30 days.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+
+#### `list_deleted_tasks`
+
+`GET /api/v1/projects/{projectId}/deleted-tasks`, scope `read`, permission `marketing.tasks`.
+
+What was deleted from a project in the last 30 days, newest first.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `projectId` | string | The ID of the project. |
+
+#### `undelete_task`
+
+`POST /api/v1/projects/{projectId}/deleted-tasks/{id}/undelete`, scope `write`, permission `marketing.tasks`.
+
+Brings a deleted task back with its parts and comments, in the state it stood in.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `projectId` | string | The ID of the project. |
+| `id` | string | The ID of the task. |
+
+#### `add_task_parts`
+
+`POST /api/v1/tasks/{id}/parts`, scope `write`, permission `marketing.tasks`.
+
+Adds parts at the end of a task, each to be ticked on its own. Send all of them in one call.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `parts` | list of string | The names of the new parts. |
+
+#### `change_task_part`
+
+`PATCH /api/v1/tasks/{id}/parts/{partId}`, scope `write`, permission `marketing.tasks`.
+
+Ticks a part of a task, opens it again, or gives it another name.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `partId` | string | The part's ID, from get_task. |
+| `done` (optional) | boolean | true: ticks it. false: opens it again. |
+| `name` (optional) | string | Its new name. |
+
+#### `delete_task_part`
+
+`DELETE /api/v1/tasks/{id}/parts/{partId}`, scope `write`, permission `marketing.tasks`. It removes or replaces something.
+
+Deletes a part of a task for good.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `partId` | string | The ID of the part. |
+
+#### `comment_on_task`
+
+`POST /api/v1/tasks/{id}/comments`, scope `write`, permission `marketing.tasks`.
+
+Writes a comment on a task. The person of the task is told, and everybody named in it with @ and their name.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `text` | string | The comment, as plain text. |
+
+#### `delete_task_comment`
+
+`DELETE /api/v1/tasks/{id}/comments/{commentId}`, scope `write`, permission `marketing.tasks`. It removes or replaces something.
+
+Deletes a comment this member wrote on a task.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the task. |
+| `commentId` | string | The ID of the comment. |
 
 ### Accounts
 

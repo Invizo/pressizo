@@ -50,6 +50,7 @@ describe("role preview", () => {
       "blog.write",
       "blog.upload",
       "social.draft",
+      "marketing.tasks",
       "marketing.docs",
       "ai.use",
     ]);

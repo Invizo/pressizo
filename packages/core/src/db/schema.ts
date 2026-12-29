@@ -67,11 +67,11 @@ export const members = pgTable(
     status: memberStatus("status").notNull().default("active"),
     /** light, dark or system; null until the member chooses (the browser's own choice applies). */
     theme: text("theme"),
-    /** What this member switched off in the Calendar (calendar/extras.ts). Posts are always there. */
+    /** What this member does not see in the Calendar (calendar/extras.ts): tasks, until they switch them on. */
     calendarHides: text("calendar_hides")
       .array()
       .notNull()
-      .default(sql`'{}'::text[]`),
+      .default(sql`'{tasks}'::text[]`),
     lastSignInAt: at("last_sign_in_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1491,4 +1491,142 @@ export const backupCopies = pgTable(
     uniqueIndex("backup_copies_execution_storage_key").on(t.executionId, t.storageId),
     index("backup_copies_storage_idx").on(t.storageId),
   ],
+);
+
+// Work: projects and tasks
+
+/** Work for a client or for the team itself. Never deleted, only put away. */
+export const projects = pgTable("projects", {
+  id: id(),
+  name: text("name").notNull(),
+  /** null: for the whole team. */
+  appSlug: text("app_slug").references(() => apps.slug),
+  /** Counts the changes of its name, app and states. */
+  revision: integer("revision").notNull().default(1),
+  archivedAt: at("archived_at"),
+  createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** The states of a project in their order. The last one is always the one for what is done. */
+export const projectStates = pgTable(
+  "project_states",
+  {
+    id: id(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    done: boolean("done").notNull().default(false),
+  },
+  (t) => [
+    index("project_states_project_idx").on(t.projectId, t.position),
+    uniqueIndex("project_states_done_idx")
+      .on(t.projectId)
+      .where(sql`${t.done}`),
+  ],
+);
+
+/**
+ * Every task of the Studio, whatever it belongs to. `doneAt` says that it is done for each kind, so lists of tasks need
+ * to know nothing about states.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    stateId: uuid("state_id").references(() => projectStates.id),
+    name: text("name").notNull(),
+    note: text("note").notNull().default(""),
+    personId: uuid("person_id").references(() => members.id, { onDelete: "set null" }),
+    startsOn: date("starts_on", { mode: "string" }),
+    dueOn: date("due_on", { mode: "string" }),
+    /** null: neither more nor less than others. */
+    priority: text("priority").$type<"urgent" | "high" | "low">(),
+    plannedMinutes: integer("planned_minutes"),
+    /** Another task of the same project. */
+    waitsFor: uuid("waits_for").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    /** Comes again after so many of `repeatUnit`; both or neither. */
+    repeatEvery: integer("repeat_every"),
+    repeatUnit: text("repeat_unit").$type<"day" | "week" | "month">(),
+    /** The day of the month it is meant for, so what fell on 28 February is due on 31 March again. */
+    repeatDay: integer("repeat_day"),
+    /** The task it came again from. */
+    madeFrom: uuid("made_from").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    mediaIds: uuid("media_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** Counts the changes of its fields and parts. */
+    revision: integer("revision").notNull().default(1),
+    doneAt: at("done_at"),
+    doneBy: uuid("done_by").references(() => members.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: at("deleted_at"),
+  },
+  (t) => [
+    index("tasks_project_idx").on(t.projectId),
+    index("tasks_state_idx").on(t.stateId),
+    index("tasks_person_idx")
+      .on(t.personId)
+      .where(sql`${t.doneAt} is null and ${t.deletedAt} is null`),
+    index("tasks_waits_idx").on(t.waitsFor),
+    index("tasks_due_idx").on(t.dueOn),
+    index("tasks_media_idx").using("gin", t.mediaIds),
+    uniqueIndex("tasks_made_from_idx")
+      .on(t.madeFrom)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+export const taskParts = pgTable(
+  "task_parts",
+  {
+    id: id(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    done: boolean("done").notNull().default(false),
+  },
+  (t) => [index("task_parts_task_idx").on(t.taskId, t.position)],
+);
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: id(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("task_comments_task_idx").on(t.taskId, t.createdAt)],
+);
+
+/** Who changed what: the name of a state, the number of a member, or a day, as `kind` says. */
+export const taskEvents = pgTable(
+  "task_events",
+  {
+    id: id(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    kind: text("kind").$type<"made" | "state" | "person" | "due" | "restored">().notNull(),
+    before: text("before"),
+    after: text("after"),
+    /** The connected tool it came through, or the assistant. */
+    via: text("via"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("task_events_task_idx").on(t.taskId, t.createdAt)],
 );

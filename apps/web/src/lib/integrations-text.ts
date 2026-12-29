@@ -181,6 +181,7 @@ export const integrationsText = {
     skills: "Writing skills",
     accounts: "Connected accounts",
     keys: "Website keys",
+    projects: "Projects, archived ones too",
   },
   appsHelp: "A new app starts with blog and social off. Turn on what each app uses.",
   appsReadOnly: "You can see these switches but not change them.",

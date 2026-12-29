@@ -45,8 +45,8 @@ describe("migration 0006: role scope and the two new permissions", () => {
     (await temp.sql<{ permissions: string[] }[]>`select permissions from roles where name = ${name}`)[0]!
       .permissions;
 
-  // From further down: Owner and Admin get workspace.tools (0016), they and Editor blog.categories (0029), and 0034
-  // brings the docs.
+  // From further down: Owner and Admin get workspace.tools (0016), they and Editor blog.categories (0029), 0034 brings
+  // the docs and 0040 the tasks.
   it("keeps the edits already made to each role and adds only the two permissions", async () => {
     expect(await permissionsOf("Editor")).toEqual([
       "blog.view",
@@ -54,6 +54,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "ai.use",
       "blog.categories",
       "marketing.docs",
+      "marketing.tasks",
     ]);
     expect(await permissionsOf("Writer")).toEqual([
       "blog.view",
@@ -62,8 +63,14 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "social.draft",
       "ai.use",
       "marketing.docs",
+      "marketing.tasks",
     ]);
-    expect(await permissionsOf("Social manager")).toEqual(["social.draft", "ai.use", "marketing.docs"]);
+    expect(await permissionsOf("Social manager")).toEqual([
+      "social.draft",
+      "ai.use",
+      "marketing.docs",
+      "marketing.tasks",
+    ]);
     expect(await permissionsOf("Admin")).toEqual([
       "blog.view",
       "workspace.roles",
@@ -72,6 +79,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "blog.categories",
       "marketing.docs",
       "marketing.manage",
+      "marketing.tasks",
     ]);
     expect(await permissionsOf("Owner")).toEqual([
       "blog.view",
@@ -82,6 +90,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "blog.categories",
       "marketing.docs",
       "marketing.manage",
+      "marketing.tasks",
     ]);
   });
 
@@ -193,6 +202,37 @@ describe("migration 0034: permissions for docs", () => {
       ).map((r) => r.name);
     expect(await holders("marketing.docs")).toEqual(["Admin", "Editor", "Owner", "Social manager", "Writer"]);
     expect(await holders("marketing.manage")).toEqual(["Admin", "Owner"]);
+  });
+});
+
+/** Migration 0040 on a Studio in use, with a member who switched something off in the Calendar before. */
+describe("migration 0040: tasks", () => {
+  let temp: TempDatabase;
+  beforeAll(async () => {
+    temp = await createTempDatabase();
+    await migrateUpTo(temp, 39);
+    await temp.sql.unsafe(`
+      insert into roles (built_in_key, name, permissions) values
+        ('owner', 'Owner', '{blog.view}'), ('writer', 'Writer', '{blog.view}'), ('viewer', 'Viewer', '{blog.view}')`);
+    await temp.sql.unsafe(
+      `insert into roles (name, permissions) values ('Made by hand', '{marketing.docs}')`,
+    );
+    await temp.sql.unsafe(`
+      insert into members (email, role_id, calendar_hides)
+      select email, id, hides::text[] from roles, (values ('a@example.com', '{rows}'), ('b@example.com', '{}')) as v (email, hides)
+      where name = 'Writer'`);
+    await runMigrations(temp.url);
+  });
+  afterAll(async () => temp?.drop());
+
+  it("lets the starting roles work on tasks, and shows them in nobody's Calendar by itself", async () => {
+    const holders = await temp.sql<{ name: string }[]>`
+      select name from roles where 'marketing.tasks' = any(permissions) order by name`;
+    expect(holders.map((r) => r.name)).toEqual(["Owner", "Writer"]);
+    await temp.sql`insert into members (email, role_id) select 'c@example.com', id from roles where name = 'Writer'`;
+    const hides = await temp.sql<{ calendar_hides: string[] }[]>`
+      select calendar_hides from members order by email`;
+    expect(hides.map((m) => m.calendar_hides)).toEqual([["rows", "tasks"], ["tasks"], ["tasks"]]);
   });
 });
 

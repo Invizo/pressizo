@@ -6,7 +6,7 @@ import type { MediaView } from "@studio/core/media/http";
 import type { Found } from "@studio/core/search/search";
 import { Button, Dialog, DialogContent, Field, Input, LoadingState, Select } from "@studio/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { docCall } from "../../../lib/docs-api";
+import { docCall, isPost } from "../../../lib/docs-api";
 import { docsText as t } from "../../../lib/docs-text";
 import { uploadImage } from "../../../lib/upload-image";
 import { DocSign, titleIn } from "../doc-sign";
@@ -266,14 +266,12 @@ export function PickDialog({
     async (q) => {
       if (what === "post") {
         const list = await read<{ found: Found[] }>(`/api/search?q=${encodeURIComponent(q)}`);
-        return (list?.found ?? [])
-          .filter((f) => f.kind !== "doc")
-          .map((f) => ({
-            key: f.id,
-            title: f.title || t.post.untitled,
-            about: f.kind === "blog" ? p.blog : p.social,
-            choose: () => onPost(f.kind as "blog" | "social", f.id),
-          }));
+        return (list?.found ?? []).filter(isPost).map((f) => ({
+          key: f.id,
+          title: f.title || t.post.untitled,
+          about: f.kind === "blog" ? p.blog : p.social,
+          choose: () => onPost(f.kind as "blog" | "social", f.id),
+        }));
       }
       const answer = q
         ? await docCall<{ found: FoundDoc[] }>(`?q=${encodeURIComponent(q)}`, csrfToken)

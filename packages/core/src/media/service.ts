@@ -14,13 +14,15 @@ import {
 } from "drizzle-orm";
 import sharp from "sharp";
 import type { Db } from "../db/client";
-import { docs, media, posts, socialPosts } from "../db/schema";
+import { docs, media, posts, projects, socialPosts, tasks } from "../db/schema";
 import { mayWriteDocs, readableDocs } from "../docs/access";
 import { record } from "../activity/record";
 import { knownApps, lockApp } from "../apps/lock";
 import { inAppScope, type GuardSession } from "../rbac/authorize";
 import { scopeCondition } from "../rbac/scope";
 import { openSocialPosts } from "../rbac/social-posts";
+import { mayWorkOnTasks, myProjects } from "../work/access";
+import { taskLink } from "../work/link";
 import {
   DESCRIPTION_MAX,
   FETCH_LINK_SECONDS,
@@ -285,7 +287,7 @@ export async function getMedia(db: Db, session: GuardSession, id: string): Promi
 }
 
 export type UsageItem = {
-  kind: "post" | "social" | "doc";
+  kind: "post" | "social" | "doc" | "task";
   id: string;
   label: string;
   status: string;
@@ -296,7 +298,7 @@ export type Usage = { items: UsageItem[]; blocking: UsageItem[] };
 const POST_BLOCKING = new Set(["visible", "scheduled"]);
 const SOCIAL_BLOCKING = new Set(["queued", "publishing"]);
 
-/** Where a file is used: blog posts (cover or image in the text), social posts and docs. */
+/** Where a file is used: blog posts (cover or image in the text), social posts, docs and tasks. */
 export async function mediaUsage(db: Db, row: MediaRow): Promise<Usage> {
   const items: UsageItem[] = [];
   if (row.mimeType.startsWith("image/")) {
@@ -343,15 +345,23 @@ export async function mediaUsage(db: Db, row: MediaRow): Promise<Usage> {
     .where(and(isNull(docs.deletedAt), sql`${docs.mediaIds} @> ARRAY[${row.id}]::uuid[]`));
   for (const d of inDocs)
     items.push({ kind: "doc", id: d.id, label: d.title || "Untitled", status: "doc", href: `/docs/${d.id}` });
-  // A doc shows a gap where the picture was, and readers of the site see nothing of it.
+  const inTasks = await db
+    .select({ id: tasks.id, name: tasks.name, projectId: tasks.projectId })
+    .from(tasks)
+    .where(and(isNull(tasks.deletedAt), sql`${tasks.mediaIds} @> ARRAY[${row.id}]::uuid[]`));
+  for (const t of inTasks)
+    items.push({ kind: "task", id: t.id, label: t.name, status: "task", href: taskLink(t.projectId!, t.id) });
+  // A doc shows a gap where the picture was and a task says that a file is gone. Readers of the site see nothing of it.
   const blocking = items.filter(
-    (i) => i.kind !== "doc" && (i.kind === "post" ? POST_BLOCKING : SOCIAL_BLOCKING).has(i.status),
+    (i) =>
+      (i.kind === "post" && POST_BLOCKING.has(i.status)) ||
+      (i.kind === "social" && SOCIAL_BLOCKING.has(i.status)),
   );
   return { items, blocking };
 }
 
 export type VisibleUsage = Usage & {
-  /** Further places that use the file: in apps this member does not reach, or in docs they may not open. */
+  /** Further places that use the file: in apps this member does not reach, or in docs or tasks they may not open. */
   elsewhere: number;
 };
 
@@ -378,8 +388,16 @@ export async function usageFor(db: Db, session: GuardSession, usage: Usage): Pro
           .select({ id: docs.id })
           .from(docs)
           .where(and(inArray(docs.id, ids("doc")), readableDocs(session)));
+  const openTasks =
+    ids("task").length === 0 || !mayWorkOnTasks(session)
+      ? []
+      : await db
+          .select({ id: tasks.id })
+          .from(tasks)
+          .innerJoin(projects, eq(projects.id, tasks.projectId))
+          .where(and(inArray(tasks.id, ids("task")), myProjects(session)));
   const seen = new Set([
-    ...[...inApps, ...open].map((r) => r.id),
+    ...[...inApps, ...open, ...openTasks].map((r) => r.id),
     ...(scope === null ? ids("social") : await openSocialPosts(db, session, ids("social"))),
   ]);
   const items = usage.items.filter((i) => seen.has(i.id));

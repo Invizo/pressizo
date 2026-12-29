@@ -1,7 +1,8 @@
 import type { Column } from "@studio/core/docs/table/columns";
 import type { CellNames, TableRow } from "@studio/core/docs/table/rows";
 import { describe, expect, it } from "vitest";
-import { byGroup, cellWords, dayLabel, nextSpot, numberLabel, siteLabel } from "./look";
+import { dayLabel } from "../day-label";
+import { byGroup, cellWords, nextSpot, numberLabel, siteLabel } from "./look";
 
 const blog = "blog:5f0c2f7e-8d7b-4a55-9a4b-0d4f3c1a2b3c";
 const names: CellNames = {

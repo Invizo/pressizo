@@ -131,14 +131,23 @@ describe("a member's own settings, for the assistant", () => {
     expect((await viewer.ok("get_my_account")).theme).toBe("dark");
     expect((await writer.ok("get_my_account")).theme).toBe("system");
 
-    expect((await viewer.ok("get_my_account")).calendar).toEqual({ tableRows: true });
-    expect(await viewer.card("set_my_calendar", { tableRows: false })).toMatchObject({
+    // Tasks stand there once somebody wants them.
+    expect((await viewer.ok("get_my_account")).calendar).toEqual({ tableRows: true, tasks: false });
+    expect(await viewer.card("set_my_calendar", { tableRows: false, tasks: true })).toMatchObject({
       link: "/calendar",
-      fields: [{ label: "Rows of tables in the Calendar", before: "On", after: "Off" }],
+      fields: [
+        { label: "Rows of tables in the Calendar", before: "On", after: "Off" },
+        { label: "Tasks in the Calendar", before: "Off", after: "On" },
+      ],
     });
-    await viewer.ok("set_my_calendar", { tableRows: false });
-    expect((await viewer.ok("get_my_account")).calendar).toEqual({ tableRows: false });
-    expect((await writer.ok("get_my_account")).calendar).toEqual({ tableRows: true });
+    expect((await viewer.ok("set_my_calendar", { tableRows: false })).message).toBe(
+      "Your Calendar shows only posts.",
+    );
+    expect((await viewer.ok("set_my_calendar", { tasks: true })).message).toBe(
+      "Your Calendar shows posts, and also tasks.",
+    );
+    expect((await viewer.ok("get_my_account")).calendar).toEqual({ tableRows: false, tasks: true });
+    expect((await writer.ok("get_my_account")).calendar).toEqual({ tableRows: true, tasks: false });
     expect((await viewer.ok("set_my_name", { name: "Vera" })).message).toBe("Your name is Vera.");
   });
 

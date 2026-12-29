@@ -286,8 +286,11 @@ describe("what a tool may do", () => {
     const posts = await caller((await token()).token);
     for (const rule of [READ_DOC, WRITE_DOC])
       expect(mayRun(posts, rule)).toMatchObject({ code: "insufficient_scope", scope: "docs" });
-    for (const p of ["marketing.docs", "marketing.manage"])
-      expect(posts.session.role.permissions).not.toContain(p);
+    expect(posts.session.role.permissions).not.toContain("marketing.docs");
+    // Projects and tasks come with the scopes to read and write, as the content plan does.
+    expect(posts.session.role.permissions).toEqual(
+      expect.arrayContaining(["marketing.tasks", "marketing.manage"]),
+    );
     const reads = await caller((await token(fx.ownerId, ["docs"])).token);
     expect(mayRun(reads, READ_DOC)).toBeNull();
     expect(mayRun(reads, READ)).toMatchObject({ code: "insufficient_scope", scope: "read" });

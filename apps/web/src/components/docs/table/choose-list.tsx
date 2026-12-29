@@ -15,7 +15,7 @@ import {
   CommandList,
 } from "@studio/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { docCall } from "../../../lib/docs-api";
+import { docCall, isPost } from "../../../lib/docs-api";
 import { docPeopleOnce } from "../../../lib/docs-people";
 import { docsText } from "../../../lib/docs-text";
 import { tablesText as t } from "../../../lib/tables-text";
@@ -261,7 +261,7 @@ function PostList(props: ListProps) {
   const found = useAsked<Found>(words, async (q) => {
     const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`).catch(() => null);
     const list = res?.ok ? ((await res.json()) as { found: Found[] }).found : [];
-    return list.filter((f) => f.kind !== "doc");
+    return list.filter(isPost);
   });
   const empty =
     found === null ? docsText.mention.loading : words.trim() ? t.cell.noPost : docsText.pick.emptyPost;

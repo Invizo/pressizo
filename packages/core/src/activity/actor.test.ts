@@ -50,6 +50,8 @@ const STUDIO = words(`
   skill.created skill.updated skill.deleted
   doc.created doc.changed doc.moved doc.kept_private doc.shared doc.locked doc.unlocked doc.deleted doc.restored
   doc.version_restored doc.column_deleted doc.column_turned doc.column_restored doc.template_saved doc.template_deleted doc.to_post
+  project.created project.changed project.archived project.unarchived
+  task.created task.done task.deleted task.restored
   tools.settings_changed tools.token_created tools.token_first_used tools.token_revoked tools.app_connected
   tools.app_first_used tools.app_ended
   tools.connection_created tools.connection_changed tools.connection_paused tools.connection_resumed

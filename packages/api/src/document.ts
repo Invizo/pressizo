@@ -13,6 +13,7 @@ const HEADINGS: Partial<Record<Area, string>> = {
   plan: "Ideas and writing skills",
   docs: "Docs",
   tables: "Tables in Docs",
+  tasks: "Projects and tasks",
   accounts: "Accounts",
   files: "Files",
 };

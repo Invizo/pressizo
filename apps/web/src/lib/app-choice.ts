@@ -8,6 +8,7 @@ const FOLLOW = new Set([
   "/categories",
   "/calendar",
   "/plan",
+  "/tasks/projects",
   "/api-and-mcp",
   "/api-and-mcp/website",
 ]);

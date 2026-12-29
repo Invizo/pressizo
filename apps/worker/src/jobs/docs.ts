@@ -1,5 +1,6 @@
 import { cleanUpDocs } from "@studio/core/docs/cleanup";
 import { keepQuietVersions } from "@studio/core/docs/versions";
+import { cleanUpTasks } from "@studio/core/work/cleanup";
 import { logger } from "@studio/core/logging/logger";
 import type { JobContext, JobModule } from "./types";
 
@@ -27,7 +28,8 @@ export function docJobs(): JobModule[] {
       skip,
       async handle(ctx) {
         const report = await cleanUpDocs(db(ctx)!, new Date());
-        logger().info({ event: "docs.cleaned_up", ...report }, "old docs cleaned up");
+        const tasks = await cleanUpTasks(db(ctx)!, new Date());
+        logger().info({ event: "docs.cleaned_up", ...report, tasks }, "old docs and tasks cleaned up");
       },
     },
   ];

@@ -19,7 +19,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { filesText as t } from "../../lib/files-text";
 
-type UsageItem = { kind: "post" | "social" | "doc"; id: string; label: string; status: string; href: string };
+type UsageItem = {
+  kind: "post" | "social" | "doc" | "task";
+  id: string;
+  label: string;
+  status: string;
+  href: string;
+};
 type Detail = {
   media: MediaView;
   usage: UsageItem[];
@@ -127,7 +133,7 @@ function DetailsBody({
     );
   }
   const m = detail.media;
-  const docs = detail.usage.filter((u) => u.kind === "doc").length;
+  const uses = (kind: UsageItem["kind"]) => detail.usage.filter((u) => u.kind === kind).length;
   const overBlog = m.kind === "image" && m.mimeType !== "image/svg+xml" && m.sizeBytes > BLOG_MAX;
 
   async function saveDescription() {
@@ -267,8 +273,8 @@ function DetailsBody({
                   {u.label}
                 </a>
                 <Badge>
-                  {u.kind === "doc"
-                    ? t.inDoc
+                  {u.kind === "doc" || u.kind === "task"
+                    ? t.inKind[u.kind]
                     : u.kind === "post"
                       ? `Blog post, ${u.status.replace("_", " ")}`
                       : `Social post, ${u.status.replace("_", " ")}`}
@@ -381,7 +387,7 @@ function DetailsBody({
       {confirming ? (
         <div className="grid gap-2 rounded-md bg-surface-2 p-3" role="group" aria-label={t.deleteTitle}>
           <p className="text-sm font-medium">{t.deleteTitle}</p>
-          <p className="text-sm text-text-2">{t.deleteBody(m.fileName, docs)}</p>
+          <p className="text-sm text-text-2">{t.deleteBody(m.fileName, uses("doc"), uses("task"))}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setConfirming(false)}>{t.cancel}</Button>
             <Button variant="critical" onClick={() => void remove()} disabled={busy === "delete"}>

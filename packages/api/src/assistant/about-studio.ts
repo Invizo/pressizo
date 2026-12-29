@@ -194,6 +194,7 @@ export const STUDIO_LABELS: Record<string, string> = {
   storage: "Posts are kept",
   storageIds: "Storages",
   tableRows: "Rows of tables in the Calendar",
+  tasks: "Tasks in the Calendar",
   theme: "Theme",
   timeZone: "Time zone",
   timeoutSeconds: "Stopped after",

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { apps, posts, socialPosts } from "../db/schema";
 import { createDoc } from "../docs/docs";
 import type { GuardSession } from "../rbac/authorize";
+import { createProject } from "../work/projects";
+import { createTask } from "../work/tasks";
 import type { Permission } from "../rbac/permissions";
 import { createAuthFixture, type AuthFixture } from "../testing/auth-fixture";
 import { searchStudio } from "./search";
@@ -46,6 +48,19 @@ it("finds docs and posts, each with the rights of the member", async () => {
   expect(await titles(ben, "shelf")).toEqual(["doc: Shelf plan", "blog: Shelf news"]);
   expect(await titles(member(ben.member.id, null, ["marketing.docs"]), "shelf")).toEqual(["doc: Shelf plan"]);
   expect(await titles(member(ben.member.id, null, ["ai.use"]), "shelf")).toEqual([]);
+});
+
+it("finds projects and tasks of their apps", async () => {
+  const lead = member(fx.ownerId, null, ["marketing.tasks", "marketing.manage"]);
+  const near = member(ben.member.id, ["gridora"], ["marketing.tasks"]);
+  for (const appSlug of ["gridora", "stackly"]) {
+    const made = await createProject(fx.db, lead, { name: `Garage ${appSlug}`, appSlug });
+    if (!made.ok) throw new Error(made.message);
+    const input = { projectId: made.id, name: `Paint it for ${appSlug}`, note: "The garage door" };
+    await createTask(fx.db, lead, input, { today: "2027-01-01" });
+  }
+  expect(await titles(near, "garage")).toEqual(["project: Garage gridora", "task: Paint it for gridora"]);
+  expect(await titles(member(ben.member.id, null, ["marketing.docs"]), "garage")).toEqual([]);
 });
 
 it("treats signs as text, and offers what changed last without words", async () => {

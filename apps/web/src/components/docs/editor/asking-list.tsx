@@ -8,6 +8,7 @@ import { cn, useToast } from "@studio/ui";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isPost } from "../../../lib/docs-api";
 import { docPeopleOnce } from "../../../lib/docs-people";
 import { addItems, matching, type AddKind } from "../../../lib/docs-editor/add-list";
 import { daysFor } from "../../../lib/docs-editor/days";
@@ -82,7 +83,7 @@ function MentionList({ editor, keys, asking }: { editor: Editor; keys: AskingKey
     const timer = setTimeout(async () => {
       const res = await fetch(`/api/search?q=${encodeURIComponent(typed)}`).catch(() => null);
       const found = res?.ok ? ((await res.json()) as { found: Found[] }).found : [];
-      if (!stale) setPosts(found.filter((f) => f.kind !== "doc"));
+      if (!stale) setPosts(found.filter(isPost));
     }, 200);
     return () => {
       stale = true;

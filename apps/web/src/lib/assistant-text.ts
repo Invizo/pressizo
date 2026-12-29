@@ -37,13 +37,15 @@ export const assistantText = {
   textTooLong: (name: string, max: number) =>
     `${name} is too long. Attached texts can have ${max.toLocaleString("en-US")} characters together.`,
   uploadFailed: (name: string) => `${name} could not be uploaded. Check your connection and try again.`,
-  mention: "Mention a post or a doc",
-  mentions: "Posts and docs to mention",
+  mention: "Mention a post, a doc or a task",
+  mentions: "What you can mention",
   mentionBlog: "Blog post",
   mentionSocial: "Social post",
   mentionDoc: "Doc",
+  mentionProject: "Project",
+  mentionTask: "Task",
   mentionNone: "Nothing matches.",
-  mentionLoading: "Looking for posts and docs",
+  mentionLoading: "Looking for what matches",
   sees: (provider: string) =>
     `${provider} gets this chat and what the assistant reads in the Studio, with your own key.`,
   modelNeeded: "Choose a model first. It writes the answers, with your own key.",

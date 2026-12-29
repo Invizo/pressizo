@@ -47,6 +47,8 @@
 - **Docs and tables** for plans, briefs, notes and lists: docs inside docs, several people writing at once, blocks that
   show a post or an idea as it is now, and tables you can also see as a board, a calendar or a list:
   [docs/marketing.md](docs/marketing.md).
+- **Projects and tasks** with states of your own, as a list, a board or a timeline. A task can wait for another one or
+  come again, and everybody has their own list: [docs/work.md](docs/work.md).
 - **Team**: invites and accounts you approve, sign-in with a password or an email code, roles you can edit, an
   activity log.
 - **Writing help and covers with AI**: optional, with each person's own key for the provider they choose.
@@ -123,6 +125,7 @@ pnpm studio:recovery-code
 | [Backups](docs/backup-restore.md)        | Saving everything and bringing it back                  |
 | [API and MCP](docs/api-and-mcp.md)       | Scripts and assistants                                  |
 | [Docs](docs/marketing.md)                | Who sees a doc, its limits, and writing together        |
+| [Tasks](docs/work.md)                    | Who sees a project, and what the Studio does by itself  |
 
 ## Where things are
 

@@ -273,6 +273,24 @@ const ROUTES: Record<string, Need> = {
       [`${method} /api/content/v1/[...path]`, "public"],
     ]),
   ),
+  "GET /api/work/people": "marketing.tasks",
+  "GET /api/work/projects": "marketing.tasks",
+  "POST /api/work/projects": "marketing.manage",
+  "GET /api/work/projects/[id]": "marketing.tasks",
+  "PATCH /api/work/projects/[id]": "marketing.manage",
+  "POST /api/work/projects/[id]/archive": "marketing.manage",
+  "GET /api/work/projects/[id]/deleted": "marketing.tasks",
+  "GET /api/work/tasks": "marketing.tasks",
+  "POST /api/work/tasks": "marketing.tasks",
+  "GET /api/work/tasks/[id]": "marketing.tasks",
+  "PATCH /api/work/tasks/[id]": "marketing.tasks",
+  "DELETE /api/work/tasks/[id]": "marketing.tasks",
+  "POST /api/work/tasks/[id]/restore": "marketing.tasks",
+  "POST /api/work/tasks/[id]/parts": "marketing.tasks",
+  "PATCH /api/work/tasks/[id]/parts/[partId]": "marketing.tasks",
+  "DELETE /api/work/tasks/[id]/parts/[partId]": "marketing.tasks",
+  "POST /api/work/tasks/[id]/comments": "marketing.tasks",
+  "DELETE /api/work/tasks/[id]/comments/[commentId]": "marketing.tasks",
 };
 
 function needOf(place: string): Need {
@@ -331,7 +349,7 @@ const concrete = (route: string) =>
   route
     .replace("[[...path]]", "posts")
     .replace("[id]", SESSION_ID)
-    .replace(/\[(commentId|versionId)\]/, SESSION_ID)
+    .replace(/\[(commentId|partId|versionId)\]/, SESSION_ID)
     .replace("[slug]", "nope")
     .replace("[app]", "nope")
     .replace("[sha]", "abc123")
@@ -438,6 +456,7 @@ test.describe("role by role", () => {
       // Pages: the navigation says which permissions open each page; the page must agree.
       const pages = allPages().map((i) => ({ path: i.href, anyOf: i.anyOf }));
       pages.push({ path: `/posts/${SESSION_ID}`, anyOf: ["blog.view"] });
+      pages.push({ path: `/tasks/projects/${SESSION_ID}`, anyOf: ["marketing.tasks"] });
       for (const { path, anyOf } of pages) {
         // Followed: the short address of Backup leads to its first tab, and the refusal is on that tab.
         const res = await context.request.get(path, { failOnStatusCode: false });

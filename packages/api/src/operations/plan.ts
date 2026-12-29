@@ -24,6 +24,7 @@ import {
   updateSkill,
 } from "@studio/core/plan/skills";
 import { inAppScope } from "@studio/core/rbac/authorize";
+import { taskDays } from "@studio/core/work/list";
 import { convertIdeaToBlog } from "@studio/github/blog/idea-blog";
 import { CALENDAR_STATUSES, listCalendar } from "@studio/networks/publishing/calendar";
 import { convertIdeaToSocial } from "@studio/networks/publishing/idea-social";
@@ -121,7 +122,7 @@ export const planOperations: readonly Operation[] = [
         .max(CALENDAR_EXTRAS.length)
         .optional()
         .describe(
-          "What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out.",
+          "What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out. tasks: the tasks of projects on the day they are due, at most 1,000. A filter for a network or a state leaves them out.",
         ),
       ...pageInput,
     }),
@@ -130,14 +131,17 @@ export const planOperations: readonly Operation[] = [
         .array(
           z.object({
             kind: z
-              .enum(["blog", "social", "row"])
-              .describe("A blog post, a social post, or with also a row of a table."),
-            id: z.uuid().describe("The ID of the post or the row."),
+              .enum(["blog", "social", "row", "task"])
+              .describe("A blog post, a social post, or with also a row of a table or a task."),
+            id: z.uuid().describe("The ID of the post, the row or the task."),
             title: z.string().describe("The title, or the start of the social post's text."),
             day: z.string().describe("The day in the Studio's time zone."),
             time: z.string().nullable().describe("The time of day there. null: a day without a time."),
             at: time,
-            status: z.enum(CALENDAR_STATUSES).nullable().describe("Its state on the calendar. null: a row."),
+            status: z
+              .enum(CALENDAR_STATUSES)
+              .nullable()
+              .describe("Its state on the calendar. null: a row or a task."),
             statusLabel: z.string().nullable().describe("The state in the Studio's words."),
             apps: z.array(z.string()).describe("The apps it belongs to."),
             networks: z.array(networkField).describe("The networks of a social post."),
@@ -148,6 +152,12 @@ export const planOperations: readonly Operation[] = [
               })
               .optional()
               .describe("The table a row is from."),
+            project: z
+              .object({ id: z.uuid().describe("Its ID."), name: z.string().describe("Its name.") })
+              .optional()
+              .describe("The project a task belongs to."),
+            person: z.string().nullable().optional().describe("Who does a task. null: nobody yet."),
+            done: z.boolean().optional().describe("true: a task that is done."),
           }),
         )
         .describe("What stands on these days, for this page."),
@@ -185,20 +195,37 @@ export const planOperations: readonly Operation[] = [
         input.also?.includes("rows") && !filtered
           ? await rowDays(ctx.studio.db, ctx.session, { from, to })
           : { rows: [] };
+      const { tasks } =
+        input.also?.includes("tasks") && !input.network && !input.status
+          ? await taskDays(ctx.studio.db, ctx.session, { from, to, app: input.app ?? null })
+          : { tasks: [] };
+      /** What has a day, and nothing else of a post. */
+      const onDay = (day: string) => ({
+        day,
+        time: null,
+        at: iso(rangeOf([day], zone).from),
+        status: null,
+        statusLabel: null,
+        apps: [],
+        networks: [],
+      });
       const all = [
         ...posts,
         ...rows.map(({ id, title, day, table }) => ({
           kind: "row" as const,
           id,
           title,
-          day,
-          time: null,
-          at: iso(rangeOf([day], zone).from),
-          status: null,
-          statusLabel: null,
-          apps: [],
-          networks: [],
+          ...onDay(day),
           table,
+        })),
+        ...tasks.map(({ id, name, day, project, person, done }) => ({
+          kind: "task" as const,
+          id,
+          title: name,
+          ...onDay(day),
+          project,
+          person,
+          done,
         })),
       ];
       return pageOf(all, (i) => `${i.at}|${i.kind}|${i.id}`, input, "oldest");

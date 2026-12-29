@@ -7,9 +7,11 @@ import { listDocs, searchDocs } from "../docs/docs";
 import { effectivePermissions, type GuardSession } from "../rbac/authorize";
 import type { Permission } from "../rbac/permissions";
 import { openSocialPosts, SOCIAL_READERS } from "../rbac/social-posts";
+import { searchWork } from "../work/list";
+import { taskLink } from "../work/link";
 
 export type Found = {
-  kind: "doc" | "blog" | "social";
+  kind: "project" | "task" | "doc" | "blog" | "social";
   id: string;
   title: string;
   /** The words around the place that fits, when the title does not have them. */
@@ -19,6 +21,7 @@ export type Found = {
 
 /** Who has something to find. Each part then checks its own permission. */
 export const SEARCH_PERMISSIONS = [
+  "marketing.tasks",
   "marketing.docs",
   "blog.view",
   ...SOCIAL_READERS,
@@ -35,11 +38,32 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 export async function searchStudio(db: Db, session: GuardSession, search: string): Promise<Found[]> {
   const words = search.trim().slice(0, 100);
   const parts = await Promise.all([
+    foundWork(db, session, words),
     foundDocs(db, session, words),
     foundPosts(db, session, words),
     foundSocial(db, session, words),
   ]);
   return parts.flat();
+}
+
+async function foundWork(db: Db, session: GuardSession, words: string): Promise<Found[]> {
+  const found = await searchWork(db, session, words, EACH);
+  return [
+    ...found.projects.map((p) => ({
+      kind: "project" as const,
+      id: p.id,
+      title: p.name,
+      excerpt: "",
+      href: `/tasks/projects/${p.id}`,
+    })),
+    ...found.tasks.map((t) => ({
+      kind: "task" as const,
+      id: t.id,
+      title: t.name,
+      excerpt: t.project,
+      href: taskLink(t.projectId, t.id),
+    })),
+  ];
 }
 
 async function foundDocs(db: Db, session: GuardSession, words: string): Promise<Found[]> {

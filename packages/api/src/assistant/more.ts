@@ -28,6 +28,13 @@ const OFTEN = new Set([
   "list_table_rows",
   "add_table_rows",
   "change_table_rows",
+  "list_projects",
+  "find_tasks",
+  "get_project",
+  "list_my_tasks",
+  "get_task",
+  "create_task",
+  "update_task",
 ]);
 const SELDOM = new Set([
   "take_post_back",

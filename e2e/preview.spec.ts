@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import { withDb } from "./db";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 
-// Writer's navigation, from specs/access-control "Writer": docs, posts, drafts, files, calendar, and the
+// Writer's navigation, from specs/access-control "Writer": tasks, docs, posts, drafts, files, calendar, and the
 // social draft pages (Compose, Queue, Content plan), plus the pages every member has: Home, API & MCP and Settings.
 const WRITER_NAV = [
   "Home",
+  "Tasks",
   "Docs",
   "Posts",
   "Files",

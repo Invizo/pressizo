@@ -17,6 +17,7 @@ import {
   PromptIcon,
   QueueIcon,
   SettingsIcon,
+  TasksIcon,
   Tooltip,
   cn,
 } from "@studio/ui";
@@ -29,6 +30,7 @@ const CLOSED_KEY = "studio-nav-closed";
 
 const ICONS: Record<NavIcon, (p: { size?: number }) => ReactNode> = {
   home: HomeIcon,
+  tasks: TasksIcon,
   docs: DocsIcon,
   posts: PostsIcon,
   files: FilesIcon,

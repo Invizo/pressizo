@@ -70,6 +70,7 @@ export const myAccountOperations: readonly Operation[] = [
       ),
       calendar: z.object({
         tableRows: z.boolean().describe("true: rows of tables stand in their Calendar beside the posts."),
+        tasks: z.boolean().describe("true: tasks of projects stand there on the day they are due."),
       }),
     }),
     async run({ studio, session, caller }) {
@@ -94,7 +95,7 @@ export const myAccountOperations: readonly Operation[] = [
           model: c.model,
           inUse: c.provider === ai.inUse,
         })),
-        calendar: { tableRows: !hides.includes("rows") },
+        calendar: { tableRows: !hides.includes("rows"), tasks: !hides.includes("tasks") },
       };
     },
   }),
@@ -139,16 +140,26 @@ export const myAccountOperations: readonly Operation[] = [
     name: "set_my_calendar",
     title: "Change my Calendar",
     description:
-      "Shows or hides the rows of tables in the person's own Calendar. Which tables show there at all is part of each table, and the same for everybody.",
+      "Shows or hides the rows of tables and the tasks of projects in the person's own Calendar. Which tables show there at all is part of each table, and the same for everybody.",
     http: { method: "PUT", path: "/my-account/calendar" },
     marks: PLAIN,
-    input: z.strictObject({ tableRows: z.boolean().describe("false: only posts stand in their Calendar.") }),
+    input: z.strictObject({
+      tableRows: z.boolean().optional().describe("false: without the rows of tables."),
+      tasks: z.boolean().optional().describe("false: without the tasks of projects."),
+    }),
     output: done,
-    async run(ctx, { tableRows }) {
-      await showInMyCalendar(ctx.studio.db, ctx.session, "rows", tableRows);
+    async run(ctx, { tableRows, tasks }) {
+      const { studio, session } = ctx;
+      if (tableRows !== undefined) await showInMyCalendar(studio.db, session, "rows", tableRows);
+      if (tasks !== undefined) await showInMyCalendar(studio.db, session, "tasks", tasks);
+      const hides = await calendarHides(studio.db, session);
+      const also = [
+        ...(hides.includes("rows") ? [] : ["rows of tables"]),
+        ...(hides.includes("tasks") ? [] : ["tasks"]),
+      ].join(" and ");
       return {
-        link: new URL("/calendar", ctx.studio.appUrl).href,
-        message: tableRows ? "Your Calendar shows rows of tables too." : "Your Calendar shows only posts.",
+        link: new URL("/calendar", studio.appUrl).href,
+        message: also ? `Your Calendar shows posts, and also ${also}.` : "Your Calendar shows only posts.",
       };
     },
   }),

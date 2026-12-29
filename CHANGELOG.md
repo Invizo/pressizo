@@ -3,6 +3,25 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.18
+
+- **Projects and tasks.** A new page Tasks in the group Work of the menu. A project has states with names of your own and shows its
+  tasks as a list, a board or a timeline. A task has a person, a day, a priority, planned hours, parts to tick, files and comments.
+- **Tasks that wait, and tasks that come again.** A task can wait for another one, and its person hears when they can start. One that
+  comes every week or month makes the next one when it is done.
+- **Your own list.** "My tasks" has everything that is yours from every project, late ones first. The next five stand on Home, and the
+  Calendar shows tasks on their day when you tick "tasks" there.
+- **The assistant and API and MCP** can do all of it. Type "@" in the assistant to point at a project or a task.
+
+Owners, Admins, Editors, Social managers and Writers can use Tasks after the update; Owners and Admins create the projects. Roles you
+made yourself get it when you add "Work on tasks" to them under Team, Roles. Who sees what stands in [docs/work.md](docs/work.md).
+
+**Connected tools with the access "Read" see projects and tasks too,** as far as their member does, and with "Write drafts" they can
+change them. Look at your connections on the page API & MCP if one of them should not.
+
+To update, back up first, then deploy again. The database changes once by itself: new tables for projects and tasks, and the new
+permission for the roles that come with the Studio.
+
 ## 0.1.17
 
 - **Long blog posts are saved again.** A draft of more than about 10,000 characters was refused with "The text is missing". Now a post

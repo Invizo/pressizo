@@ -10,6 +10,7 @@ import {
   PlusIcon,
   PostsIcon,
   TableIcon,
+  TasksIcon,
   buttonClasses,
   controlClass,
 } from "@studio/ui";
@@ -39,7 +40,19 @@ type RowItem = OnDay & {
   /** The column of the table its day is in. */
   column: string;
 };
-export type BoardItem = PostItem | RowItem;
+/** A task of a project, on the day it is due. */
+type TaskItem = OnDay & {
+  kind: "task";
+  project: { id: string; name: string };
+  person: string | null;
+  done: boolean;
+  late: boolean;
+};
+export type BoardItem = PostItem | RowItem | TaskItem;
+const isPost = (item: BoardItem): item is PostItem => item.kind === "blog" || item.kind === "social";
+/** What needs nothing more: a published post, a task that is done. */
+const isOver = (item: BoardItem) =>
+  isPost(item) ? item.status === "published" : "done" in item && item.done;
 
 type Props = {
   csrfToken: string;
@@ -65,19 +78,22 @@ type Open =
 
 /** A post that failed is the one coloured block in the grid: it is the only one that will not go out by itself. */
 const tile = (item: BoardItem, raisedOn: "surface" | "dim" = "surface") =>
-  item.kind !== "row" && item.status === "failed"
+  isPost(item) && item.status === "failed"
     ? "bg-crit-bg hover:shadow-control"
     : `${raisedOn === "dim" ? "bg-surface" : "bg-surface-2"} shadow-card hover:bg-hover active:bg-pressed`;
 
 /** Where a post goes, and when. The marks stand in for the names, which a screen reader still gets. */
 function WhereAndWhen({ item, names }: { item: BoardItem; names: boolean }) {
-  if (item.kind === "row")
+  if (!isPost(item)) {
+    const Icon = item.kind === "row" ? TableIcon : TasksIcon;
     return (
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-text-2">
-        <TableIcon size={14} className="flex-none" />
-        <span className="truncate">{item.table.title}</span>
+        <Icon size={14} className="flex-none" />
+        <span className="truncate">{item.kind === "row" ? item.table.title : item.project.name}</span>
+        {isOver(item) ? <OverMark label={t.taskDone} /> : null}
       </span>
     );
+  }
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-2">
       {item.kind === "blog" ? (
@@ -103,26 +119,28 @@ function WhereAndWhen({ item, names }: { item: BoardItem; names: boolean }) {
           {item.time}
         </span>
       ) : null}
-      {item.status === "published" ? (
-        <span className="ml-auto text-ok">
-          <CheckIcon size={14} />
-          <span className="sr-only">{item.statusLabel}</span>
-        </span>
-      ) : null}
+      {isOver(item) ? <OverMark label={item.statusLabel} /> : null}
     </span>
   );
 }
+const OverMark = ({ label }: { label: string }) => (
+  <span className="ml-auto text-ok">
+    <CheckIcon size={14} />
+    <span className="sr-only">{label}</span>
+  </span>
+);
 
-/** The two states that wait for a person are said in words. */
+/** What waits for a person is said in words. */
 function NeedsSomeone({ item }: { item: BoardItem }) {
-  if (item.kind === "row") return null;
-  if (item.status === "failed")
+  const late = item.kind === "task" && item.late;
+  if (late || (isPost(item) && item.status === "failed"))
     return (
       <span className="flex items-center gap-1 text-xs font-medium text-crit">
         <AlertIcon size={13} />
-        {item.statusLabel}
+        {isPost(item) ? item.statusLabel : t.taskLate}
       </span>
     );
+  if (!isPost(item)) return null;
   if (item.status === "waiting")
     return <span className="text-xs font-medium text-warn">{item.statusLabel}</span>;
   return null;
@@ -143,7 +161,7 @@ const longDay = (day: string) =>
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${day}T12:00:00Z`));
-const titleOf = (item: BoardItem) => item.title || (item.kind === "row" ? t.rowUntitled : t.noText);
+const titleOf = (item: BoardItem) => item.title || (isPost(item) ? t.noText : t.rowUntitled);
 const shortWeekday = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(
     new Date(`${day}T12:00:00Z`),
@@ -180,7 +198,9 @@ export function CalendarBoard(props: Props) {
       const [path, method, body] =
         item.kind === "row"
           ? [`/api/marketing/docs/${item.id}/values`, "PATCH", { values: { [item.column]: day } }]
-          : [`/api/calendar/${item.kind}/${item.id}/move`, "POST", time ? { day, time } : { day }];
+          : item.kind === "task"
+            ? [`/api/work/tasks/${item.id}`, "PATCH", { fields: { dueOn: day }, was: { dueOn: item.day } }]
+            : [`/api/calendar/${item.kind}/${item.id}/move`, "POST", time ? { day, time } : { day }];
       const res = await fetch(path, {
         method,
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
@@ -219,8 +239,8 @@ export function CalendarBoard(props: Props) {
     void move(item, day);
   }
 
-  /** A post cannot go out in the past. A row can stand on any day. */
-  const fits = (day: string) => day >= today || (dragging?.startsWith("row:") ?? false);
+  /** A post cannot go out in the past. A row or a task can stand on any day. */
+  const fits = (day: string) => day >= today || /^(row|task):/.test(dragging ?? "");
   const dropProps = (day: string) =>
     !dragging || !fits(day)
       ? {}
@@ -261,7 +281,7 @@ export function CalendarBoard(props: Props) {
       >
         <WhereAndWhen item={item} names={false} />{" "}
         <span
-          className={`text-xs [overflow-wrap:anywhere] ${clamp} ${item.kind !== "row" && item.status === "published" ? "text-text-2" : "text-text"}`}
+          className={`text-xs [overflow-wrap:anywhere] ${clamp} ${isOver(item) ? "text-text-2" : "text-text"}`}
         >
           {titleOf(item)}
         </span>{" "}
@@ -412,7 +432,22 @@ export function CalendarBoard(props: Props) {
               return (
                 <DialogContent title={titleOf(item)} description={undefined}>
                   {item.kind === "row" ? (
-                    <RowPanel item={item} {...moving(item)} />
+                    <PlainPanel
+                      item={item}
+                      icon={<TableIcon size={16} />}
+                      from={{ href: `/docs/${item.table.id}`, name: item.table.title }}
+                      text={{ open: t.rowOpen, move: t.rowMove, fixed: t.rowLocked }}
+                      {...moving(item)}
+                    />
+                  ) : item.kind === "task" ? (
+                    <PlainPanel
+                      item={item}
+                      icon={<TasksIcon size={16} />}
+                      from={{ href: `/tasks/projects/${item.project.id}`, name: item.project.name }}
+                      note={item.person ?? t.taskNobody}
+                      text={{ open: t.taskOpen, move: t.taskMove, fixed: t.taskFixed }}
+                      {...moving(item)}
+                    />
                   ) : (
                     <PostPanel item={item} timeZone={timeZone} today={today} {...moving(item)} />
                   )}
@@ -501,19 +536,36 @@ function MoveForm({
   );
 }
 
-function RowPanel({ item, busy, notice, onMove }: Moving & { item: RowItem }) {
+/** What a row or a task shows: where it is from, its day, and a way to another day. */
+function PlainPanel({
+  item,
+  icon,
+  from,
+  note,
+  text,
+  busy,
+  notice,
+  onMove,
+}: Moving & {
+  item: RowItem | TaskItem;
+  icon: ReactNode;
+  from: { href: string; name: string };
+  note?: string;
+  text: { open: string; move: string; fixed: string };
+}) {
   const [day, setDay] = useState(item.day);
   return (
     <div className="grid gap-3">
       <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-text-2">
-        <TableIcon size={16} />
-        <a href={`/docs/${item.table.id}`} className="text-link hover:underline touch:min-h-tap touch:py-3">
-          {item.table.title}
+        {icon}
+        <a href={from.href} className="text-link hover:underline touch:min-h-tap touch:py-3">
+          {from.name}
         </a>
         <span>{longDay(item.day)}</span>
       </p>
+      {note ? <p className="text-sm">{note}</p> : null}
       <a href={item.href} className={buttonClasses("default")}>
-        {t.rowOpen}
+        {text.open}
       </a>
       {item.canMove ? (
         <MoveForm
@@ -521,11 +573,11 @@ function RowPanel({ item, busy, notice, onMove }: Moving & { item: RowItem }) {
           onDay={setDay}
           busy={busy}
           notice={notice}
-          action={t.rowMove}
+          action={text.move}
           onSubmit={() => void onMove(day)}
         />
       ) : (
-        <p className="border-t border-border pt-3 text-sm text-text-2">{t.rowLocked}</p>
+        <p className="border-t border-border pt-3 text-sm text-text-2">{text.fixed}</p>
       )}
     </div>
   );

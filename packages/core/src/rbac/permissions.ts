@@ -66,6 +66,12 @@ export const PERMISSION_GROUPS = [
     label: "Work",
     permissions: [
       {
+        key: "marketing.tasks",
+        label: "Work on tasks",
+        description:
+          "See the projects of their apps, and create, change, comment on and delete the tasks in them.",
+      },
+      {
         key: "marketing.docs",
         label: "See and write docs",
         description:
@@ -73,8 +79,9 @@ export const PERMISSION_GROUPS = [
       },
       {
         key: "marketing.manage",
-        label: "Lock docs",
-        description: "Lock a doc of the team so that nobody changes it, and open it again.",
+        label: "Manage projects and lock docs",
+        description:
+          "Create, rename and archive projects and change their states. Lock a doc of the team so that nobody changes it, and open it again.",
       },
     ],
   },
@@ -178,6 +185,7 @@ export const BUILT_IN_ROLES: readonly {
       "social.draft",
       "social.schedule",
       "social.approve",
+      "marketing.tasks",
       "marketing.docs",
       "workspace.analytics",
       "ai.use",
@@ -186,12 +194,27 @@ export const BUILT_IN_ROLES: readonly {
   {
     key: "writer",
     name: "Writer",
-    permissions: ["blog.view", "blog.write", "blog.upload", "social.draft", "marketing.docs", "ai.use"],
+    permissions: [
+      "blog.view",
+      "blog.write",
+      "blog.upload",
+      "social.draft",
+      "marketing.tasks",
+      "marketing.docs",
+      "ai.use",
+    ],
   },
   {
     key: "social_manager",
     name: "Social manager",
-    permissions: [...socialAll, "blog.view", "marketing.docs", "workspace.analytics", "ai.use"],
+    permissions: [
+      ...socialAll,
+      "blog.view",
+      "marketing.tasks",
+      "marketing.docs",
+      "workspace.analytics",
+      "ai.use",
+    ],
   },
   { key: "viewer", name: "Viewer", permissions: ["blog.view", "workspace.analytics"] },
 ];

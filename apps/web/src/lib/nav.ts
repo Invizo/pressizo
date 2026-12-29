@@ -7,6 +7,7 @@ import type { Permission } from "@studio/core/rbac/permissions";
 
 export type NavIcon =
   | "home"
+  | "tasks"
   | "docs"
   | "posts"
   | "files"
@@ -55,6 +56,13 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Work",
     items: [
+      {
+        href: "/tasks",
+        anyOf: ["marketing.tasks"],
+        label: "Tasks",
+        icon: "tasks",
+        summary: "What is to do, for whom and by when, in the projects of clients and your own.",
+      },
       {
         href: "/docs",
         anyOf: ["marketing.docs"],
@@ -174,6 +182,12 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const INNER_PAGES: InnerPage[] = [
+  {
+    href: "/tasks/projects",
+    anyOf: ["marketing.tasks"],
+    label: "Projects",
+    summary: "Every project with how far it is, what is late and what comes next.",
+  },
   {
     href: "/settings/backup",
     anyOf: ["workspace.setup"],

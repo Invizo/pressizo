@@ -50,9 +50,9 @@ export const filesText = {
   saving: "Saving",
   saved: "Description saved",
   usedInHeading: "Where it is used",
-  notUsedBody: "No blog post, social post or doc uses this file.",
+  notUsedBody: "No blog post, social post, doc or task uses this file.",
   usedElsewhere: (n: number) => `Used in ${n} more ${n === 1 ? "place" : "places"} you cannot open.`,
-  inDoc: "Doc",
+  inKind: { doc: "Doc", task: "Task" },
   notYours:
     "Only the person who added this file, or a member who works on every app, can change or delete it.",
   blockedNote: (names: string) => `Used by ${names}, so it cannot be deleted.`,
@@ -71,10 +71,14 @@ export const filesText = {
   copySaved: "Smaller copy saved as a new file",
   delete: "Delete file",
   deleteTitle: "Delete this file?",
-  deleteBody: (name: string, docs = 0) =>
-    `${name} will be removed from the library and from storage. This cannot be undone.${
-      docs > 0 ? ` ${docs === 1 ? "The doc" : "The docs"} above will say that the picture is gone.` : ""
-    }`,
+  deleteBody: (name: string, docs = 0, tasks = 0) => {
+    const places = [docs && (docs === 1 ? "doc" : "docs"), tasks && (tasks === 1 ? "task" : "tasks")].filter(
+      Boolean,
+    );
+    const told =
+      places.length > 0 ? ` The ${places.join(" and ")} above will say that the file is gone.` : "";
+    return `${name} will be removed from the library and from storage. This cannot be undone.${told}`;
+  },
   deleteConfirm: "Delete file",
   cancel: "Cancel",
   deleted: "File deleted",

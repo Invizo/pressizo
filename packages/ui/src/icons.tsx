@@ -316,6 +316,14 @@ export const EmojiIcon = (p: IconProps) => (
   </Glyph>
 );
 
+/** The page Tasks: a sheet on a board with a tick. The list with a tick stands for to-dos in a doc. */
+export const TasksIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M7.5 4.5H5.3a.8.8 0 0 0-.8.8v10.4a.8.8 0 0 0 .8.8h9.4a.8.8 0 0 0 .8-.8V5.3a.8.8 0 0 0-.8-.8h-2.2" />
+    <rect x="7.5" y="3" width="5" height="3" rx="0.8" />
+    <path d="m7.4 11.2 1.9 1.9 3.5-3.8" />
+  </Glyph>
+);
 /** The page Docs: an open book, because the sheet with lines already stands for posts. */
 export const DocsIcon = (p: IconProps) => (
   <Glyph {...p}>

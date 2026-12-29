@@ -43,6 +43,7 @@ describe("navigation", () => {
   // Pages that are real now. Add a page here when its task replaces the "Not built yet" placeholder.
   const BUILT_PAGES = new Set([
     "/",
+    "/tasks",
     "/docs",
     "/settings",
     "/team",
@@ -67,9 +68,10 @@ describe("navigation", () => {
 
   const navFor = (key: string) => visibleHrefs(BUILT_IN_ROLES.find((r) => r.key === key)!.permissions);
 
-  it("shows a Writer docs, posts, the plan, files, compose, calendar and queue, and of the workspace only their own tools and settings", () => {
+  it("shows a Writer tasks, docs, posts, the plan, files, compose, calendar and queue, and of the workspace only their own tools and settings", () => {
     expect(navFor("writer")).toEqual([
       "/",
+      "/tasks",
       "/docs",
       "/posts",
       "/files",
@@ -79,6 +81,7 @@ describe("navigation", () => {
       "/plan",
       "/api-and-mcp",
       "/settings",
+      "/tasks/projects",
       "/plan/skills",
       "/plan/autopilot",
     ]);

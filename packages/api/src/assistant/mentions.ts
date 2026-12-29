@@ -1,5 +1,6 @@
 import { mayRun, type ToolCaller } from "@studio/core/tools/guard";
 import type { Mention } from "@studio/core/assistant/types";
+import { taskLink } from "@studio/core/work/link";
 import { EVERYTHING } from "../catalogue";
 import type { StudioDeps } from "../operation";
 import { runOperation } from "../run";
@@ -7,9 +8,9 @@ import { runOperation } from "../run";
 const EACH = 6;
 const SCANNED = 100;
 
-export type MentionItem = Mention & { kind: "blog" | "social" | "doc" };
+export type MentionItem = Mention & { kind: "blog" | "social" | "doc" | "project" | "task" };
 
-/** Blog posts, social posts and docs whose title or text has these words, the newest first. */
+/** Posts, docs, projects and tasks whose title or text has these words, the newest first. */
 export async function mentionable(
   studio: StudioDeps,
   caller: ToolCaller,
@@ -22,10 +23,11 @@ export async function mentionable(
     const result = await runOperation(studio, caller, operation, input);
     return result.ok ? result.data : null;
   };
-  const [blog, social, written] = await Promise.all([
+  const [blog, social, written, work] = await Promise.all([
     read("list_posts", { limit: EACH, ...(search ? { search } : {}) }),
     read("list_social_posts", { limit: search ? SCANNED : EACH }),
     read("list_docs", { limit: EACH, ...(search ? { search } : {}) }),
+    read("find_tasks", { limit: EACH, words: search }),
   ]);
   const wanted = search.toLowerCase();
   const posts = ((blog?.posts ?? []) as { id: string; title: string }[])
@@ -42,5 +44,15 @@ export async function mentionable(
   const docs = ((written?.items ?? []) as { id: string; title: string }[])
     .filter((d) => d.title)
     .map((d) => ({ kind: "doc" as const, title: d.title, path: `/docs/${d.id}` }));
-  return [...posts, ...texts, ...docs];
+  const projects = ((work?.projects ?? []) as { id: string; name: string }[]).map((p) => ({
+    kind: "project" as const,
+    title: p.name,
+    path: `/tasks/projects/${p.id}`,
+  }));
+  const tasks = ((work?.tasks ?? []) as { id: string; name: string; project: { id: string } }[]).map((t) => ({
+    kind: "task" as const,
+    title: t.name,
+    path: taskLink(t.project.id, t.id),
+  }));
+  return [...posts, ...texts, ...docs, ...projects, ...tasks];
 }

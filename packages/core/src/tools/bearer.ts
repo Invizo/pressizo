@@ -48,8 +48,11 @@ const NEVER: readonly Permission[] = [
 ];
 /** Only with the publish scope, and only while the workspace allows publishing. */
 const PUBLISHING: readonly Permission[] = ["blog.publish", "social.schedule", "social.approve"];
-/** Only with the scope of the same name. */
-const DOCS: readonly Permission[] = ["marketing.docs", "marketing.manage"];
+/**
+ * Only with the scope of the same name. Locking a doc needs that scope too, by its operation: `marketing.manage` is also
+ * for projects, which come with the scopes to read and write.
+ */
+const DOCS: readonly Permission[] = ["marketing.docs"];
 
 /** The Authorization header's token, or null. A token in the address is never looked at. */
 export function bearerToken(request: Request): string | null {

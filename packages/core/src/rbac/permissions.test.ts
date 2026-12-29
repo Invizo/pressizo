@@ -26,7 +26,7 @@ const S = {
   approve: "social.approve",
   accounts: "social.accounts",
 } as const;
-const M = { docs: "marketing.docs", manage: "marketing.manage" } as const;
+const M = { tasks: "marketing.tasks", docs: "marketing.docs", manage: "marketing.manage" } as const;
 const W = {
   apps: "workspace.apps",
   github: "workspace.github",
@@ -48,14 +48,14 @@ const specMatrix: Record<string, { name: string; permissions: readonly string[] 
   // "all Blog and Social content permissions, no workspace permissions except view analytics"
   editor: {
     name: "Editor",
-    permissions: [...Object.values(B), S.draft, S.schedule, S.approve, M.docs, W.analytics, W.ai],
+    permissions: [...Object.values(B), S.draft, S.schedule, S.approve, M.tasks, M.docs, W.analytics, W.ai],
   },
   // "view, write and save hidden posts, upload files, write social drafts"
-  writer: { name: "Writer", permissions: [B.view, B.write, B.upload, S.draft, M.docs, W.ai] },
+  writer: { name: "Writer", permissions: [B.view, B.write, B.upload, S.draft, M.tasks, M.docs, W.ai] },
   // "all Social permissions, view blog, view analytics"
   social_manager: {
     name: "Social manager",
-    permissions: [...Object.values(S), B.view, M.docs, W.analytics, W.ai],
+    permissions: [...Object.values(S), B.view, M.tasks, M.docs, W.analytics, W.ai],
   },
   // "view posts, files, calendar and analytics only"
   viewer: { name: "Viewer", permissions: [B.view, W.analytics] },

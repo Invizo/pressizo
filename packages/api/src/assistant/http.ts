@@ -371,7 +371,7 @@ export async function handleDelete(
     : NO_CHAT();
 }
 
-/** GET /api/assistant/mentions?q=: posts and docs the person can point at with "@". */
+/** GET /api/assistant/mentions?q=: posts, docs, projects and tasks the person can point at with "@". */
 export async function handleMentions(
   { studio }: Pick<AssistantDeps, "studio">,
   { session, ip, sessionId }: AssistantRequest,

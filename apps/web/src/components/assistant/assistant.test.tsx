@@ -291,7 +291,7 @@ describe("files in a message", () => {
     await user.click(screen.getByRole("button", { name: "Add to the message" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Add a text file",
-      "Mention a post or a doc",
+      "Mention a post, a doc or a task",
     ]);
     await user.keyboard("{Escape}");
     await choose(picture());

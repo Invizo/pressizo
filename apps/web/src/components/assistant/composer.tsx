@@ -31,8 +31,14 @@ import { AttachmentList } from "./attachment-list";
 import { call } from "./stream";
 import { NOTHING, type Outgoing } from "./use-conversation";
 
-export type MentionItem = Mention & { kind: "blog" | "social" | "doc" };
-const KIND_NAMES = { blog: t.mentionBlog, social: t.mentionSocial, doc: t.mentionDoc };
+export type MentionItem = Mention & { kind: keyof typeof KIND_NAMES };
+const KIND_NAMES = {
+  blog: t.mentionBlog,
+  social: t.mentionSocial,
+  doc: t.mentionDoc,
+  project: t.mentionProject,
+  task: t.mentionTask,
+};
 const SEARCH_MS = 200;
 
 export const roundButton =
@@ -376,7 +382,7 @@ export function Composer({
   );
 }
 
-/** Posts that match what is typed after "@". */
+/** What matches the words typed after "@". */
 function useMentions(text: string, field: RefObject<HTMLTextAreaElement | null>) {
   const [at, setAt] = useState<ReturnType<typeof mentionAt>>(null);
   const [found, setFound] = useState<{ search: string; items: MentionItem[] } | null>(null);

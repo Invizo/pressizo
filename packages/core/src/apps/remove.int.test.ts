@@ -8,6 +8,7 @@ import {
   ideas,
   media,
   posts,
+  projects,
   socialAccountApps,
   socialAccounts,
   websiteKeys,
@@ -51,6 +52,7 @@ beforeEach(async () => {
     writingSkills,
     socialAccountApps,
     websiteKeys,
+    projects,
   ])
     await fx.auth.db.delete(table);
   await fx.auth.db
@@ -161,6 +163,7 @@ describe("an app that holds something", () => {
       () => createSkill(fx.auth.db, session, { name: "S", instructions: "I", kind: "both", appSlug: "shop" }),
     ],
     ["keys", () => fx.makeKey()],
+    ["projects", () => fx.auth.db.insert(projects).values({ name: "Shop", appSlug: "shop" })],
   ])("is kept by %s alone", async (kind, add) => {
     await add();
     expect(await remove()).toMatchObject({ status: 409, holds: [{ kind, count: 1 }] });

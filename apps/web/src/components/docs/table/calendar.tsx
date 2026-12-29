@@ -16,7 +16,8 @@ import {
   PopoverTrigger,
 } from "@studio/ui";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { cellWords, longDay } from "../../../lib/docs-table/look";
+import { longDay } from "../../../lib/day-label";
+import { cellWords } from "../../../lib/docs-table/look";
 import { tablesText as t } from "../../../lib/tables-text";
 import { AddRow, RowField } from "./add-row";
 import { CellShow } from "./cells";

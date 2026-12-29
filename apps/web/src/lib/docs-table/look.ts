@@ -1,4 +1,3 @@
-import { formatInZone } from "@studio/core/blog/time";
 import {
   NAME_COLUMN,
   postOf,
@@ -8,19 +7,10 @@ import {
   type ColumnKind,
 } from "@studio/core/docs/table/columns";
 import type { CellNames, TableRow } from "@studio/core/docs/table/rows";
+import { dayLabel } from "../day-label";
 import { tablesText as t } from "../tables-text";
 
 /** How values look and how the keyboard moves between them. Nothing here touches the page. */
-
-/** "Thu 24 Dec", with the year when it is another one than now. */
-export const dayLabel = (day: string, today: string): string =>
-  formatInZone(
-    new Date(`${day}T12:00:00Z`),
-    "UTC",
-    day.slice(0, 4) === today.slice(0, 4) ? "EEE d MMM" : "EEE d MMM yyyy",
-  );
-export const longDay = (day: string): string =>
-  formatInZone(new Date(`${day}T12:00:00Z`), "UTC", "EEEE d MMMM yyyy");
 
 export const numberLabel = (value: number): string =>
   value.toLocaleString("en", { maximumFractionDigits: 10, useGrouping: true });

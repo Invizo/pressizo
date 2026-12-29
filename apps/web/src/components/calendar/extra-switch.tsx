@@ -1,12 +1,23 @@
 "use client";
 
+import type { CalendarExtra } from "@studio/core/calendar/extras";
 import { useToast } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { calendarText as t } from "../../lib/calendar-text";
 
-/** Shows or hides the rows of tables in the member's own Calendar, and says how many there are either way. */
-export function RowsSwitch({ csrfToken, on, count }: { csrfToken: string; on: boolean; count: number }) {
+/** Shows or hides one kind beside the posts in the member's own Calendar, and says how many there are either way. */
+export function ExtraSwitch({
+  csrfToken,
+  kind,
+  on,
+  count,
+}: {
+  csrfToken: string;
+  kind: CalendarExtra;
+  on: boolean;
+  count: number;
+}) {
   const router = useRouter();
   const { show } = useToast();
   const [, start] = useTransition();
@@ -17,11 +28,11 @@ export function RowsSwitch({ csrfToken, on, count }: { csrfToken: string; on: bo
       const res = await fetch("/api/calendar/shown", {
         method: "PUT",
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify({ kind: "rows", on: next }),
+        body: JSON.stringify({ kind, on: next }),
         credentials: "same-origin",
       }).catch(() => null);
       if (res?.ok) start(() => router.refresh());
-      else show({ title: t.rowsNotSaved, tone: "error", group: "calendar" });
+      else show({ title: t.extraNotSaved, tone: "error", group: "calendar" });
     });
   return (
     <label className="inline-flex cursor-pointer items-center gap-2 text-text-2 hover:text-text touch:min-h-tap">
@@ -31,7 +42,7 @@ export function RowsSwitch({ csrfToken, on, count }: { csrfToken: string; on: bo
         checked={checked}
         onChange={(e) => save(e.target.checked)}
       />
-      {t.rows(count)}
+      {t.extra[kind](count)}
     </label>
   );
 }

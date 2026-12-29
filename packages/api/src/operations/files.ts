@@ -180,16 +180,16 @@ const getFile = operation({
       .describe("What has to be fixed before the site takes the image in a post."),
     usedIn: z.array(
       z.object({
-        kind: z.enum(["post", "social"]).describe("A blog post or a social post."),
-        id: z.string().describe("The post's ID."),
-        title: z.string().describe("The post's title or first words."),
-        status: z.string().describe("The post's status."),
+        kind: z.enum(["post", "social", "task"]).describe("A blog post, a social post or a task."),
+        id: z.string().describe("The ID of the post or the task."),
+        title: z.string().describe("Its title, name or first words."),
+        status: z.string().describe("The status of a post. A task says only task."),
       }),
     ),
     usedElsewhere: z
       .number()
       .int()
-      .describe("How many more places use it: posts in apps you do not reach, and docs."),
+      .describe("How many more places use it: posts and tasks in apps you do not reach, and docs."),
     deletable: z.boolean().describe("false while a visible or scheduled post uses it."),
   }),
   async run(ctx, { id }) {

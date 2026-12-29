@@ -11,6 +11,7 @@ import {
   media,
   posts,
   postSites,
+  projects,
   socialAccountApps,
   websiteKeys,
   writingSkills,
@@ -44,6 +45,7 @@ export async function appHoldings(
     ["skills", writingSkills, writingSkills.appSlug, undefined],
     ["accounts", socialAccountApps, socialAccountApps.appSlug, undefined],
     ["keys", websiteKeys, websiteKeys.appSlug, keyWorks(now)],
+    ["projects", projects, projects.appSlug, undefined],
   ];
   const held = new Map<string, Holding[]>();
   for (const [kind, table, app, where] of parts) {

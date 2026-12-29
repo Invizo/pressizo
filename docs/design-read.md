@@ -250,6 +250,17 @@ Reading this as: a table inside a doc for a small agency team, in the Studio's o
 - On a phone the name of a row stands still while the columns move under the thumb, and a cell opens a sheet. Nothing needs a drag: a card on a board has "Move to".
 - In the Calendar a row has a hairline and no app colour, so posts stay what the eye finds first.
 
+## Tasks
+
+Reading this as: the work of a small agency, looked at several times a day by the people who do it, in the Studio's own calm language, dial ENERGY 1 / RHYTHM 2 / MOTION 1. The prototype was approved before.
+
+- Focal point: the names of the tasks. "My tasks" is a list in the order of days, because the question there is "what now". A project asks "where does it stand", so its states make the groups of the list and the columns of the board.
+- Colour stands only where somebody has to act: late, urgent and high. Each has its word, and late has the number of days. States have no colours, because their names are the team's own and a colour would claim a meaning.
+- A task opens in a panel beside the list, so the place in the list is not lost. On a phone the panel is the whole page.
+- On a phone the columns of the board stand below each other, and "Move" does what dragging does on a desk.
+- The timeline is six weeks and not a chart of dependencies: a small team asks which weeks are full.
+- In the Calendar a task has a hairline and no app colour, as a row of a table has, and says "Late" when its day has passed.
+
 ## People and their pictures
 
 A person is a round picture beside their name: 28 px in the top bar, 36 px in a list, 64 px on Settings. Round, because every app marker is square, so a person and an app are never mistaken for each other. Without a picture the initials stand on the neutral tint, in one colour for everyone: a colour per person would look like it means something.
