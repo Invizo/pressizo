@@ -438,13 +438,14 @@ describe("rows in the Calendar", () => {
   });
 
   it("can be switched off by each member for themselves", async () => {
-    expect(await calendarHides(fx.db, ben)).toEqual([]);
+    // Tasks are off until a member ticks them, and stay as they are here.
+    expect(await calendarHides(fx.db, ben)).toEqual(["tasks"]);
     await showInMyCalendar(fx.db, ben, "rows", false);
     await showInMyCalendar(fx.db, ben, "rows", false);
-    expect(await calendarHides(fx.db, ben)).toEqual(["rows"]);
-    expect(await calendarHides(fx.db, ada)).toEqual([]);
+    expect(await calendarHides(fx.db, ben)).toEqual(["tasks", "rows"]);
+    expect(await calendarHides(fx.db, ada)).toEqual(["tasks"]);
     await showInMyCalendar(fx.db, ben, "rows", true);
-    expect(await calendarHides(fx.db, ben)).toEqual([]);
+    expect(await calendarHides(fx.db, ben)).toEqual(["tasks"]);
   });
 });
 
