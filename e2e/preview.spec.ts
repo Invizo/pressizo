@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import { withDb } from "./db";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 
-// Writer's navigation, from specs/access-control "Writer": posts, drafts, files, calendar, and the
+// Writer's navigation, from specs/access-control "Writer": docs, posts, drafts, files, calendar, and the
 // social draft pages (Compose, Queue, Content plan), plus the pages every member has: Home, API & MCP and Settings.
 const WRITER_NAV = [
   "Home",
+  "Docs",
   "Posts",
   "Files",
   "Compose",
@@ -65,7 +66,7 @@ test("the Owner previews as Writer: banner, Writer navigation, no workspace page
   await page.goto("/settings");
   await expect(page.locator("section[aria-labelledby=access]")).toContainText("Writer");
   await expect(page.getByText("You are previewing a role, so nothing here can be changed.")).toBeVisible();
-  for (const name of ["Upload picture", "Save name", "Email me a code"])
+  for (const name of ["Upload picture", "Save name", "Save company name", "Email me a code"])
     await expect(page.getByRole("button", { name })).toHaveCount(0);
 
   await banner.getByRole("button", { name: "Exit preview" }).click();

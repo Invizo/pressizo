@@ -45,8 +45,8 @@ export const settingsText = {
   companyIntro:
     "Stands at the top of a doc that you print or save as a PDF, for example a proposal. Without a name nothing stands there.",
   companyLabel: "Name",
-  companySave: "Save name",
-  companySaved: "Name saved.",
+  companySave: "Save company name",
+  companySaved: "Company name saved.",
   zoneHeading: "Time zone of the Studio",
   zoneIntro:
     "Posting times, the calendar and the backup schedule use this time zone, for everybody in the Studio. If you change it, posts that are already scheduled still go out at the same moment, and posting times such as 09:00 mean 09:00 in the new time zone.",
