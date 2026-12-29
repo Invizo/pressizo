@@ -46,9 +46,11 @@ const SCHEMAS = {
     {
       ...listed,
       markdown: text(
-        "The text as it was written, with full picture addresses. It may hold raw HTML: escape it when you render it.",
+        "The text as it was written, with full picture addresses. A link that opens in a new tab or is nofollow, sponsored or UGC is an <a> tag with target and rel. The text may hold other raw HTML: escape that when you render it.",
       ),
-      html: text("The text as HTML. Raw HTML from the text is shown as text, and unsafe links are left out."),
+      html: text(
+        "The text as HTML. Links have the target and rel their writer chose. Other HTML from the text is shown as text, and unsafe links are left out.",
+      ),
     },
     "A visible post with its text.",
   ),

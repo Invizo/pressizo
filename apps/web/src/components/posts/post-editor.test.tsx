@@ -116,6 +116,72 @@ describe("the editor says one thing about what is saved", () => {
   });
 });
 
+describe("leaving with typing that is not stored yet", () => {
+  let sent: { keepalive: boolean; title: string }[];
+  let answer: () => Response;
+  beforeEach(() => {
+    sent = [];
+    answer = () => new Response(JSON.stringify({ autosavedAt: "2027-01-05T08:00:00.000Z" }));
+    vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
+      sent.push({ keepalive: init.keepalive === true, title: JSON.parse(init.body as string).fields.title });
+      return answer();
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const type = (text: string) => {
+    const view = show({ initial: { ...props.initial, body: `~~old~~ ${text}` } });
+    fireEvent.change(screen.getByLabelText(t.titleLabel), { target: { value: "Stock levels" } });
+    return view;
+  };
+  /** Whether the browser asks before the page closes. */
+  const close = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const hide = () => window.dispatchEvent(new Event("pagehide"));
+
+  it("a short post leaves without a question, in a request that outlives the page", async () => {
+    type("Short text");
+    expect(close()).toBe(false);
+    hide();
+    await waitFor(() => expect(sent).toEqual([{ keepalive: true, title: "Stock levels" }]));
+  });
+
+  // A browser refuses a request with keepalive above 64 KB.
+  it.each([
+    ["characters", "x".repeat(90_000)],
+    ["bytes, not characters", "আ".repeat(25_000)],
+  ])("a long post is stored while the browser asks: %s", async (_name, text) => {
+    type(text);
+    expect(close()).toBe(true);
+    await waitFor(() => expect(footer()).toMatch(/^Draft saved/));
+    expect(close()).toBe(false);
+    hide();
+    expect(sent).toEqual([{ keepalive: false, title: "Stock levels" }]);
+  });
+
+  it("a link inside the Studio stores it too, once", async () => {
+    type("Short text").unmount();
+    await waitFor(() => expect(sent).toEqual([{ keepalive: false, title: "Stock levels" }]));
+  });
+
+  it("does not try again after that when the post is gone", async () => {
+    vi.useFakeTimers();
+    answer = () => new Response(JSON.stringify({ message: "That was not found." }), { status: 404 });
+    type("Short text").unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing when nothing was typed", async () => {
+    show().unmount();
+    await Promise.resolve();
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("publishing from the settings", () => {
   const button = (name: string) => screen.queryByRole("button", { name });
 

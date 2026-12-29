@@ -3,6 +3,18 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.17
+
+- **Long blog posts are saved again.** A draft of more than about 10,000 characters was refused with "The text is missing". Now a post
+  can have up to 400,000 characters, and a longer one is told so.
+- **A long text written with AI in the content plan becomes the post.** It was dropped before, and the post held the short idea.
+- **The last words stay when you leave the post editor.** Following a link right after typing, or closing a long post, could lose the
+  last three seconds.
+- **Links in a blog post have options.** The link button offers "Open in a new tab", Nofollow, Sponsored and UGC, in any combination.
+  Websites that show the `html` of the website API get them without a change. The assistant and connected tools can write them too.
+
+Nothing to do for the update. The database does not change.
+
 ## 0.1.16
 
 - **Docs.** A new page for plans, briefs, notes and guides, in the group Work of the menu. Docs stand inside docs, several people

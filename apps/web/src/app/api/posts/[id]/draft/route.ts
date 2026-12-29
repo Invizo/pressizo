@@ -1,12 +1,12 @@
 import { jsonResponse } from "@studio/core/auth/http";
 import { checkPost } from "@studio/core/blog/check-db";
-import { editorState, saveDraft } from "@studio/core/blog/draft";
+import { BODY_REQUEST_MAX, editorState, saveDraft, TOO_LONG } from "@studio/core/blog/draft";
 import { getPost } from "@studio/core/blog/list";
 import { db } from "@studio/core/db/client";
 import { getSiteProfile } from "@studio/core/site/store";
 import { authorize } from "@studio/core/rbac/authorize";
 import { refusalResponse } from "@studio/core/rbac/guard";
-import { readJsonBody } from "@studio/core/rbac/roles-http";
+import { readJsonUpTo } from "@studio/core/rbac/roles-http";
 import { blogActor } from "../../../../../lib/blog";
 import { guardRequest } from "../../../../../lib/guard";
 
@@ -22,7 +22,8 @@ export async function PUT(request: Request, { params }: Context): Promise<Respon
   const { id } = await params;
   const guard = await guardRequest(request, "blog.write");
   if (!guard.ok) return guard.response;
-  const body = await readJsonBody(request);
+  const body = await readJsonUpTo(request, BODY_REQUEST_MAX);
+  if (!body) return jsonResponse(TOO_LONG.status, { error: TOO_LONG.code, message: TOO_LONG.message });
   const app = typeof body.app === "string" ? body.app : undefined;
   if (app !== undefined) {
     const scoped = authorize(guard.session, "blog.write", { app, mutation: true });

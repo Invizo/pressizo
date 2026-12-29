@@ -5,11 +5,11 @@ import { readText } from "../net/body";
 
 /** Helpers shared by the role routes. The routes themselves call the guard (route-manifest.test.ts). */
 
-/** The object in the body; an empty one when it is not JSON or longer than `max` characters. */
-export async function readJsonBody(request: Request, max = 10_000): Promise<Record<string, unknown>> {
+/** The object in the body: an empty one when it is not JSON, and null when it is longer than `max` characters. */
+export async function readJsonUpTo(request: Request, max: number): Promise<Record<string, unknown> | null> {
   try {
     const text = await readText(request, max);
-    if (text === null) return {};
+    if (text === null) return null;
     const value: unknown = JSON.parse(text);
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
@@ -18,6 +18,10 @@ export async function readJsonBody(request: Request, max = 10_000): Promise<Reco
     return {};
   }
 }
+
+/** For forms, which never get that long: a body above `max` counts as empty. */
+export const readJsonBody = async (request: Request, max = 10_000): Promise<Record<string, unknown>> =>
+  (await readJsonUpTo(request, max)) ?? {};
 
 /** The acting member. Always their own role, never a previewed one. */
 export function actorFrom(session: GuardSession, ip: string | null): RoleActor {

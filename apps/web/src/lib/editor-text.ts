@@ -79,6 +79,15 @@ export const editorText = {
       `The visual editor cannot show this text${part ? `: it has ${part}` : " without changing it"}. Nothing is lost. Keep editing in Markdown.`,
     linkGroup: "Add or change a link",
     linkAddress: "Link address",
+    linkOptions: {
+      newTab: "Open in a new tab",
+      nofollow: "Nofollow",
+      sponsored: "Sponsored",
+      ugc: "UGC",
+    },
+    linkOptionsLabel: "Link options",
+    linkOptionsHelp:
+      "For search engines. Nofollow: you do not vouch for the page. Sponsored: a paid or partner link. UGC: written by visitors, not by you.",
     linkApply: "Apply link",
     linkRemove: "Remove link",
     linkCancel: "Cancel",

@@ -1,3 +1,5 @@
+import { plainLinks } from "@studio/core/blog/link-options";
+
 export type UnsupportedPart =
   "taskList" | "footnote" | "strikethrough" | "divider" | "heading" | "referenceLink" | "html";
 
@@ -23,6 +25,7 @@ const PARTS: [UnsupportedPart, RegExp][] = [
  * words the note: whether a post opens in Visual is decided by `checkBody`, which compares the whole text.
  */
 export function unsupportedPart(body: string): UnsupportedPart | null {
-  const text = withoutCode(body);
+  // The tag of a link with options is one the editor knows.
+  const text = plainLinks(withoutCode(body));
   return PARTS.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 }

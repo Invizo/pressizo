@@ -258,6 +258,15 @@ describe("one post", () => {
     expect(post.html).not.toMatch(/<script|javascript:alert\(1\)"/);
   });
 
+  it("has the options of a link in its HTML, and nothing on a link without any", async () => {
+    const chosen =
+      '<a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">partner</a>';
+    await fx.addPost({ slug: "seen", body: `Our ${chosen} and [a source](https://example.org).` });
+    const { post } = (await (await one("seen")).json()) as { post: { html: string; markdown: string } };
+    expect(post.html).toBe(`<p>Our ${chosen} and <a href="https://example.org">a source</a>.</p>\n`);
+    expect(post.markdown).toContain(chosen);
+  });
+
   it("answers 304 while nothing changed and 200 after a save", async () => {
     const id = await fx.addPost({ slug: "seen", body: "One" });
     const first = await one("seen");

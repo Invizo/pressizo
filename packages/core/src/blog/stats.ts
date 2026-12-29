@@ -1,6 +1,8 @@
+import { plainLinks } from "./link-options";
+
 /** Words as the site counts them: link and image addresses are not words. */
 export function wordCount(body: string): number {
-  return body
+  return plainLinks(body)
     .replace(/\]\([^)]*\)/g, "]")
     .split(/\s+/)
     .filter(Boolean).length;

@@ -320,7 +320,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, Props>(function BodyEdito
           )}
         </div>
         {mode === "visual" && !readOnly && linkOpen && editor ? (
-          <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />
+          <LinkPanel editor={editor} options onClose={() => setLinkOpen(false)} />
         ) : null}
       </div>
 

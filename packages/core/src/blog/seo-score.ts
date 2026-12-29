@@ -1,4 +1,5 @@
 import { slugFromTitle } from "./address";
+import { plainLinks } from "./link-options";
 import { SEARCH_TITLE_MAX } from "./seo";
 import { wordCount } from "./stats";
 
@@ -88,15 +89,16 @@ function linksOf(body: string, siteUrl: string | null): { own: boolean; other: b
  * is a checklist and no promise of a rank. The points of all checks add up to 100.
  */
 export function seoReport(input: SeoInput): SeoReport {
+  const body = plainLinks(input.body);
   const phrase = plain(input.keyword);
   const title = input.seoTitle.trim() || input.title.trim();
-  const text = readable(input.body);
+  const text = readable(body);
   const inWords = plain(text).split(" ").filter(Boolean);
-  const words = wordCount(input.body);
+  const words = wordCount(body);
   const start = inWords.slice(0, Math.max(START_WORDS, Math.ceil(inWords.length / 10))).join(" ");
-  const headings = [...input.body.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => m[1]!);
-  const pictures = [...input.body.matchAll(/!\[([^\]]*)\]\(/g)].map((m) => m[1]!);
-  const links = linksOf(input.body, input.siteUrl);
+  const headings = [...body.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => m[1]!);
+  const pictures = [...body.matchAll(/!\[([^\]]*)\]\(/g)].map((m) => m[1]!);
+  const links = linksOf(body, input.siteUrl);
   const used = phrase ? countOf(text, phrase) : 0;
   const density = inWords.length === 0 ? 0 : (used * 100) / inWords.length;
   const address = slugFromTitle(input.keyword);

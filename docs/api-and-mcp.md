@@ -330,7 +330,7 @@ Starts a hidden post for one app with a title; its address is made from the titl
 | `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
-| `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. |
+| `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. Only a link that opens in a new tab or is nofollow, sponsored or UGC is a tag, with the parts of target and rel it needs: \<a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">text\</a>. |
 
 #### `update_post_draft`
 
@@ -353,7 +353,7 @@ Changes the fields you send and keeps the others. The change stays a draft in th
 | `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
-| `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. |
+| `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. Only a link that opens in a new tab or is nofollow, sponsored or UGC is a tag, with the parts of target and rel it needs: \<a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">text\</a>. |
 | `websites` (optional) | list of object | The other websites the post is on. Each entry has app, and may have slug, category, tags and date for that website. It replaces the list, so a website you leave out is taken off. What you leave out of an entry stays as it is; a new one starts with the post's address and date. Adding one works only while posts are kept in the Studio. |
 
 #### `save_post`

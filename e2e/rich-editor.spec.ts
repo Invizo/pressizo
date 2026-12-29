@@ -77,6 +77,50 @@ test("a heading, a link and a list are added with the keyboard only", async ({ p
   await expect(area).toHaveValue("## A heading\n\n- [first point](https://example.com/guide)");
 });
 
+test("a link gets its options with the keyboard, keeps them after a reload and loses one again", async ({
+  page,
+}) => {
+  await page.goto(`/posts/${postId}`);
+  await region(page).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Alt+F10");
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await expect(toolbar.getByRole("button", { name: "Link" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const address = page.getByLabel("Link address");
+  await expect(address).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("https://example.com/shop?a=1&b=2");
+  const option = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  for (const name of ["Open in a new tab", "Sponsored"]) {
+    for (let i = 0; i < 8; i++) {
+      if (await option(name).evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("Tab");
+    }
+    await expect(option(name)).toBeFocused();
+    await page.keyboard.press("Space");
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-testid="autosave-status"]:visible')).toContainText("Draft saved", {
+    timeout: 10_000,
+  });
+
+  await page.reload();
+  await expect(page.locator('[data-testid="body-editor"]:visible')).toHaveAttribute("data-mode", "visual");
+  await region(page).locator("a").dblclick();
+  await toolbar.getByRole("button", { name: "Link" }).click();
+  await expect(option("Open in a new tab")).toBeChecked();
+  await expect(option("Sponsored")).toBeChecked();
+  await expect(option("Nofollow")).not.toBeChecked();
+  await option("Open in a new tab").uncheck();
+  await page.getByRole("button", { name: "Apply link" }).click();
+  const area = await markdown(page);
+  await expect(area).toHaveValue(
+    '<a href="https://example.com/shop?a=1&amp;b=2" rel="sponsored">Saved text</a>',
+  );
+});
+
 test("Escape then Tab leaves the editing area", async ({ page }) => {
   await page.goto(`/posts/${postId}`);
   await region(page).click();
@@ -162,6 +206,34 @@ test("a stored table opens in the visual editor, passes axe in both themes and d
     if (process.env.TABLE_SHOTS)
       await page.screenshot({
         path: `${process.env.TABLE_SHOTS}/table-${theme}-${page.viewportSize()!.width}.png`,
+      });
+  }
+  await expect(await markdown(page)).toHaveValue(body);
+});
+
+test("the link panel with its options passes axe in both themes and does not widen the page", async ({
+  page,
+}) => {
+  const body =
+    'Read <a href="https://example.com/shop" target="_blank" rel="noopener sponsored">the offer</a> today.';
+  await withDb((sql) => sql`update posts set body = ${body} where id = ${postId}`);
+  for (const theme of THEMES) {
+    await openInTheme(page, `/posts/${postId}`, theme);
+    await expect(page.locator('[data-testid="body-editor"]:visible')).toHaveAttribute("data-mode", "visual");
+    await region(page).locator("a").dblclick();
+    await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Link" }).click();
+    await expect(page.getByLabel("Link address")).toBeFocused();
+    await expect(page.getByRole("checkbox", { name: "Sponsored" })).toBeChecked();
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(
+      0,
+    );
+    if (page.viewportSize()!.width < 600)
+      for (const label of await page.locator("label:has(input[type=checkbox]):visible").all())
+        expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (process.env.LINK_SHOTS)
+      await page.screenshot({
+        path: `${process.env.LINK_SHOTS}/link-${theme}-${page.viewportSize()!.width}.png`,
       });
   }
   await expect(await markdown(page)).toHaveValue(body);

@@ -163,3 +163,117 @@ describe("BodyEditor", () => {
     expect(area.value).toContain("![A chart](/blog/example-app/chart-1a2b3c4d.png)");
   });
 });
+
+describe("the options of a link", () => {
+  const TEXT = 'Buy <a href="https://example.com" rel="nofollow">this one</a> today.';
+  const open = async (initial: string, words: string) => {
+    const onChange = vi.fn();
+    render(<Harness initial={initial} onChange={onChange} />);
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    const editor = tiptap();
+    let from = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text!.includes(words)) from = pos + node.text!.indexOf(words);
+    });
+    act(() => void editor.commands.setTextSelection({ from, to: from + words.length }));
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Link address")));
+    return { onChange, written: () => onChange.mock.lastCall?.[0] as string };
+  };
+  const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+  const ticked = () =>
+    screen.getAllByRole<HTMLInputElement>("checkbox").map((b) => [b.labels![0]!.textContent, b.checked]);
+
+  it("are all off for a new link, which stays plain Markdown", async () => {
+    const { written } = await open("Buy this one today.", "this one");
+    expect(ticked()).toEqual([
+      ["Open in a new tab", false],
+      ["Nofollow", false],
+      ["Sponsored", false],
+      ["UGC", false],
+    ]);
+    const address = screen.getByLabelText("Link address");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://example.com{Enter}");
+    expect(written()).toBe("Buy [this one](https://example.com) today.");
+  });
+
+  it("are written with the link", async () => {
+    const { written } = await open("Buy this one today.", "this one");
+    const address = screen.getByLabelText("Link address");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://example.com");
+    await userEvent.click(box("Open in a new tab"));
+    await userEvent.click(box("Sponsored"));
+    await userEvent.click(screen.getByRole("button", { name: "Apply link" }));
+    expect(written()).toBe(
+      'Buy <a href="https://example.com" target="_blank" rel="noopener sponsored">this one</a> today.',
+    );
+  });
+
+  it("are filled in for a link that has them, and can be taken off", async () => {
+    const { written } = await open(TEXT, "this one");
+    expect(ticked().filter(([, on]) => on)).toEqual([["Nofollow", true]]);
+    await userEvent.click(box("Nofollow"));
+    await userEvent.click(screen.getByRole("button", { name: "Apply link" }));
+    expect(written()).toBe("Buy [this one](https://example.com) today.");
+  });
+
+  it("go with the address when nothing is selected", async () => {
+    const { written } = await open("Buy ", "");
+    const address = screen.getByLabelText("Link address");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://example.com");
+    await userEvent.click(box("UGC"));
+    await userEvent.click(screen.getByRole("button", { name: "Apply link" }));
+    expect(written()).toContain('<a href="https://example.com" rel="ugc">https://example.com</a>');
+  });
+
+  it("go with the link when it is removed", async () => {
+    const { written } = await open(TEXT, "this one");
+    await userEvent.click(screen.getByRole("button", { name: "Remove link" }));
+    expect(written()).toBe("Buy this one today.");
+  });
+
+  it("stay as chosen when the address is no link", async () => {
+    const { onChange } = await open("Buy this one today.", "this one");
+    await userEvent.click(box("UGC"));
+    const address = screen.getByLabelText("Link address");
+    await userEvent.clear(address);
+    await userEvent.type(address, "javascript:alert(1){Enter}");
+    const problem = screen.getByRole("alert");
+    expect(address.getAttribute("aria-describedby")).toBe(problem.id);
+    expect(box("UGC").checked).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("are applied with Enter from any of them", async () => {
+    const { written } = await open(TEXT, "this one");
+    box("Sponsored").focus();
+    await userEvent.keyboard(" {Enter}");
+    expect(written()).toBe('Buy <a href="https://example.com" rel="nofollow sponsored">this one</a> today.');
+    expect(screen.queryByLabelText("Link address")).toBeNull();
+  });
+
+  it("close with Escape from any of them", async () => {
+    await open(TEXT, "this one");
+    box("Sponsored").focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Link address")).toBeNull();
+  });
+
+  it("do not come along with a link pasted from another page, but with one from here", async () => {
+    render(<Harness initial={TEXT} />);
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    const editor = tiptap();
+    const here = editor.getHTML();
+    const paste = (html: string) => {
+      act(() => void editor.commands.setContent(html));
+      return editor.getMarkdown();
+    };
+    expect(paste('<p><a href="https://example.com" target="_blank" rel="nofollow ugc">there</a></p>')).toBe(
+      "[there](https://example.com)",
+    );
+    expect(paste(here)).toBe(TEXT);
+  });
+});

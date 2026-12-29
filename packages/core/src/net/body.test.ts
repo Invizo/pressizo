@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readJson } from "../auth/http";
 import { readJsonBodyLarge } from "../ai/body";
-import { readJsonBody } from "../rbac/roles-http";
+import { readJsonBody, readJsonUpTo } from "../rbac/roles-http";
 import { textOf } from "../tools/oauth/http";
 import { readLimited, readText } from "./body";
 
@@ -27,6 +27,7 @@ describe("a request body is read up to a limit", () => {
   it.each([
     ["sign-in and invites", (r: Request) => readJson(r), null],
     ["members' forms", (r: Request) => readJsonBody(r), {}],
+    ["the text of a post", (r: Request) => readJsonUpTo(r, 100_000), null],
     ["the writing help", (r: Request) => readJsonBodyLarge(r), {}],
     ["the sign-in for tools", (r: Request) => textOf(r, 16_000), null],
     ["files", (r: Request) => readLimited(r, 100_000), null],
@@ -40,6 +41,13 @@ describe("a request body is read up to a limit", () => {
     expect(await readText(post("আ".repeat(1000)), 1000)).toBe("আ".repeat(1000));
     expect(await readText(post("আ".repeat(1001)), 1000)).toBeNull();
     expect(await readText(post(""), 1000)).toBe("");
+  });
+
+  it("tells a body that is too long from one that is not JSON", async () => {
+    expect(await readJsonUpTo(post('{"a":1}'), 7)).toEqual({ a: 1 });
+    expect(await readJsonUpTo(post('{"a":12}'), 7)).toBeNull();
+    for (const broken of ["{", "", "[1]", "null"]) expect(await readJsonUpTo(post(broken), 7)).toEqual({});
+    expect(await readJsonBody(post('{"a":12}'), 7)).toEqual({});
   });
 
   it("nothing in the product reads a request's body without one", () => {

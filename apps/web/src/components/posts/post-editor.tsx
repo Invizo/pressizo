@@ -69,6 +69,9 @@ import type { AddCategory } from "./category-field";
 
 export const AUTOSAVE_MS = 3000;
 const RETRY_MS = 10_000;
+/** A browser refuses a request with keepalive from 64 KB on. */
+const KEEPALIVE_BYTES = 60_000;
+const fitsKeepalive = (body: string) => new Blob([body]).size < KEEPALIVE_BYTES;
 
 /** The control a problem is about. The address and the date are of one website; the rest is of the post. */
 function controlOf({ field, app }: Problem): string {
@@ -233,6 +236,7 @@ export function PostEditor({
   );
   const timer = useRef<number | undefined>(undefined);
   const sending = useRef<Promise<boolean>>(Promise.resolve(true));
+  const gone = useRef(false);
 
   /** One autosave at a time: a late older one would put back the text and the app of before. Leaving does not wait. */
   function flush(leaving = false): Promise<boolean> {
@@ -241,18 +245,24 @@ export function PostEditor({
     return sent;
   }
 
+  const request = () => {
+    const { app, ...sent } = latest.current;
+    return JSON.stringify({ ...sent, app: appChoices.length > 0 ? app : undefined });
+  };
+
   async function store(keepalive = false): Promise<boolean> {
     window.clearTimeout(timer.current);
     if (!dirty.current) return true;
     dirty.current = false;
     setStatus({ kind: "saving" });
     const sent = latest.current;
+    const body = request();
     try {
       const res = await fetch(`/api/posts/${postId}/draft`, {
         method: "PUT",
-        keepalive,
+        keepalive: keepalive && fitsKeepalive(body),
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify({ ...sent, app: appChoices.length > 0 ? sent.app : undefined }),
+        body,
       });
       const data = (await res.json()) as {
         autosavedAt?: string;
@@ -350,7 +360,7 @@ export function PostEditor({
     dirty.current = true;
     setStatus({ kind: "error", message });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), RETRY_MS);
+    if (!gone.current) timer.current = window.setTimeout(() => void flush(), RETRY_MS);
   }
 
   function touch() {
@@ -361,21 +371,30 @@ export function PostEditor({
     timer.current = window.setTimeout(() => void flush(), AUTOSAVE_MS);
   }
 
-  // Leaving the page with unsaved typing sends it first.
+  const handOver = useRef(flush);
+  handOver.current = flush;
+
+  // Leaving with unsaved typing sends it first. A long text needs the page a moment longer, so the browser asks.
   useEffect(() => {
-    const onHide = () => {
-      if (dirty.current) void flush(true);
+    gone.current = false;
+    const onHide = () => void handOver.current(true);
+    const onClose = (event: BeforeUnloadEvent) => {
+      if (!dirty.current || fitsKeepalive(request())) return;
+      event.preventDefault();
+      void handOver.current(true);
     };
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onClose);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("beforeunload", onClose);
+      gone.current = true;
       window.clearTimeout(timer.current);
+      void handOver.current();
     };
   }, []);
 
   // The assistant reads and changes the stored text, so it gets the newest one.
-  const handOver = useRef(flush);
-  handOver.current = flush;
   useEffect(() => onHandIn(() => handOver.current()), []);
 
   const setField = <K extends keyof PostFields>(key: K, value: PostFields[K]) => {

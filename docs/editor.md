@@ -13,6 +13,7 @@ The Status panel publishes ("Publish"), schedules, takes a published post back (
 - "Write" and "Preview" switch the text column at every width. The text area stays on the page, hidden, while the preview shows, so nothing typed is lost by switching.
 - Nothing says what is missing until the member presses a button that saves to GitHub: "Save to GitHub", "Send for review", "Publish" or "Schedule". The character count of the description always shows.
 - That press shows every error at its field, the list "Fix before saving to GitHub" and how many things are missing, moves focus to the first field with a problem and sends nothing. The messages then follow the text until a save works. The server checks the same rules again.
+- What is typed is stored 3 seconds later, up to 400,000 characters of text. Leaving earlier stores it too. With more than about 60 KB of text the browser asks first, because it needs a moment to send that.
 - "Website" has the main website, and below it the category, tags, date and link the post has there. Another main website brings its own categories: the post keeps its category when that website has it too. "Add new category" stands under the list for members with `blog.categories` (Owners, Admins and Editors at the start); the new one is chosen at once.
 - Status ends with "Author". Members with `blog.publish` choose from the active members who may write for the main website; others read the name. It is stored at once, not with the text.
 - "Also publish on" lists the other websites the member may write for, when posts are kept in the Studio and there are any. A ticked one gets the same text, with its own category, tags, date and permalink.
@@ -40,7 +41,7 @@ The post body opens in a visual editor (Tiptap, pinned at 3.35.3) when the store
 | Paragraphs, soft and hard line breaks                               | Raw HTML, footnotes, reference links, task lists          |
 | `##` and `###` headings                                             | Heading 1 and headings 4 to 6                             |
 | `**bold**`, `_italic_`, `` `code` ``, fenced code                   | Strikethrough, underline, horizontal rules                |
-| Links (https, http, mailto) with an optional title                  | `*italic*` with asterisks (the editor writes underscores) |
+| Links (https, http, mailto) with an optional title, and options     | `*italic*` with asterisks (the editor writes underscores) |
 | Bulleted (`-`) and numbered lists, nested                           | Images with an outside address                            |
 | Quotes, images from the library                                     | Images, HTML or strikethrough in a table cell             |
 | Tables with one line of text per cell, with column alignment        | Rows with more cells than the header                      |
@@ -53,6 +54,15 @@ The post body opens in a visual editor (Tiptap, pinned at 3.35.3) when the store
 - A cell holds one line of text with bold, italic, links and code. The buttons for anything else are off there, and a line break pasted into a cell becomes a space: Markdown has no line break in a cell, and the site shows `<br>` as text.
 - Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. Enter goes to the cell below, and out of the table from the last row.
 - In Markdown mode the button adds an empty table and selects its first heading.
+
+### Links
+
+The link button asks for the address and four options: open in a new tab, Nofollow, Sponsored and UGC. They can be combined.
+
+- A link with an option is kept as `<a href="..." target="_blank" rel="noopener nofollow">text</a>`, and one without stays `[text](https://example.com)`. Only `packages/core/src/blog/link-options.ts` reads and writes the tag. It can be typed in Markdown mode too.
+- Read are `href`, `title`, `target="_blank"` and `rel` with noopener, noreferrer, nofollow, sponsored and ugc. A tag with anything else is raw HTML: shown as text, and the post opens in Markdown mode. So does a tag written in another order than the editor's, but it works on the website.
+- A link pasted from another page has no options, because most pages open every link in a new tab.
+- Ideas in the content plan have no options, a text drafted for a post has them.
 
 ### Images
 

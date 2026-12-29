@@ -53,6 +53,45 @@ test("typing is autosaved and a reload brings it back with the time it was saved
   expect(row).toMatchObject({ title: "First post", body: "Saved text" });
 });
 
+test("a long post is saved whole, also what was typed right before leaving", async ({ page }) => {
+  const long = `${'A "long" sentence. '.repeat(21)}\n\n`.repeat(160);
+  await page.goto(`/posts/${postId}`);
+  await markdownMode(page);
+  await body(page).fill(`${long}The end.`);
+  await expect(status(page)).toContainText("Draft saved", { timeout: 10_000 });
+  await page.reload();
+  await markdownMode(page);
+  await expect(body(page)).toHaveValue(`${long}The end.`);
+
+  const stored = async () => {
+    const [row] = await withDb((sql) => sql`select draft_body from posts where id = ${postId}`);
+    return (row!.draft_body as string).slice(-11);
+  };
+  // Above 64 KB no request outlives the page, so the browser asks and the text is stored meanwhile.
+  const asked: string[] = [];
+  page.on("dialog", async (dialog) => {
+    asked.push(dialog.type());
+    await expect.poll(stored).toBe("Typed last.");
+    await dialog.accept();
+  });
+  await body(page).fill(`${long}${long}Typed last`);
+  await body(page).press("End");
+  await page.keyboard.type(".");
+  await page.goto("/posts");
+  expect(asked).toEqual(["beforeunload"]);
+  expect(await stored()).toBe("Typed last.");
+
+  // A link inside the Studio keeps the page, so nobody is asked.
+  await page.goto(`/posts/${postId}`);
+  await markdownMode(page);
+  await body(page).fill(`${long}${long}More to it.`);
+  if (narrow(page)) await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("link", { name: "Calendar", exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar/);
+  await expect.poll(stored).toBe("More to it.");
+  expect(asked).toHaveLength(1);
+});
+
 test("toolbar, preview, word count and reading time follow the text", async ({ page }) => {
   await page.goto(`/posts/${postId}`);
   await markdownMode(page);

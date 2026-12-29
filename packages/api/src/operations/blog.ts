@@ -383,7 +383,7 @@ const draftFields = {
   ),
   body: fieldText(
     BODY_MAX,
-    "The whole text in Markdown; it replaces the old text. Images use a file's blogAddress.",
+    'The whole text in Markdown; it replaces the old text. Images use a file\'s blogAddress. Only a link that opens in a new tab or is nofollow, sponsored or UGC is a tag, with the parts of target and rel it needs: <a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">text</a>.',
   ),
 };
 

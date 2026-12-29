@@ -139,7 +139,7 @@ export function answerCategories(deps: WebsiteDeps, request: Request, app: strin
 }
 
 /** Raised when the HTML of an unchanged post would come out differently, so websites do not keep the old one. */
-const HTML_VERSION = 1;
+const HTML_VERSION = 2;
 
 export function answerPost(
   deps: WebsiteDeps,

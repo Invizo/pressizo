@@ -3,6 +3,7 @@ import Italic from "@tiptap/extension-italic";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { BlogLink } from "./link";
 import { tableExtensions } from "./table";
 
 /**
@@ -80,9 +81,10 @@ export function blogExtensions(options: { resolveImage?: (src: string) => string
       underline: false,
       trailingNode: false,
       horizontalRule: false,
-      link,
+      link: false,
       italic: false,
     }),
+    BlogLink.configure(link),
     UnderscoreItalic,
     SiteImage.configure({ inline: false, allowBase64: false, resolve: options.resolveImage ?? ((s) => s) }),
     ...tableExtensions,

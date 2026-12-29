@@ -32,6 +32,8 @@ export type PostFields = {
 export type EditorState = { fields: PostFields; body: string; autosavedAt: Date | null; hasDraft: boolean };
 
 export const BODY_MAX = 400_000;
+/** Characters of a request with such a text: line breaks and quotation marks count twice in JSON, and the fields come on top. */
+export const BODY_REQUEST_MAX = BODY_MAX * 2 + 100_000;
 export { FIELD_LIMITS };
 
 export const fieldsOfPost = (p: PostRow): PostFields => ({
@@ -102,6 +104,13 @@ export const LOCKED_FOR_REVIEW = {
   message: "This post is waiting for review, so it cannot be changed. Take it back on its page to edit it.",
 } as const;
 
+export const TOO_LONG = {
+  ok: false,
+  status: 413,
+  code: "too_long",
+  message: "The post is too long to save. Split it into two posts.",
+} as const;
+
 /**
  * The other websites a draft may name. A member changes those they can write for; the rest stay as they are, so a draft
  * that leaves one out does not take the post off it. While posts are in a repository, no website is added; one the saved
@@ -140,13 +149,7 @@ export async function saveDraft(
   if (lockedForReview(session, post.status)) return LOCKED_FOR_REVIEW;
   if (typeof input.body !== "string")
     return { ok: false, status: 400, code: "bad_request", message: "The text is missing." };
-  if (input.body.length > BODY_MAX)
-    return {
-      ok: false,
-      status: 413,
-      code: "too_long",
-      message: "The post is too long to save. Split it into two posts.",
-    };
+  if (input.body.length > BODY_MAX) return TOO_LONG;
   const given =
     input.fields && typeof input.fields === "object" ? (input.fields as Record<string, unknown>) : {};
   const fields = cleanFields(given, fieldsOfPost(post));

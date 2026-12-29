@@ -58,6 +58,19 @@ describe("IdeaEditor", () => {
     expect(screen.getByRole("button", { name: "Bulleted list" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("asks only for the address of a link in an idea, and for its options in a drafted post", async () => {
+    render(<Harness />);
+    await box();
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(screen.getByLabelText("Link address")).toBeTruthy();
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+    cleanup();
+    render(<IdeaEditor id="p" label="Text" holds="post" value="" onChange={() => {}} />);
+    await screen.findByRole("textbox", { name: "Text" });
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+  });
+
   it("offers only what the plan can show: no headings, code or pictures", async () => {
     render(<Harness />);
     await box();

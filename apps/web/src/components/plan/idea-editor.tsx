@@ -183,7 +183,7 @@ export const IdeaEditor = forwardRef<IdeaEditorHandle, Props>(function IdeaEdito
           />
           {linkOpen && editor ? (
             <div className="p-2">
-              <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />
+              <LinkPanel editor={editor} options={holds === "post"} onClose={() => setLinkOpen(false)} />
             </div>
           ) : null}
         </div>
