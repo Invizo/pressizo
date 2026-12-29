@@ -13,6 +13,7 @@ import { config } from "@studio/core/config";
 import { db } from "@studio/core/db/client";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
+import { readWorkspaceName, WORKSPACE_NAME_MAX } from "@studio/core/workspace/name";
 import { timeZoneGroups } from "@studio/core/workspace/time-zone";
 import { AiConnectionPanel } from "../../../components/ai/connection-panel";
 import { AiPictureModelSetting } from "../../../components/ai/picture-model-setting";
@@ -24,6 +25,7 @@ import { PictureForm } from "../../../components/settings/picture-form";
 import { ProfileForm } from "../../../components/settings/profile-form";
 import { SettingsParts } from "../../../components/settings/settings-parts";
 import { TimeZoneForm } from "../../../components/settings/time-zone-form";
+import { WorkspaceNameForm } from "../../../components/settings/workspace-name-form";
 import { SessionsList, type SessionRowView } from "../../../components/settings/sessions-list";
 import { aiDeps } from "../../../lib/ai";
 import { authDeps } from "../../../lib/auth";
@@ -93,11 +95,18 @@ export default async function SettingsPage() {
           )}
         </section>
         {isOwnerSetup && !readOnly ? (
-          <TimeZoneForm
-            csrfToken={csrfToken}
-            zone={zone.chosen ? zone.zone : null}
-            groups={timeZoneGroups(zone.zone)}
-          />
+          <>
+            <TimeZoneForm
+              csrfToken={csrfToken}
+              zone={zone.chosen ? zone.zone : null}
+              groups={timeZoneGroups(zone.zone)}
+            />
+            <WorkspaceNameForm
+              csrfToken={csrfToken}
+              name={await readWorkspaceName(db())}
+              longest={WORKSPACE_NAME_MAX}
+            />
+          </>
         ) : null}
         {readOnly ? null : (
           <section

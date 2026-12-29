@@ -81,6 +81,8 @@ export type ChangeAbout = {
   public: boolean;
   /** Hard to get back. */
   destructive: boolean;
+  /** Somebody or some program gets in, stays out, or may do other things. Left out by cards from before. */
+  access?: boolean;
 };
 
 export type ChangeView = ChangeAbout & {

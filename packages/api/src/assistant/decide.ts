@@ -14,7 +14,7 @@ import type { ChangeAbout, ChangeView, ChatView } from "@studio/core/assistant/t
 import { setVia } from "@studio/core/logging/context";
 import { logger } from "@studio/core/logging/logger";
 import type { ToolCaller } from "@studio/core/tools/guard";
-import { CATALOGUE } from "../catalogue";
+import { EVERYTHING } from "../catalogue";
 import type { StudioDeps } from "../operation";
 import { failure, runOperation, type CallResult } from "../run";
 import { linkIn } from "./about";
@@ -36,7 +36,7 @@ const whyNot = ({ error }: Extract<CallResult, { ok: false }>) =>
  * the browser sends, and with the permissions the member has now.
  */
 async function run(studio: StudioDeps, caller: ToolCaller, change: ChangeRow): Promise<void> {
-  const operation = CATALOGUE.find((o) => o.name === change.operation);
+  const operation = EVERYTHING.find((o) => o.name === change.operation);
   let result: CallResult;
   try {
     result = operation

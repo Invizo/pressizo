@@ -1,22 +1,26 @@
+import { neededScopes } from "@studio/core/tools/scopes";
 import { CATALOGUE } from "./catalogue";
-import type { Operation } from "./operation";
+import type { Area, Operation } from "./operation";
 import { schemasOf, type JsonSchema } from "./schema";
 import { UPLOAD_PATH, UPLOAD_RULE } from "./upload";
 
 /** The list of operations in docs/api-and-mcp.md. A test compares the file with this, so the two cannot differ. */
 
-type Area = Operation["area"];
-
-const HEADINGS: Record<Area, string> = {
+const HEADINGS: Partial<Record<Area, string>> = {
   studio: "The Studio itself",
   blog: "Blog",
   social: "Social posts",
   plan: "Ideas and writing skills",
+  docs: "Docs",
+  tables: "Tables in Docs",
   accounts: "Accounts",
   files: "Files",
 };
 
 const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+
+/** An example of a link or a tag in a description is text for the reader, not a link or a tag of this page. */
+const asText = (text: string): string => text.replace(/\]\(/g, "]\\(").replace(/<(?=[a-z/])/gi, "\\<");
 
 function typeOf(schema: JsonSchema): string {
   const {
@@ -41,6 +45,11 @@ function typeOf(schema: JsonSchema): string {
 const permissionText = (permissions: Operation["permissions"]): string =>
   permissions ? `permission ${permissions.map((p) => `\`${p}\``).join(" or ")}` : "for every member";
 
+const scopeText = (operation: Operation): string => {
+  const scopes = neededScopes(operation).map((s) => `\`${s}\``);
+  return `${scopes.length === 1 ? "scope" : "scopes"} ${scopes.join(" and ")}`;
+};
+
 function describeOperation(operation: Operation): string {
   const { input } = schemasOf(operation);
   const required = new Set(input.required ?? []);
@@ -53,9 +62,9 @@ function describeOperation(operation: Operation): string {
   return [
     `#### \`${operation.name}\``,
     "",
-    `\`${operation.http.method} /api/v1${operation.http.path}\`, scope \`${operation.scope}\`, ${permissionText(operation.permissions)}.${effect}`,
+    `\`${operation.http.method} /api/v1${operation.http.path}\`, ${scopeText(operation)}, ${permissionText(operation.permissions)}.${effect}`,
     "",
-    operation.description,
+    asText(operation.description),
     ...(fields.length === 0
       ? []
       : [
@@ -65,7 +74,7 @@ function describeOperation(operation: Operation): string {
           ...fields.map(
             ([name, schema]) =>
               `| \`${name}\`${required.has(name) ? "" : " (optional)"} | ${cell(typeOf(schema))} | ${cell(
-                String(schema.description ?? ""),
+                asText(String(schema.description ?? "")),
               )} |`,
           ),
         ]),

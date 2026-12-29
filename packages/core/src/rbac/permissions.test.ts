@@ -26,6 +26,7 @@ const S = {
   approve: "social.approve",
   accounts: "social.accounts",
 } as const;
+const M = { docs: "marketing.docs", manage: "marketing.manage" } as const;
 const W = {
   apps: "workspace.apps",
   github: "workspace.github",
@@ -38,7 +39,7 @@ const W = {
   setup: "workspace.setup",
 } as const;
 
-const ALL = [...Object.values(B), ...Object.values(S), ...Object.values(W)];
+const ALL = [...Object.values(B), ...Object.values(S), ...Object.values(M), ...Object.values(W)];
 
 const specMatrix: Record<string, { name: string; permissions: readonly string[] }> = {
   owner: { name: "Owner", permissions: ALL },
@@ -47,20 +48,23 @@ const specMatrix: Record<string, { name: string; permissions: readonly string[] 
   // "all Blog and Social content permissions, no workspace permissions except view analytics"
   editor: {
     name: "Editor",
-    permissions: [...Object.values(B), S.draft, S.schedule, S.approve, W.analytics, W.ai],
+    permissions: [...Object.values(B), S.draft, S.schedule, S.approve, M.docs, W.analytics, W.ai],
   },
   // "view, write and save hidden posts, upload files, write social drafts"
-  writer: { name: "Writer", permissions: [B.view, B.write, B.upload, S.draft, W.ai] },
+  writer: { name: "Writer", permissions: [B.view, B.write, B.upload, S.draft, M.docs, W.ai] },
   // "all Social permissions, view blog, view analytics"
-  social_manager: { name: "Social manager", permissions: [...Object.values(S), B.view, W.analytics, W.ai] },
+  social_manager: {
+    name: "Social manager",
+    permissions: [...Object.values(S), B.view, M.docs, W.analytics, W.ai],
+  },
   // "view posts, files, calendar and analytics only"
   viewer: { name: "Viewer", permissions: [B.view, W.analytics] },
 };
 
 describe("permission set", () => {
-  it("has exactly the permissions the spec names, grouped as Blog, Social and Workspace", () => {
+  it("has exactly the permissions the spec names, grouped as Blog, Social, Work and Workspace", () => {
     expect([...PERMISSIONS].sort()).toEqual([...ALL].sort());
-    expect(PERMISSION_GROUPS.map((g) => g.label)).toEqual(["Blog", "Social", "Workspace"]);
+    expect(PERMISSION_GROUPS.map((g) => g.label)).toEqual(["Blog", "Social", "Work", "Workspace"]);
     expect(PERMISSION_INFO.map((p) => p.key).sort()).toEqual([...ALL].sort());
   });
 

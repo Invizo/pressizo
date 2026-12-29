@@ -73,6 +73,13 @@ const log = async (action: string) =>
 const READ: OperationRule = { name: "list_posts", scope: "read", permissions: ["blog.view"] };
 const WRITE: OperationRule = { name: "create_post", scope: "write", permissions: ["blog.write"] };
 const PUBLISH: OperationRule = { name: "show_post", scope: "publish", permissions: ["blog.publish"] };
+const READ_DOC: OperationRule = {
+  name: "get_doc",
+  scope: "read",
+  data: "docs",
+  permissions: ["marketing.docs"],
+};
+const WRITE_DOC: OperationRule = { ...READ_DOC, name: "create_doc", scope: "write" };
 
 beforeAll(async () => {
   fx = await createAuthFixture();
@@ -273,6 +280,22 @@ describe("what a tool may do", () => {
     // The services see no publishing either, so a queued post waits for approval.
     for (const p of ["blog.publish", "social.schedule", "social.approve"])
       expect(c.session.role.permissions).not.toContain(p);
+  });
+
+  it("reaches docs only with their own scope, which reads alone and writes together with write", async () => {
+    const posts = await caller((await token()).token);
+    for (const rule of [READ_DOC, WRITE_DOC])
+      expect(mayRun(posts, rule)).toMatchObject({ code: "insufficient_scope", scope: "docs" });
+    for (const p of ["marketing.docs", "marketing.manage"])
+      expect(posts.session.role.permissions).not.toContain(p);
+    const reads = await caller((await token(fx.ownerId, ["docs"])).token);
+    expect(mayRun(reads, READ_DOC)).toBeNull();
+    expect(mayRun(reads, READ)).toMatchObject({ code: "insufficient_scope", scope: "read" });
+    expect(mayRun(reads, WRITE_DOC)).toMatchObject({ code: "insufficient_scope", scope: "write" });
+    const writes = await caller((await token(fx.ownerId, ["docs", "write"])).token);
+    expect(mayRun(writes, WRITE_DOC)).toBeNull();
+    // Marked, so that no query for docs gives it a private one.
+    expect(writes.session.tool).toBe(true);
   });
 
   it("is limited by Only reading and Allow publishing, whatever its scopes are, naming the setting", async () => {

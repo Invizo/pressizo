@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 import { csrfTokensOf, withDb } from "./db";
+import { cleanDocs } from "./docs";
+import { columnMenu, openTable, seedTable } from "./tables";
 
 type Sql = Parameters<Parameters<typeof withDb>[0]>[0];
 
@@ -19,7 +21,9 @@ async function clean() {
     await sql`delete from social_accounts where external_id like 'e2e-%'`;
     await sql`delete from posts where app_slug like 'e2e-%'`;
     await sql`delete from apps where slug like 'e2e-%'`;
+    await sql`update members set calendar_hides = '{}'`;
   });
+  await cleanDocs();
 }
 
 let accounts: { gx: string; sl: string };
@@ -450,4 +454,97 @@ test("a past day offers no add button", async ({ page }) => {
   await page.goto(`/calendar?view=week&date=2020-01-07`);
   await expect(page.locator('[data-day="2020-01-07"]')).toHaveCount(1);
   await expect(page.getByTestId("calendar-add")).toHaveCount(0);
+});
+
+// Rows of tables beside the posts (marketing-menu, 3.8)
+
+/** Waits until no hidden copy of the page is left from streaming, and it answers to clicks. Without an address: again. */
+async function visit(page: import("@playwright/test").Page, address = page.url()) {
+  await page.goto(address);
+  await page.waitForLoadState("networkidle");
+}
+
+test("the rows of a table stand beside the posts once somebody shows them, and lead to the row", async ({
+  page,
+}) => {
+  const day = nextMonthDay(12);
+  await withDb((sql) => social(sql, accounts.gx, day, "09:00", "A post on that day"));
+  const table = await seedTable("Events", { rows: [{ title: "Spring fair", day }, { title: "Some time" }] });
+  const rows = page.getByTestId("calendar-item").and(page.locator('[data-kind="row"]'));
+  await visit(page, url(day));
+  await expect(page.getByTestId("calendar-item")).toHaveCount(1);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+
+  await openTable(page, table.id);
+  await columnMenu(page, "Date", "Show in the Calendar");
+  await expect(page.getByText('Next to the posts, on the day in "Date".', { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open the Calendar", exact: true }).click();
+  await page.waitForURL(/\/calendar$/);
+  await visit(page, url(day));
+  const cell = page.locator(`[data-day="${day}"]:visible`);
+  await expect(cell.getByTestId("calendar-item")).toHaveText([/A post on that day/, /Events\s*Spring fair/]);
+  await expect(page.getByTestId("calendar-counts")).toHaveText("1 scheduled");
+
+  // Off for this member, also after the page is loaded again.
+  const shown = page.getByRole("checkbox", { name: "1 row of tables" });
+  await expect(shown).toBeChecked();
+  await shown.click();
+  await expect(rows).toHaveCount(0);
+  await visit(page);
+  await expect(shown).not.toBeChecked();
+  await expect(page.getByTestId("calendar-item")).toHaveCount(1);
+  await shown.click();
+  await expect(rows).toHaveCount(1);
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // A row belongs to no app, so a filter for one leaves it out.
+  await visit(page, url(day, "&app=e2e-gridora"));
+  await expect(page.getByTestId("calendar-item")).toHaveCount(1);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+
+  await visit(page, url(day));
+  await rows.click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Events" })).toHaveAttribute(
+    "href",
+    `/docs/${table.id}`,
+  );
+  await page.getByRole("link", { name: "Open the row" }).click();
+  await page.waitForURL(`**/docs/${await table.rowId("Spring fair")}`);
+
+  await openTable(page, table.id);
+  await columnMenu(page, "Date", "Take out of the Calendar");
+  await expect(page.getByText("The rows are out of the Calendar", { exact: true })).toBeVisible();
+  await visit(page, url(day));
+  await expect(page.getByTestId("calendar-item")).toHaveCount(1);
+});
+
+test("a row moves to another day in the Calendar, by its date and by dragging, unless it is locked", async ({
+  page,
+}, info) => {
+  const [from, to, last] = [nextMonthDay(12), nextMonthDay(14), nextMonthDay(20)];
+  const table = await seedTable("Events", { rows: [{ title: "Spring fair", day: from }] });
+  const id = await table.rowId("Spring fair");
+  await withDb((sql) => sql`update doc_tables set calendar_column = 'day0000000' where doc_id = ${table.id}`);
+  const stored = () =>
+    withDb(async (sql) => (await sql`select "values" from docs where id = ${id}`)[0]!.values as object);
+  const on = (day: string) => page.locator(`[data-day="${day}"]:visible`).getByTestId("calendar-item");
+  await visit(page, url(from));
+  await on(from).click();
+  await page.getByTestId("calendar-move-date").fill(to);
+  await page.getByRole("button", { name: "Move the row" }).click();
+  await expect(page.getByTestId("calendar-notice")).toContainText("Moved to");
+  await expect(on(to)).toContainText("Spring fair");
+  expect(await stored()).toEqual({ day0000000: to });
+
+  if (info.project.name === "desktop-light") {
+    await on(to).dragTo(page.locator(`[data-day="${last}"]:visible`));
+    await expect(on(last)).toContainText("Spring fair");
+    expect(await stored()).toEqual({ day0000000: last });
+  }
+
+  await withDb((sql) => sql`update docs set locked_at = now() where id = ${id}`);
+  await visit(page);
+  await page.locator('[data-kind="row"]').click();
+  await expect(page.getByText("This row is locked, so it stays on its day.")).toBeVisible();
+  await expect(page.getByTestId("calendar-move-form")).toHaveCount(0);
 });

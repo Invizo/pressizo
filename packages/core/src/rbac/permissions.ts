@@ -63,6 +63,22 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    label: "Work",
+    permissions: [
+      {
+        key: "marketing.docs",
+        label: "See and write docs",
+        description:
+          "Read and write the docs and tables of the team, comment on them, and keep docs only for themselves.",
+      },
+      {
+        key: "marketing.manage",
+        label: "Lock docs",
+        description: "Lock a doc of the team so that nobody changes it, and open it again.",
+      },
+    ],
+  },
+  {
     label: "Workspace",
     permissions: [
       {
@@ -162,6 +178,7 @@ export const BUILT_IN_ROLES: readonly {
       "social.draft",
       "social.schedule",
       "social.approve",
+      "marketing.docs",
       "workspace.analytics",
       "ai.use",
     ],
@@ -169,12 +186,12 @@ export const BUILT_IN_ROLES: readonly {
   {
     key: "writer",
     name: "Writer",
-    permissions: ["blog.view", "blog.write", "blog.upload", "social.draft", "ai.use"],
+    permissions: ["blog.view", "blog.write", "blog.upload", "social.draft", "marketing.docs", "ai.use"],
   },
   {
     key: "social_manager",
     name: "Social manager",
-    permissions: [...socialAll, "blog.view", "workspace.analytics", "ai.use"],
+    permissions: [...socialAll, "blog.view", "marketing.docs", "workspace.analytics", "ai.use"],
   },
   { key: "viewer", name: "Viewer", permissions: ["blog.view", "workspace.analytics"] },
 ];

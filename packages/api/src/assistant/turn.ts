@@ -4,7 +4,6 @@ import {
   type AgentCall,
   type AgentPicture,
   type AgentPiece,
-  type AgentTool,
   type AiProvider,
 } from "@studio/core/ai/provider";
 import {
@@ -24,10 +23,10 @@ import {
 import { mayRun, type ToolCaller } from "@studio/core/tools/guard";
 import type { Operation, StudioDeps } from "../operation";
 import { failure, runOperation, type CallError } from "../run";
-import { schemasOf } from "../schema";
 import { aboutChange } from "./about";
 import { picturesOf } from "./files";
 import { assistantInstruction, messagesFor } from "./instructions";
+import { meant, MORE_TOOLS, shownTools, TITLES, toolsOf } from "./more";
 
 /**
  * One answer of the assistant: the model is asked, what it wants to read is read, and it is asked again, until it has
@@ -69,9 +68,6 @@ export function resultText(data: unknown): string {
     : `${text.slice(0, ASSISTANT_LIMITS.resultChars)}${CUT}`;
 }
 
-const toolsOf = (operations: readonly Operation[]): AgentTool[] =>
-  operations.map((o) => ({ name: o.name, description: o.description, input: schemasOf(o).input }));
-
 const invalid = (issues: { path: PropertyKey[]; message: string }[]): CallError =>
   failure(400, "invalid_input", "Some of the input is missing or wrong.", {
     problems: issues.map((i) => ({ field: i.path.join(".") || "input", message: i.message })),
@@ -80,9 +76,10 @@ const invalid = (issues: { path: PropertyKey[]; message: string }[]): CallError 
 /** Reads at once, or gives back the change the member has to decide about. */
 async function handleCall(
   turn: Turn,
-  call: AgentCall,
+  made: AgentCall,
   place: number,
 ): Promise<ReadResult | { change: NewChange }> {
+  const call = meant(made);
   const fail = (error: CallError): ReadResult => ({
     id: call.id,
     name: call.name,
@@ -92,6 +89,12 @@ async function handleCall(
   const { studio, caller } = turn;
   if (place >= ASSISTANT_LIMITS.calls)
     return fail(failure(400, "too_many", `At most ${ASSISTANT_LIMITS.calls} calls at a time.`).error);
+  if (call.name === MORE_TOOLS) {
+    const shown = shownTools(turn.operations, call.input);
+    if (!shown) return fail(failure(404, "not_found", "There is no such area for this person.").error);
+    turn.line({ step: TITLES[MORE_TOOLS]! });
+    return { id: call.id, name: call.name, text: resultText(shown), failed: false };
+  }
   const operation = turn.operations.find((o) => o.name === call.name);
   if (!operation) return fail(failure(404, "not_found", "There is no such tool for this person.").error);
   let input: unknown;

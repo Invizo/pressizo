@@ -17,6 +17,9 @@ import {
   rateLimitCounters,
   roles,
 } from "@studio/core/db/schema";
+import { listComments } from "@studio/core/docs/comments";
+import { createDoc, getDoc } from "@studio/core/docs/docs";
+import { markdownToDoc } from "@studio/core/docs/markdown";
 import { uploadMedia } from "@studio/core/media/service";
 import { jpegWithGps } from "@studio/core/media/testing";
 import { enterRequest } from "@studio/core/logging/context";
@@ -480,5 +483,203 @@ describe("the list of chats", () => {
     expect(told.status).toBe(200);
     const sent = JSON.stringify(listRequests({ service: "openai" }).at(-1)!.body);
     expect(sent).toContain(`is /posts/${made.id}.`);
+  });
+
+  describe("with docs", () => {
+    const make = async (title: string, text: string, privateToMe = false) => {
+      const made = await createDoc(fx.auth.db, owner, { title, body: markdownToDoc(text), privateToMe });
+      if (!made.ok) throw new Error(made.message);
+      return made.id;
+    };
+    const mentions = async (q: string) => {
+      const res = await handleMentions(
+        deps(),
+        as(owner),
+        new Request(`http://studio.test/api/assistant/mentions?q=${encodeURIComponent(q)}`),
+      );
+      return ((await res.json()) as { items: { path: string }[] }).items;
+    };
+
+    it("reads a brief the person points at", async () => {
+      const id = await make("Autumn brief", "Write for **landlords**.");
+      expect(await mentions("autumn brief")).toEqual([
+        { kind: "doc", title: "Autumn brief", path: `/docs/${id}` },
+      ]);
+      await tell(owner, {
+        text: `Write a post from @Autumn brief\n${use("get_doc", { id })}`,
+        mentions: [{ title: "Autumn brief", path: `/docs/${id}` }],
+      });
+      const sent = JSON.stringify(listRequests({ service: "openai" }).at(-1)!.body);
+      expect(sent).toContain(`is /docs/${id}.`);
+      expect(sent).toContain("landlords");
+    });
+
+    const lastSent = () => JSON.stringify(listRequests({ service: "openai" }).at(-1)!.body);
+    const card = async (who: GuardSession, name: string, input: unknown) => {
+      const told = await tell(who, { text: use(name, input) });
+      const [change] = changesIn(told);
+      if (!change) throw new Error(`${name} made no card: ${lastSent().slice(-600)}`);
+      return { ...change, chat: told.chat };
+    };
+    const applied = async (who: GuardSession, change: ChangeView & { chat: string }) => {
+      const [done] = (await decideAs(who, change.chat, [change.id], "apply")).body.changes;
+      expect(done, done?.message ?? "").toMatchObject({ status: "done" });
+      return done!;
+    };
+
+    it("reaches a doc the person keeps for themselves, and nobody else's assistant does", async () => {
+      const id = await make("Salary talk", "Secret number", true);
+      expect(await mentions("salary")).toHaveLength(1);
+      await tell(owner, { text: use("get_doc", { id }), page: `/docs/${id}` });
+      expect(lastSent()).toContain("Secret number");
+
+      await tell(writer, { text: use("get_doc", { id }) });
+      await tell(writer, { text: use("list_docs", { search: "secret" }) });
+      expect(lastSent()).not.toContain("Salary talk");
+      expect(lastSent()).not.toContain("Secret number");
+      const told = await tell(writer, { text: use("add_to_doc", { id, text: "More" }) });
+      expect(changesIn(told)).toEqual([]);
+    });
+
+    it("writes a doc only for the person, and gives it to the team when they apply that", async () => {
+      const wrote = await applied(
+        owner,
+        await card(owner, "create_private_doc", { title: "My notes", text: "Mine." }),
+      );
+      const id = wrote.link!.split("/").pop()!;
+      expect(await getDoc(fx.auth.db, owner, id)).toMatchObject({ privateToMe: true });
+      expect(await getDoc(fx.auth.db, writer, id)).toBeNull();
+      const inside = await createDoc(fx.auth.db, owner, { title: "Numbers", parentId: id });
+      if (!inside.ok) throw new Error(inside.message);
+      const share = await card(owner, "share_doc_with_team", { id });
+      expect(share).toMatchObject({
+        item: "My notes",
+        title: "Share a doc with the team",
+        fields: [
+          { label: "Who sees it", before: "Only you", after: "Everybody who works with docs" },
+          { label: "Docs inside it", before: null, after: "1, shared with it" },
+        ],
+      });
+      // Other ways to the team say it too, and ask the model to mean it.
+      const team = await make("Team", "x");
+      for (const [name, input] of [
+        ["move_doc", { id, parentId: team }],
+        ["keep_doc_template", { id, name: "Notes" }],
+      ] as const) {
+        await expect(card(owner, name, input), name).rejects.toThrow("made no card");
+        expect(lastSent(), name).toContain("Send share: true.");
+        expect((await card(owner, name, { ...input, share: true })).fields, name).toContainEqual(
+          expect.objectContaining({ after: "Everybody who works with docs" }),
+        );
+      }
+      await applied(owner, share);
+      expect(await getDoc(fx.auth.db, writer, id)).toMatchObject({ privateToMe: false });
+    });
+
+    it("says in words what each change to a doc is", async () => {
+      const guide = await make("Guide", "One.");
+      const inside = await createDoc(fx.auth.db, owner, { title: "Inside", parentId: guide });
+      if (!inside.ok) throw new Error(inside.message);
+      const top = await make("Checklist", "Two.");
+
+      const move = await card(owner, "move_doc", { id: top, parentId: guide, before: inside.id });
+      expect(move).toMatchObject({
+        item: "Checklist",
+        link: `/docs/${top}`,
+        fields: [
+          { label: "Inside", before: "The top of Docs", after: "Guide" },
+          { label: "In front of", before: null, after: "Inside" },
+        ],
+      });
+      await applied(owner, move);
+      expect((await card(owner, "move_doc", { id: top, parentId: null })).fields).toEqual([
+        { label: "Inside", before: "Guide", after: "The top of Docs" },
+      ]);
+      expect((await card(owner, "lock_doc", { id: top, locked: true })).fields).toEqual([
+        { label: "Locked", before: "No", after: "Yes" },
+      ]);
+
+      const comment = await card(owner, "comment_on_doc", { id: guide, text: "Sure?", words: "One" });
+      expect(comment.fields).toEqual([
+        { label: "Text", before: null, after: "Sure?" },
+        { label: "On the words", before: null, after: "One" },
+      ]);
+      await applied(owner, comment);
+      const commentId = (await listComments(fx.auth.db, owner, guide))![0]!.id;
+      const settle = await card(owner, "settle_doc_comment", { id: guide, commentId, settled: true });
+      expect(settle).toMatchObject({
+        item: '"Sure?" in Guide',
+        fields: [{ label: "Settled", before: "No", after: "Yes" }],
+      });
+
+      const remove = await card(owner, "delete_doc", { id: guide });
+      expect(remove).toMatchObject({
+        item: "Guide",
+        destructive: true,
+        fields: [{ label: "Docs inside it", before: null, after: "2, deleted with it" }],
+      });
+      expect(await applied(owner, remove)).toMatchObject({ link: null });
+      const back = await card(owner, "undelete_doc", { id: guide });
+      expect(back).toMatchObject({ item: "Guide", link: null });
+      expect(await applied(owner, back)).toMatchObject({ link: `/docs/${guide}` });
+    });
+
+    it("finds a tool that is not one of its own, and uses it", async () => {
+      const id = await make("Price list", "Ten euro.");
+      const looked = await tell(owner, { text: use("more_tools", { area: "docs" }) });
+      expect(looked.lines).toContainEqual({ step: "See what else can be done" });
+      expect(lastSent()).toContain("pin_doc");
+      const told = await tell(owner, {
+        chat: looked.chat,
+        text: use("use_tool", { tool: "pin_doc", input: { id, pinned: true } }),
+      });
+      const [change] = changesIn(told);
+      expect(change).toMatchObject({ title: "Pin a doc", item: "Price list" });
+      await decideAs(owner, told.chat, [change!.id], "apply");
+      expect(await getDoc(fx.auth.db, owner, id)).toMatchObject({ pinned: true });
+      expect((await view(owner, told.chat)).body.entries).toContainEqual({
+        kind: "steps",
+        steps: ["See what else can be done"],
+      });
+      expect((await tell(owner, { text: use("more_tools", { area: "nothing" }) })).text).toContain(
+        "There is no such area",
+      );
+    });
+
+    it("shows both texts before a version comes back", async () => {
+      const id = await make("Prices", "Ten euro.");
+      const { token } = await fx.token({ scopes: ["read", "write", "docs"] });
+      const { revision } = await fx.ok(token, "get_doc", { id });
+      await fx.ok(token, "update_doc", { id, revision, text: "Twelve euro." });
+      const { items } = await fx.ok(token, "list_doc_versions", { id });
+      const change = await card(owner, "restore_doc_version", { id, versionId: items[0].id });
+      expect(change).toMatchObject({
+        item: "Prices",
+        fields: [{ label: "Text", before: "Twelve euro.", after: "Ten euro." }],
+      });
+    });
+
+    it("shows what would be added or changed, and does it when the person applies it", async () => {
+      const id = await make("Checklist", "One.");
+      const adding = await tell(owner, { text: use("add_to_doc", { id, text: "Two." }) });
+      const [add] = changesIn(adding);
+      expect(add).toMatchObject({
+        item: "Checklist",
+        link: `/docs/${id}`,
+        public: false,
+        fields: [{ label: "Text", before: null, after: "Two." }],
+      });
+      expect((await getDoc(fx.auth.db, owner, id))!.body.content).toHaveLength(1);
+      expect((await decideAs(owner, adding.chat, [add!.id], "apply")).body.changes[0]!.status).toBe("done");
+      expect((await getDoc(fx.auth.db, owner, id))!.body.content).toHaveLength(2);
+
+      const { token } = await fx.token({ scopes: ["read", "docs"] });
+      const { revision } = await fx.ok(token, "get_doc", { id });
+      const told = await tell(owner, { text: use("update_doc", { id, revision, text: "One." }) });
+      expect(changesIn(told)[0]).toMatchObject({
+        item: "Checklist",
+        fields: [{ label: "Text", before: "One.\n\nTwo.", after: "One." }],
+      });
+    });
   });
 });

@@ -45,7 +45,14 @@ describe("role preview", () => {
     expect(session.preview?.name).toBe("Writer");
     // Permissions as seen by the navigation and pages: the Writer's set, nothing of the Owner's.
     const reads = PERMISSIONS.filter((p) => authorize(session, p, { mutation: false }).ok);
-    expect(reads).toEqual(["blog.view", "blog.write", "blog.upload", "social.draft", "ai.use"]);
+    expect(reads).toEqual([
+      "blog.view",
+      "blog.write",
+      "blog.upload",
+      "social.draft",
+      "marketing.docs",
+      "ai.use",
+    ]);
   });
 
   it("refuses every change in preview, even ones the Owner and the Writer both hold, with the banner words", async () => {

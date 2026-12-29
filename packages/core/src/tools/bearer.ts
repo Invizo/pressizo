@@ -48,6 +48,8 @@ const NEVER: readonly Permission[] = [
 ];
 /** Only with the publish scope, and only while the workspace allows publishing. */
 const PUBLISHING: readonly Permission[] = ["blog.publish", "social.schedule", "social.approve"];
+/** Only with the scope of the same name. */
+const DOCS: readonly Permission[] = ["marketing.docs", "marketing.manage"];
 
 /** The Authorization header's token, or null. A token in the address is never looked at. */
 export function bearerToken(request: Request): string | null {
@@ -158,9 +160,14 @@ export function narrow(
   settings: ToolSettings,
 ): GuardSession {
   const publishing = scopes.includes("publish") && settings.publishing && !settings.readOnly;
-  const taken = new Set<string>(publishing ? NEVER : [...NEVER, ...PUBLISHING]);
+  const taken = new Set<string>([
+    ...NEVER,
+    ...(publishing ? [] : PUBLISHING),
+    ...(scopes.includes("docs") ? [] : DOCS),
+  ]);
   return {
     ...full,
+    tool: true,
     role: { ...full.role, permissions: full.role.permissions.filter((p) => !taken.has(p)) },
   };
 }

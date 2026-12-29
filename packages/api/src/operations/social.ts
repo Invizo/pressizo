@@ -10,6 +10,8 @@ import { MAX_THREAD, type ComposeCheck, type Variants } from "@studio/networks/p
 import { PUBLISH_MESSAGES } from "@studio/networks/publishing/messages";
 import {
   checkSocialPost,
+  deleteSocialDraft,
+  duplicateSocialPost,
   listSocialPosts,
   loadVisiblePost,
   retryFailedDeliveries,
@@ -17,6 +19,7 @@ import {
   type PostDetail,
 } from "@studio/networks/publishing/posts";
 import { publishNow, rescheduleSocialPost, toDrafts } from "@studio/networks/publishing/queue";
+import { endShare } from "@studio/networks/publishing/share";
 import type { Failure } from "@studio/networks/publishing/types";
 import { followUps } from "@studio/networks/publishing/view";
 import { nextFreeSlotFor } from "@studio/networks/schedule/slots";
@@ -744,6 +747,74 @@ const social: Operation[] = [
         ...(await stateOf(ctx, input.id)),
         message: `Trying ${retried} account${retried === 1 ? "" : "s"} again. Read the post in a minute for the result.`,
       };
+    },
+  }),
+
+  operation({
+    name: "duplicate_social_post",
+    title: "Copy a social post",
+    description:
+      "Makes a new draft from any post, also one that was sent. The time, the results and the approval stay with the first one.",
+    area: "social",
+    scope: "write",
+    permissions: ["social.draft"],
+    http: { method: "POST", path: "/social-posts/{id}/duplicate" },
+    marks: { destructive: false, public: false },
+    input: z.strictObject(postId),
+    output: stateOutput.extend({ studioUrl: z.string().describe("The page of the copy in the Studio.") }),
+    async run(ctx, input) {
+      const { id, missing } = unwrap(
+        await duplicateSocialPost(await ctx.studio.publishing(), ctx.session, input.id, {
+          ip: ctx.actor.ip,
+        }),
+      );
+      const without = [
+        ...missing.accounts,
+        ...(missing.files > 0 ? [missing.files === 1 ? "1 file" : `${missing.files} files`] : []),
+      ];
+      return {
+        ...(await stateOf(ctx, id)),
+        studioUrl: postUrl(ctx, id),
+        message: `The copy is a draft.${without.length > 0 ? ` It goes without ${without.join(", ")}, which you cannot use.` : ""}`,
+      };
+    },
+  }),
+
+  operation({
+    name: "delete_social_draft",
+    title: "Delete the draft of a social post",
+    description:
+      "Deletes a draft for good. A post in the queue goes back to drafts first, one that was sent stays.",
+    area: "social",
+    scope: "write",
+    permissions: ["social.draft"],
+    http: { method: "DELETE", path: "/social-posts/{id}" },
+    marks: { destructive: true, public: false },
+    input: z.strictObject(postId),
+    output: z.object({ id: postId.id, message }),
+    async run(ctx, input) {
+      unwrap(
+        await deleteSocialDraft(await ctx.studio.publishing(), ctx.session, input.id, { ip: ctx.actor.ip }),
+      );
+      return { id: input.id, message: "The draft is deleted." };
+    },
+  }),
+
+  operation({
+    name: "close_client_page",
+    title: "Close the page a client sees",
+    description:
+      "Ends the page that shows a post to a client, at once. A new one is made in the Studio, which shows its address once.",
+    area: "social",
+    scope: "write",
+    permissions: ["social.draft"],
+    http: { method: "DELETE", path: "/social-posts/{id}/client-page" },
+    marks: { destructive: true, public: false },
+    input: z.strictObject(postId),
+    output: z.object({ id: postId.id, message }),
+    async run(ctx, input) {
+      unwrap(await endShare(await ctx.studio.publishing(), ctx.session, input.id, { ip: ctx.actor.ip }));
+      return { id: input.id, message: "The page is closed. Its address shows nothing any more." };
     },
   }),
 ];

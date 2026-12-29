@@ -1,9 +1,11 @@
+import type { AiDeps } from "@studio/core/ai/connection";
 import type { AuthDeps } from "@studio/core/auth/deps";
+import type { StorageDeps } from "@studio/core/backup/storages";
 import type { Db } from "@studio/core/db/client";
 import type { MediaDeps } from "@studio/core/media/service";
 import type { Permission } from "@studio/core/rbac/permissions";
 import { mayRun, type ToolCaller, type ToolRefusal } from "@studio/core/tools/guard";
-import type { ToolScope } from "@studio/core/tools/scopes";
+import type { ActionScope, DataScope, ToolScope } from "@studio/core/tools/scopes";
 import type { PostDeps } from "@studio/github/blog/save";
 import type { AccountDeps } from "@studio/networks/accounts/types";
 import type { PublishDeps } from "@studio/networks/publishing/types";
@@ -24,6 +26,9 @@ export type StudioDeps = {
   publishing: () => Promise<PublishDeps>;
   /** Saving to GitHub, or null while the GitHub App is not set up. */
   posts: () => Promise<PostDeps | null>;
+  ai: () => Pick<AiDeps, "db" | "envModel">;
+  /** The backup storages and the folder on this server. */
+  backup: () => Promise<StorageDeps & { dir: string }>;
   now: () => Date;
 };
 
@@ -41,14 +46,39 @@ export type OperationContext = {
 type Shape = z.ZodObject;
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+export type Area =
+  | "studio"
+  | "blog"
+  | "social"
+  | "plan"
+  | "docs"
+  | "tables"
+  | "files"
+  | "accounts"
+  // Only the assistant has something in these.
+  | "my_account"
+  | "team"
+  | "workspace"
+  | "connections"
+  | "github"
+  | "backup";
+
 export type Operation<I extends Shape = Shape, O extends Shape = Shape> = {
   /** The tool's name over MCP and the operationId in the API description: list_posts. */
   name: string;
   title: string;
   /** What it does and what to know before calling it, in a few short sentences. */
   description: string;
-  area: "studio" | "blog" | "social" | "plan" | "files" | "accounts";
-  scope: ToolScope;
+  area: Area;
+  /** What it does: reading, changing drafts, or changing what the public sees. */
+  scope: ActionScope;
+  /** Set for content with a scope of its own, which is then needed too (tools/scopes.ts). */
+  data?: DataScope;
+  /**
+   * Set for what only the assistant does, where the member sees each change before it happens and applies it: what they
+   * keep for themselves, and the people and settings of the workspace. Connected tools do not know these.
+   */
+  only?: "assistant";
   /** Any one of these; null for what every member may do. */
   permissions: readonly [Permission, ...Permission[]] | null;
   /** Below /api/v1. `{id}` parts are fields of the input; the rest comes from the query (GET) or the JSON body. */
@@ -58,6 +88,8 @@ export type Operation<I extends Shape = Shape, O extends Shape = Shape> = {
     destructive: boolean;
     /** The public can see the result: the site or a social network. */
     public: boolean;
+    /** Somebody gets into the Studio, stays out of it, or may do other things in it. */
+    access?: boolean;
   };
   input: I;
   /**
@@ -148,9 +180,18 @@ export function revisionOf(row: {
   status?: string | null;
   updatedAt: Date;
   autosavedAt?: Date | null;
+  /** Of a doc, which several people can change within the same moment. */
+  version?: number;
 }): string {
   return createHash("sha256")
-    .update([row.status ?? "", row.updatedAt.toISOString(), row.autosavedAt?.toISOString() ?? ""].join("|"))
+    .update(
+      [
+        row.status ?? "",
+        row.updatedAt.toISOString(),
+        row.autosavedAt?.toISOString() ?? "",
+        ...(row.version === undefined ? [] : [row.version]),
+      ].join("|"),
+    )
     .digest("hex")
     .slice(0, 16);
 }

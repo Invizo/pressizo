@@ -291,7 +291,7 @@ describe("files in a message", () => {
     await user.click(screen.getByRole("button", { name: "Add to the message" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Add a text file",
-      "Mention a post",
+      "Mention a post or a doc",
     ]);
     await user.keyboard("{Escape}");
     await choose(picture());
@@ -354,6 +354,7 @@ describe("the parts of the assistant", () => {
   it("offers what fits the page, and only pages the person sees", () => {
     const id = "00000000-0000-4000-8000-000000000001";
     expect(suggestionsFor(`/posts/${id}`, []).some((s) => /SEO/.test(s.label))).toBe(true);
+    expect(suggestionsFor(`/docs/${id}`, []).some((s) => /this doc/.test(s.label))).toBe(true);
     expect(suggestionsFor("/", ["/posts"]).map((s) => s.label)).toEqual([
       "What needs my attention?",
       "Write a blog post about...",

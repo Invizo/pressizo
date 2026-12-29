@@ -447,6 +447,55 @@ describe("what the site shows", () => {
     expect(await fx.call(owner, "schedule_post", past)).toMatchObject(refused(400, "in_the_past"));
   });
 
+  it("takes a post back from review", async () => {
+    const { id } = await row({ authorId: writerId });
+    await fx.ok(writer, "send_post_for_review", { id, revision: await revision(id, writer) });
+    later();
+    const post = await stored(id);
+    expect(post.status).toBe("in_review");
+    expect((await fx.ok(writer, "take_post_back", { id })).status).toBe("hidden");
+    expect(await fx.call(writer, "take_post_back", { id })).toMatchObject(refused(409, "wrong_status"));
+    expect(await fx.call(viewer, "take_post_back", { id })).toMatchObject(refused(403, "forbidden"));
+  });
+
+  it("moves a saved post to another app, and a visible one only with publish", async () => {
+    const { id } = await visible();
+    expect(await fx.call(writeOnly, "move_post_to_app", { id, app: "stackly" })).toMatchObject(
+      refused(403, "insufficient_scope"),
+    );
+    expect(await fx.call(owner, "move_post_to_app", { id, app: "nowhere" })).toMatchObject(
+      refused(404, "not_found"),
+    );
+    const mine = await fx.assistant("owner");
+    expect(await mine.card("move_post_to_app", { id, app: "stackly" })).toMatchObject({
+      item: "Sync stock",
+      public: true,
+      fields: [{ label: "App", before: "Gridora", after: "Stackly" }],
+    });
+    await fx.ok(owner, "move_post_to_app", { id, app: "stackly" });
+    expect((await stored(id)).appSlug).toBe("stackly");
+    expect(listFiles()[path("sync-stock", "stackly")]).toContain("Hello.");
+    expect(listFiles()[path("sync-stock")]).toBeUndefined();
+  });
+
+  it("gives a post another author, from the members who may write for its website", async () => {
+    const { id } = await row();
+    const { items } = await fx.ok(owner, "list_post_authors", { id });
+    const wanted = items.find((a: { id: string }) => a.id === writerId);
+    const mine = await fx.assistant("owner");
+    expect((await mine.card("set_post_author", { id, authorId: writerId })).fields).toEqual([
+      { label: "Author", before: null, after: wanted.name },
+    ]);
+    await fx.ok(owner, "set_post_author", { id, authorId: writerId });
+    expect((await stored(id)).authorId).toBe(writerId);
+    const nobody = { id, authorId: randomUUID() };
+    expect((await fx.call(owner, "set_post_author", nobody)).ok).toBe(false);
+    expect(await fx.call(writeOnly, "set_post_author", { id, authorId: writerId })).toMatchObject(
+      refused(403, "insufficient_scope"),
+    );
+    expect(await fx.call(writer, "list_post_authors", { id })).toMatchObject(refused(403, "forbidden"));
+  });
+
   it("leaves a visible or scheduled post alone without the publish scope, the setting or the right", async () => {
     const shown = await visible();
     const planned = await row({ slug: "planned", status: "scheduled", scheduledAt: new Date("2027-03-01") });

@@ -5,6 +5,7 @@ import { members } from "../db/schema";
 import { sniffFile } from "../media/sniff";
 import { squarePicture } from "../media/square-picture";
 import type { ObjectStore } from "../media/storage";
+import type { GuardSession } from "../rbac/authorize";
 import { clock, type AuthDeps } from "./deps";
 import { jsonResponse } from "./http";
 import { profileMessages } from "./messages";
@@ -60,11 +61,20 @@ export async function handleRemovePicture(
 ): Promise<Response> {
   const started = await startProfileChange(deps, request);
   if ("response" in started) return started.response;
-  const { resolved, ip } = started;
-  if (await replacePicture(deps, store, resolved.member.id, null)) {
-    await record(deps.db, { action: "member.picture_removed", ...who(resolved, ip) });
-  }
+  await removeOwnPicture(deps, store, started.resolved, started.ip);
   return jsonResponse(200, { image: null });
+}
+
+/** Takes the member's picture away. False when there was none. */
+export async function removeOwnPicture(
+  deps: AuthDeps,
+  store: ObjectStore,
+  session: Pick<GuardSession, "member">,
+  ip: string | null,
+): Promise<boolean> {
+  const removed = await replacePicture(deps, store, session.member.id, null);
+  if (removed) await record(deps.db, { action: "member.picture_removed", ...who(session, ip) });
+  return removed;
 }
 
 /** Points the member at another picture and deletes the one before. True when there was one. */

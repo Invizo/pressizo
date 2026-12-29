@@ -119,7 +119,11 @@ export function CreateToken({
 
   const effect = (scope: ToolScope): string => {
     const note =
-      scope !== "read" && readOnly ? t.writingOff : scope === "publish" && !publishing ? t.publishingOff : "";
+      (scope === "write" || scope === "publish") && readOnly
+        ? t.writingOff
+        : scope === "publish" && !publishing
+          ? t.publishingOff
+          : "";
     return [SCOPE_TEXT[scope].description, note].filter(Boolean).join(" ");
   };
   const toggled = <T,>(list: readonly T[], item: T, on: boolean): T[] =>

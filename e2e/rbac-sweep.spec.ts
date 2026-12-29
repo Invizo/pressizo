@@ -2,9 +2,11 @@ import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { BUILT_IN_ROLES, isPermission, type Permission } from "../packages/core/src/rbac/permissions";
 import { PLAN_PERMISSIONS } from "../packages/core/src/plan/access";
-import { CATALOGUE } from "../packages/api/src/catalogue";
+import { SEARCH_PERMISSIONS } from "../packages/core/src/search/search";
+import { CATALOGUE, EVERYTHING } from "../packages/api/src/catalogue";
+import { SAME_AS } from "../packages/api/src/testing/places";
 import { allPages } from "../apps/web/src/lib/nav";
-import { scanWebApp } from "../apps/web/src/lib/route-manifest";
+import { routesOf, scanWebApp } from "../apps/web/src/lib/route-manifest";
 import { csrfTokensOf, withDb } from "./db";
 import { resetSignInLimits, signInThroughUi } from "./signin-helpers";
 
@@ -77,6 +79,7 @@ const ROUTES: Record<string, Need> = {
   "DELETE /api/website-keys/[id]": "workspace.setup",
   "PUT /api/website-keys/pause": "workspace.setup",
   "PUT /api/workspace/time-zone": "workspace.setup",
+  "PUT /api/workspace/name": "workspace.setup",
   "POST /api/posts-storage": "workspace.github",
   "POST /api/auth/request-code": "public",
   "POST /api/auth/verify-code": "public",
@@ -88,6 +91,13 @@ const ROUTES: Record<string, Need> = {
   "POST /api/auth/sign-out": "signed-in",
   "POST /api/calendar/blog/[id]/move": "blog.publish",
   "POST /api/calendar/social/[id]/move": "social.draft",
+  "PUT /api/calendar/shown": [
+    "blog.view",
+    "social.draft",
+    "social.schedule",
+    "social.approve",
+    "social.accounts",
+  ],
   "DELETE /api/accounts/setup/[network]": "workspace.setup",
   "GET /api/accounts/setup/[network]": "workspace.setup",
   "PUT /api/accounts/setup/[network]": "workspace.setup",
@@ -128,11 +138,48 @@ const ROUTES: Record<string, Need> = {
   "GET /api/health/ready": "public",
   "PATCH /api/ideas/[id]": PLAN_PERMISSIONS,
   "DELETE /api/ideas/[id]": PLAN_PERMISSIONS,
+  "POST /api/ideas/[id]/brief": "marketing.docs",
   "POST /api/ideas/[id]/to-post": "blog.write",
   "POST /api/ideas/[id]/to-social": "social.draft",
   "POST /api/ideas": PLAN_PERMISSIONS,
   "POST /api/invite/accept": "public",
   "POST /api/invite/request-code": "public",
+  "GET /api/marketing/docs": "marketing.docs",
+  "POST /api/marketing/docs": "marketing.docs",
+  "GET /api/marketing/docs/deleted": "marketing.docs",
+  "GET /api/marketing/docs/people": "marketing.docs",
+  "GET /api/marketing/docs/templates": "marketing.docs",
+  "GET /api/marketing/docs/templates/[id]": "marketing.docs",
+  "DELETE /api/marketing/docs/templates/[id]": "marketing.docs",
+  "GET /api/marketing/docs/[id]": "marketing.docs",
+  "PATCH /api/marketing/docs/[id]": "marketing.docs",
+  "DELETE /api/marketing/docs/[id]": "marketing.docs",
+  "POST /api/marketing/docs/[id]/move": "marketing.docs",
+  "POST /api/marketing/docs/[id]/lock": "marketing.manage",
+  "POST /api/marketing/docs/[id]/restore": "marketing.docs",
+  "GET /api/marketing/docs/[id]/steps": "marketing.docs",
+  "POST /api/marketing/docs/[id]/steps": "marketing.docs",
+  "POST /api/marketing/docs/[id]/leave": "marketing.docs",
+  "GET /api/marketing/docs/[id]/names": "marketing.docs",
+  "GET /api/marketing/docs/[id]/table": "marketing.docs",
+  "POST /api/marketing/docs/[id]/table": "marketing.docs",
+  "GET /api/marketing/docs/[id]/table/rows": "marketing.docs",
+  "POST /api/marketing/docs/[id]/table/rows": "marketing.docs",
+  "GET /api/marketing/docs/[id]/table/stamp": "marketing.docs",
+  "GET /api/marketing/docs/[id]/values": "marketing.docs",
+  "PATCH /api/marketing/docs/[id]/values": "marketing.docs",
+  "POST /api/marketing/docs/[id]/links": "marketing.docs",
+  "GET /api/marketing/docs/[id]/comments": "marketing.docs",
+  "POST /api/marketing/docs/[id]/comments": "marketing.docs",
+  "PATCH /api/marketing/docs/[id]/comments/[commentId]": "marketing.docs",
+  "DELETE /api/marketing/docs/[id]/comments/[commentId]": "marketing.docs",
+  "GET /api/marketing/docs/[id]/versions": "marketing.docs",
+  "POST /api/marketing/docs/[id]/versions": "marketing.docs",
+  "GET /api/marketing/docs/[id]/versions/[versionId]": "marketing.docs",
+  "POST /api/marketing/docs/[id]/versions/[versionId]": "marketing.docs",
+  "POST /api/marketing/docs/[id]/template": "marketing.docs",
+  "GET /api/marketing/docs/[id]/to-post": "blog.write",
+  "POST /api/marketing/docs/[id]/to-post": "blog.write",
   "POST /api/media/[id]/blog-copy": "blog.upload",
   "GET /api/media/[id]/file": "blog.view",
   "GET /api/media/[id]": "blog.view",
@@ -176,6 +223,7 @@ const ROUTES: Record<string, Need> = {
   "POST /api/social/posts/[id]/share": "social.draft",
   "DELETE /api/social/posts/[id]/share": "social.draft",
   "GET /api/social/slots": "social.draft",
+  "GET /api/search": SEARCH_PERMISSIONS,
   "POST /api/social/posts/[id]/send-back": "social.approve",
   "POST /api/social/posts/[id]/to-drafts": "social.draft",
   "POST /api/social/posts": "social.draft",
@@ -227,72 +275,6 @@ const ROUTES: Record<string, Need> = {
   ),
 };
 
-/**
- * What a tool can do, beside the place in the Studio where a person does the same: a route above, a page or a part of
- * one with its own permission. The tool
- * must need exactly the same permission, so no role can do more through a tool than on the pages.
- */
-const SAME_AS: Record<string, string> = {
-  studio_info: "/",
-  needs_attention: "/",
-  get_numbers: "workspace.analytics", // the numbers on Home, which only show with it
-  list_activity: "/activity",
-  switch_app: "POST /api/apps/[slug]",
-  list_app_terms: "/categories",
-  add_app_term: "POST /api/apps/[slug]/terms",
-  rename_app_term: "POST /api/apps/[slug]/terms/[id]",
-  remove_app_term: "DELETE /api/apps/[slug]/terms/[id]",
-  list_posts: "/posts",
-  get_post: "/posts",
-  get_post_history: "GET /api/posts/[id]/history",
-  create_post: "POST /api/posts",
-  update_post_draft: "PUT /api/posts/[id]/draft",
-  save_post: "POST /api/posts/[id]/save",
-  restore_post_version: "POST /api/posts/[id]/restore",
-  delete_post: "POST /api/posts/[id]/delete",
-  undelete_post: "POST /api/posts/[id]/undelete",
-  send_post_for_review: "POST /api/posts/[id]/send-for-review",
-  show_post: "POST /api/posts/[id]/visibility",
-  hide_post: "POST /api/posts/[id]/visibility",
-  schedule_post: "POST /api/posts/[id]/visibility",
-  cancel_post_schedule: "POST /api/posts/[id]/visibility",
-  approve_post: "POST /api/posts/[id]/approve",
-  send_post_back: "POST /api/posts/[id]/send-back",
-  list_social_posts: "/compose",
-  read_social_post: "GET /api/social/posts/[id]",
-  check_social_post: "POST /api/social/posts",
-  create_social_post: "POST /api/social/posts",
-  update_social_post: "POST /api/social/posts",
-  queue_social_post: "POST /api/social/posts/[id]/queue",
-  send_social_post_now: "POST /api/social/posts/[id]/publish-now",
-  social_post_to_drafts: "POST /api/social/posts/[id]/to-drafts",
-  approve_social_post: "POST /api/social/posts/[id]/approve",
-  send_back_social_post: "POST /api/social/posts/[id]/send-back",
-  move_social_post: "POST /api/social/posts/[id]/reschedule",
-  retry_social_post: "POST /api/social/posts/[id]/retry",
-  list_calendar: "/calendar",
-  list_ideas: "POST /api/ideas",
-  create_idea: "POST /api/ideas",
-  update_idea: "PATCH /api/ideas/[id]",
-  delete_idea: "DELETE /api/ideas/[id]",
-  idea_to_blog_draft: "POST /api/ideas/[id]/to-post",
-  idea_to_social_draft: "POST /api/ideas/[id]/to-social",
-  list_writing_skills: "POST /api/skills",
-  create_writing_skill: "POST /api/skills",
-  update_writing_skill: "PATCH /api/skills/[id]",
-  delete_writing_skill: "DELETE /api/skills/[id]",
-  list_files: "GET /api/media",
-  get_file: "GET /api/media/[id]",
-  upload_image: "POST /api/media",
-  describe_file: "PATCH /api/media/[id]",
-  delete_file: "DELETE /api/media/[id]",
-  make_blog_copy: "POST /api/media/[id]/blog-copy",
-  list_social_accounts: "/queue",
-  set_posting_times: "PATCH /api/accounts/[id]/slots",
-  pause_account_queue: "PATCH /api/accounts/[id]/queue",
-  resume_account_queue: "PATCH /api/accounts/[id]/queue",
-};
-
 function needOf(place: string): Need {
   if (isPermission(place)) return place;
   if (!place.startsWith("/")) return ROUTES[place]!;
@@ -306,9 +288,7 @@ function scannedRoutes(): { actions: string[]; routes: string[] } {
   const { entries } = scanWebApp(join(import.meta.dirname, "../apps/web/src"));
   return {
     actions: entries.filter((e) => e.kind !== "route").map((e) => `${e.file}#${e.name}`),
-    routes: entries
-      .filter((e) => e.kind === "route")
-      .map((e) => `${e.name} ${"/" + e.file.replace(/^app\//, "").replace(/\/route\.ts$/, "")}`),
+    routes: routesOf(entries),
   };
 }
 
@@ -342,7 +322,7 @@ test("the sweep covers exactly the routes and actions the app has", () => {
 
 test("a tool needs the same permission as the page or route that does the same", () => {
   const sorted = (need: Need | null) => (need === null ? "signed-in" : [need].flat().sort().join(", "));
-  expect(Object.fromEntries(CATALOGUE.map((o) => [o.name, sorted(o.permissions)]))).toEqual(
+  expect(Object.fromEntries(EVERYTHING.map((o) => [o.name, sorted(o.permissions)]))).toEqual(
     Object.fromEntries(Object.entries(SAME_AS).map(([name, place]) => [name, sorted(needOf(place))])),
   );
 });
@@ -351,6 +331,7 @@ const concrete = (route: string) =>
   route
     .replace("[[...path]]", "posts")
     .replace("[id]", SESSION_ID)
+    .replace(/\[(commentId|versionId)\]/, SESSION_ID)
     .replace("[slug]", "nope")
     .replace("[app]", "nope")
     .replace("[sha]", "abc123")
@@ -475,7 +456,7 @@ test.describe("role by role", () => {
       // the settings above has an empty body, which changes nothing.
       const made = await context.request.post("/api/tools/tokens", {
         headers: { origin: new URL(baseURL!).origin, "x-csrf-token": token },
-        data: { name: "Sweep", scopes: ["read", "write", "publish"], days: 1, apps: null },
+        data: { name: "Sweep", scopes: ["read", "write", "publish", "docs"], days: 1, apps: null },
       });
       expect(made.status()).toBe(201);
       const { token: bearer } = (await made.json()) as { token: string };
@@ -491,11 +472,14 @@ test.describe("role by role", () => {
           await withDb((sql) => sql`delete from rate_limit_counters where bucket like 'tool-%'`);
         const need = needOf(SAME_AS[operation.name]!);
         const { method, path } = operation.http;
-        const res = await tool.fetch(`/api/v1${path.replace("{id}", SESSION_ID).replace("{slug}", "nope")}`, {
-          method,
-          data: method === "GET" ? undefined : {},
-          failOnStatusCode: false,
-        });
+        const res = await tool.fetch(
+          `/api/v1${path.replace("{slug}", "nope").replace(/\{\w+\}/g, SESSION_ID)}`,
+          {
+            method,
+            data: method === "GET" ? undefined : {},
+            failOnStatusCode: false,
+          },
+        );
         const body = await res.text();
         const denied = res.status() === 403 && body.includes('"forbidden"');
         const allowed = need === "signed-in" || [need].flat().some((p) => has(p as Permission));

@@ -2,7 +2,7 @@ import { buildSessionCookie } from "../auth/cookie";
 import { clock, type AuthDeps } from "../auth/deps";
 import { LIMITS, limitOrResponse } from "../rate-limit/limiter";
 import { checkOrigin, clientIp, jsonResponse } from "../auth/http";
-import type { ResolvedSession } from "../auth/sessions";
+import type { GuardSession } from "../rbac/authorize";
 import { completeInvite, requestInviteCode } from "./accept";
 import type { InviteResult, TeamActor, TeamFailure } from "./invites";
 import { readText } from "../net/body";
@@ -10,7 +10,7 @@ import { readText } from "../net/body";
 /** Helpers shared by the team routes. The routes themselves call the guard (route-manifest.test.ts). */
 
 /** The acting member, always by their own role and apps, never a previewed one. */
-export function teamActorFrom(session: ResolvedSession, ip: string | null): TeamActor {
+export function teamActorFrom(session: GuardSession, ip: string | null): TeamActor {
   return {
     memberId: session.member.id,
     roleKey: session.role.key,

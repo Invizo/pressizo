@@ -1,0 +1,2 @@
+UPDATE "roles" SET "permissions" = array_append("permissions", 'marketing.docs'), "updated_at" = now() WHERE "built_in_key" IN ('owner', 'admin', 'editor', 'writer', 'social_manager') AND NOT ('marketing.docs' = ANY("permissions"));--> statement-breakpoint
+UPDATE "roles" SET "permissions" = array_append("permissions", 'marketing.manage'), "updated_at" = now() WHERE "built_in_key" IN ('owner', 'admin') AND NOT ('marketing.manage' = ANY("permissions"));

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { activityLog, apps, members, posts, roles, sessions } from "../db/schema";
+import { activityLog, apps, docs, members, posts, roles, sessions } from "../db/schema";
 import { createSession, lookupSession } from "../auth/sessions";
 import { requestCode } from "../auth/signin";
 import { PERMISSIONS } from "../rbac/permissions";
@@ -163,11 +163,14 @@ describe("suspend, restore and remove", () => {
         authorName: "Wren Writer",
       })),
     );
+    await fx.db.insert(docs).values({ title: "Only mine", body: {}, plain: "", privateTo: writer });
     const { token } = await createSession(fx.deps, { memberId: writer });
     expect(await removeMember(fx.deps, admin, writer)).toMatchObject({
       ok: true,
       member: { status: "removed" },
     });
+    const [kept] = await fx.db.select().from(docs).where(eq(docs.privateTo, writer));
+    expect(kept!.ownerLeftAt).not.toBeNull();
     expect(await lookupSession(fx.deps, token)).toBeNull();
     const authored = await fx.db.select().from(posts).where(eq(posts.authorName, "Wren Writer"));
     expect(authored).toHaveLength(3);

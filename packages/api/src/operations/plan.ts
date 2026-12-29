@@ -1,5 +1,10 @@
 import { addDays, parseDay, rangeOf } from "@studio/core/calendar/days";
+import { CALENDAR_PERMISSIONS } from "@studio/core/calendar/access";
+import { CALENDAR_EXTRAS } from "@studio/core/calendar/extras";
+import { DOC_PERMISSION } from "@studio/core/docs/access";
+import { rowDays } from "@studio/core/docs/table/days";
 import { PLAN_KINDS, PLAN_PERMISSIONS } from "@studio/core/plan/access";
+import { briefsOf, writeBrief } from "@studio/core/plan/brief-doc";
 import {
   createIdea,
   deleteIdea,
@@ -102,7 +107,7 @@ export const planOperations: readonly Operation[] = [
     description: `Blog and social posts with a day, in time order: scheduled, waiting, published and failed ones. Drafts have no day. At most ${MAX_DAYS} days at once.`,
     area: "plan",
     scope: "read",
-    permissions: ["blog.view", "social.draft", "social.schedule", "social.approve", "social.accounts"],
+    permissions: CALENDAR_PERMISSIONS,
     http: { method: "GET", path: "/calendar" },
     marks: { destructive: false, public: false },
     input: z.strictObject({
@@ -111,25 +116,41 @@ export const planOperations: readonly Operation[] = [
       app: appField.optional().describe("Only this app."),
       network: networkField.optional().describe("Only social posts to this network."),
       status: z.enum(CALENDAR_STATUSES).optional().describe("Only posts in this state."),
+      also: z
+        .array(z.enum(CALENDAR_EXTRAS))
+        .max(CALENDAR_EXTRAS.length)
+        .optional()
+        .describe(
+          "What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out.",
+        ),
       ...pageInput,
     }),
     output: z.object({
       items: z
         .array(
           z.object({
-            kind: z.enum(["blog", "social"]).describe("A blog post or a social post."),
-            id: z.uuid().describe("The post's ID."),
-            title: z.string().describe("The blog post's title, or the start of the social post's text."),
+            kind: z
+              .enum(["blog", "social", "row"])
+              .describe("A blog post, a social post, or with also a row of a table."),
+            id: z.uuid().describe("The ID of the post or the row."),
+            title: z.string().describe("The title, or the start of the social post's text."),
             day: z.string().describe("The day in the Studio's time zone."),
             time: z.string().nullable().describe("The time of day there. null: a day without a time."),
             at: time,
-            status: z.enum(CALENDAR_STATUSES).describe("Its state on the calendar."),
-            statusLabel: z.string().describe("The state in the Studio's words."),
+            status: z.enum(CALENDAR_STATUSES).nullable().describe("Its state on the calendar. null: a row."),
+            statusLabel: z.string().nullable().describe("The state in the Studio's words."),
             apps: z.array(z.string()).describe("The apps it belongs to."),
             networks: z.array(networkField).describe("The networks of a social post."),
+            table: z
+              .object({
+                id: z.uuid().describe("The table's ID."),
+                title: z.string().describe("Its name."),
+              })
+              .optional()
+              .describe("The table a row is from."),
           }),
         )
-        .describe("The posts of this page."),
+        .describe("What stands on these days, for this page."),
       ...pageOutput,
     }),
     async run(ctx, input) {
@@ -146,23 +167,41 @@ export const planOperations: readonly Operation[] = [
         network: input.network ?? null,
         status: input.status ?? null,
       });
-      const page = pageOf(items, (i) => `${iso(i.at)}|${i.kind}|${i.id}`, input, "oldest");
-      return {
-        items: page.items.map((i) => ({
-          kind: i.kind,
-          id: i.id,
-          title: i.title.slice(0, 200),
-          day: i.day,
-          time: i.time,
-          at: iso(i.at),
-          status: i.status,
-          statusLabel: i.statusLabel,
-          // An account can belong to several apps; a member limited to some of them does not see the others' names.
-          apps: i.apps.filter((slug) => inAppScope(ctx.session, slug)),
-          networks: i.networks,
+      const posts = items.map((i) => ({
+        kind: i.kind,
+        id: i.id,
+        title: i.title.slice(0, 200),
+        day: i.day,
+        time: i.time,
+        at: iso(i.at),
+        status: i.status,
+        statusLabel: i.statusLabel,
+        // An account can belong to several apps; a member limited to some of them does not see the others' names.
+        apps: i.apps.filter((slug) => inAppScope(ctx.session, slug)),
+        networks: i.networks,
+      }));
+      const filtered = input.app || input.network || input.status;
+      const { rows } =
+        input.also?.includes("rows") && !filtered
+          ? await rowDays(ctx.studio.db, ctx.session, { from, to })
+          : { rows: [] };
+      const all = [
+        ...posts,
+        ...rows.map(({ id, title, day, table }) => ({
+          kind: "row" as const,
+          id,
+          title,
+          day,
+          time: null,
+          at: iso(rangeOf([day], zone).from),
+          status: null,
+          statusLabel: null,
+          apps: [],
+          networks: [],
+          table,
         })),
-        nextCursor: page.nextCursor,
-      };
+      ];
+      return pageOf(all, (i) => `${i.at}|${i.kind}|${i.id}`, input, "oldest");
     },
   }),
 
@@ -192,8 +231,16 @@ export const planOperations: readonly Operation[] = [
             topics: z.array(z.string()).describe("Topic tags."),
             plannedFor: z.string().nullable().describe("A month (2027-03), a day (2027-03-14) or null."),
             writingSkillId: z.string().nullable().describe("The writing skill to draft it with."),
+            autopilot: z
+              .boolean()
+              .nullable()
+              .describe("Whether Autopilot writes from it. null: what holds for its app."),
             postId: z.string().nullable().describe("The blog post made from it."),
             socialPostId: z.string().nullable().describe("The social post made from it."),
+            briefId: z
+              .string()
+              .nullable()
+              .describe("The doc with its brief, for get_doc. Needs the scope for docs, null without it."),
             createdAt: time,
             revision,
           }),
@@ -209,6 +256,7 @@ export const planOperations: readonly Operation[] = [
         kind: input.kind ?? null,
       });
       const page = pageOf(rows, createdKey, input);
+      const briefs = await briefsOf(ctx.studio.db, ctx.session, page.items);
       return {
         items: page.items.map((row) => ({
           id: row.id,
@@ -218,8 +266,10 @@ export const planOperations: readonly Operation[] = [
           topics: row.topics,
           plannedFor: plannedText(row),
           writingSkillId: row.skillId,
+          autopilot: row.autopilot,
           postId: row.postId,
           socialPostId: row.socialPostId,
+          briefId: briefs.get(row.id)?.id ?? null,
           createdAt: iso(row.createdAt),
           revision: revisionOf(row),
         })),
@@ -401,6 +451,39 @@ export const planOperations: readonly Operation[] = [
         message: made.existing
           ? "This idea already has a social post. Nothing was changed."
           : "Saved as a draft. Nothing is sent.",
+      };
+    },
+  }),
+
+  operation({
+    name: "write_idea_brief",
+    title: "Write the brief of an idea",
+    description:
+      "Makes a doc for an idea from the template for briefs, with the words of the idea on top. An idea that already has one answers with that one and changes nothing. add_to_doc and update_doc fill it.",
+    area: "docs",
+    scope: "write",
+    data: "docs",
+    permissions: [DOC_PERMISSION],
+    http: { method: "POST", path: "/ideas/{id}/brief" },
+    marks: { destructive: false, public: false },
+    input: z.strictObject({ id: idField("the idea") }),
+    output: z.object({
+      docId: z.uuid().describe("The doc's ID."),
+      alreadyThere: z.boolean().describe("The idea had a brief before this call."),
+      studioUrl: z.string().describe("Where a person opens it in the Studio."),
+      message,
+    }),
+    async run(ctx, { id }) {
+      const made = unwrap(
+        await writeBrief(ctx.studio.db, ctx.session, id, { ip: ctx.actor.ip, now: ctx.studio.now() }),
+      );
+      return {
+        docId: made.id,
+        alreadyThere: made.existing,
+        studioUrl: studioUrl(ctx, `/docs/${made.id}`),
+        message: made.existing
+          ? "This idea already has a brief. Nothing was changed."
+          : "The brief is a doc now, and the team can open it.",
       };
     },
   }),

@@ -6,6 +6,8 @@ export type GuardSession = {
   role: { id: string; key: string | null; name: string; permissions: string[] };
   /** Set while the member previews the Studio as another role. */
   preview?: { id: string; key: string | null; name: string; permissions: string[] } | null;
+  /** A connected tool acts for the member. It never gets what they keep for themselves. */
+  tool?: boolean;
 };
 
 export type AuthorizeOptions = {

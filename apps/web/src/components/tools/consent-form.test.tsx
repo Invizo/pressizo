@@ -10,7 +10,7 @@ const VIEW: RequestView = {
   name: "Test Tool",
   site: { host: "tool.example", checked: true },
   target: { kind: "computer", host: "localhost:51234" },
-  scopes: ["read", "write", "publish"],
+  scopes: ["read", "write", "publish", "docs"],
   connection: null,
 };
 const open = vi.fn();
@@ -62,6 +62,7 @@ describe("what the member sees before allowing a tool", () => {
       SCOPE_TEXT.read.description,
       SCOPE_TEXT.write.description,
       SCOPE_TEXT.publish.description,
+      SCOPE_TEXT.docs.description,
     ])
       expect(text).toContain(part);
   });
@@ -76,9 +77,14 @@ describe("what the member sees before allowing a tool", () => {
     expect(screen.getByText("only for Shop, Notes")).toBeTruthy();
   });
 
-  it("has chosen reading and writing, and not publishing", () => {
+  it("has chosen reading and writing, and neither publishing nor docs", () => {
     show();
-    expect([box("read").checked, box("write").checked, box("publish").checked]).toEqual([true, true, false]);
+    expect((["read", "write", "publish", "docs"] as const).map((s) => box(s).checked)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("marks a site that is only the tool's own claim, and says when there is none", () => {

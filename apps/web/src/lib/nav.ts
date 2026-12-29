@@ -2,10 +2,12 @@
  * The Studio navigation. Every entry must have a real page (nav.test.ts checks this).
  * Pages whose feature is built in a later task show an honest "not built yet" page that names the task.
  */
+import { CALENDAR_PERMISSIONS } from "@studio/core/calendar/access";
 import type { Permission } from "@studio/core/rbac/permissions";
 
 export type NavIcon =
   | "home"
+  | "docs"
   | "posts"
   | "files"
   | "categories"
@@ -51,6 +53,18 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Work",
+    items: [
+      {
+        href: "/docs",
+        anyOf: ["marketing.docs"],
+        label: "Docs",
+        icon: "docs",
+        summary: "Plans, briefs, notes and guides of the team, written together.",
+      },
+    ],
+  },
+  {
     label: "Blog",
     items: [
       {
@@ -89,7 +103,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         href: "/calendar",
-        anyOf: ["blog.view", "social.draft", "social.schedule", "social.approve", "social.accounts"],
+        anyOf: CALENDAR_PERMISSIONS,
         label: "Calendar",
         icon: "calendar",
         summary: "Blog and social posts by day, week and month.",

@@ -94,7 +94,13 @@ describe("due items are published within 60 seconds, with nobody signed in", () 
     expect(row.status).toBe("published");
     expect(row.publishedAt!.getTime() - dueAt.getTime()).toBeLessThan(60_000);
     expect(row.lateBySeconds).toBeLessThanOrEqual(60);
-    expect((await postById(fx, saved.id)).status).toBe("published");
+    // The post follows its delivery in a second step.
+    const post = await until(
+      () => postById(fx, saved.id),
+      (p) => p.status === "published",
+      10_000,
+    );
+    expect(post.status).toBe("published");
     expect(await control.posted()).toHaveLength(1);
   });
 });

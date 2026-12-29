@@ -5,6 +5,7 @@ import { removePassword } from "../auth/passwords";
 import { revokeAllSessions } from "../auth/sessions";
 import { endAllTools } from "../tools/end-all";
 import { members, roles } from "../db/schema";
+import { markOwnerLeft } from "../docs/left";
 import { RBAC_MESSAGES } from "../rbac/messages";
 import { checkMemberChange } from "../rbac/rules";
 import { readAccess, scopeWithin, teamFail, type TeamActor, type TeamFailure } from "./invites";
@@ -118,6 +119,7 @@ async function change(deps: AuthDeps, actor: TeamActor, id: string, kind: Change
   // ended for good, so an invitation later does not bring them back.
   // The same goes for the password.
   if (kind === "remove") {
+    await markOwnerLeft(deps.db, target.id, clock(deps));
     await endAllTools(deps.db, target.id, clock(deps));
     await removePassword(deps.db, target.id);
   }

@@ -1,11 +1,10 @@
 import { BLOG_POSITIONS } from "@studio/core/media/blog";
+import { blogAddressOf } from "@studio/core/media/blog-address";
 import { makeBlogCopy } from "@studio/core/media/blog-copy";
 import { blogImageProblems } from "@studio/core/media/blog-rules";
-import { imageFolderUrl, type SiteProfile } from "@studio/core/site/profile";
 import { getSiteProfile } from "@studio/core/site/store";
 import { DESCRIPTION_MAX } from "@studio/core/media/limits";
 import { formatBytes } from "@studio/core/media/messages";
-import { blogFileName } from "@studio/core/media/names";
 import {
   changeRefusal,
   deleteMedia,
@@ -99,12 +98,6 @@ const summaryOf = (row: MediaRow) => ({
 const BLOG_ADDRESS =
   "For a shared file it holds {app}: put the short name of the post's app there. null: not usable in a blog post.";
 
-/** The address a blog post uses for the picture, or null when the site cannot show this kind of file there. */
-const blogAddress = (site: SiteProfile | null, row: MediaRow): string | null =>
-  !site || blogImageProblems(row).some((p) => p.code === "not_image")
-    ? null
-    : `${row.appSlug ? imageFolderUrl(site, row.appSlug) : `${site.imageUrl}/`}${blogFileName(row)}`;
-
 async function fileOf(ctx: OperationContext, id: string): Promise<MediaRow> {
   const row = await getMedia(ctx.studio.db, ctx.session, id);
   if (!row) throw notFound(FILE);
@@ -193,21 +186,28 @@ const getFile = operation({
         status: z.string().describe("The post's status."),
       }),
     ),
-    usedElsewhere: z.number().int().describe("How many more posts use it, in apps you do not reach."),
+    usedElsewhere: z
+      .number()
+      .int()
+      .describe("How many more places use it: posts in apps you do not reach, and docs."),
     deletable: z.boolean().describe("false while a visible or scheduled post uses it."),
   }),
   async run(ctx, { id }) {
     const row = await fileOf(ctx, id);
     const usage = await mediaUsage(ctx.studio.db, row);
     const visible = await usageFor(ctx.studio.db, ctx.session, usage);
+    // Docs need a scope of their own, so here they are only counted.
+    const usedIn = visible.items.flatMap(({ kind, id, label, status }) =>
+      kind === "doc" ? [] : [{ kind, id, title: label, status }],
+    );
     return {
       ...summaryOf(row),
       revision: revisionOf(fileRevision(row)),
       link: await viewLink(ctx.studio.media(), row),
-      blogAddress: blogAddress(await getSiteProfile(ctx.studio.db), row),
+      blogAddress: blogAddressOf(await getSiteProfile(ctx.studio.db), row),
       blogProblems: blogImageProblems(row).map((p) => p.message),
-      usedIn: visible.items.map((u) => ({ kind: u.kind, id: u.id, title: u.label, status: u.status })),
-      usedElsewhere: visible.elsewhere,
+      usedIn,
+      usedElsewhere: usage.items.length - usedIn.length,
       deletable: usage.blocking.length === 0,
     };
   },
@@ -232,7 +232,7 @@ const savedOf = async (ctx: OperationContext, row: MediaRow) => ({
   sizeBytes: row.sizeBytes,
   width: row.width,
   height: row.height,
-  blogAddress: blogAddress(await getSiteProfile(ctx.studio.db), row),
+  blogAddress: blogAddressOf(await getSiteProfile(ctx.studio.db), row),
   revision: revisionOf(fileRevision(row)),
 });
 

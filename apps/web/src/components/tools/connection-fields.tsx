@@ -93,7 +93,7 @@ export function ConnectionFields({
   const notes = (scope: ToolScope): string[] => {
     const without = people.filter((p) => !p.scopes.includes(scope)).map(nameOf);
     return [
-      scope !== "read" && readOnly ? t.writingOff : "",
+      (scope === "write" || scope === "publish") && readOnly ? t.writingOff : "",
       scope === "publish" && !readOnly && !publishing ? t.publishingOff : "",
       without.length > 0 ? t.noEffectFor(shortList(without, 3)) : "",
     ].filter(Boolean);

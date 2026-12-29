@@ -127,6 +127,15 @@
   }
 }
 
+@keyframes sheet-in-bottom {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 /* Integrations map: a mark runs along the line from the repository to the Studio while the Studio reads from it. */
 /* A setup step that opens (network setup on Accounts): the content comes down from its own heading. No fade, so the
    text is readable from the first frame. */

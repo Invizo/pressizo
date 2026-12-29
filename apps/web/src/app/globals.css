@@ -3,6 +3,8 @@
 @import "@fontsource-variable/bricolage-grotesque/wght.css";
 @import "../../../../packages/ui/src/tokens.css";
 @import "../../../../packages/ui/src/base.css";
+/* Below the utilities, so that a card in a doc keeps the look its own classes give it. */
+@import "./docs.css" layer(components);
 
 /* Tailwind scans the shared components too. */
 @source "../../../../packages/ui/src";

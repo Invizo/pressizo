@@ -3,6 +3,27 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.16
+
+- **Docs.** A new page for plans, briefs, notes and guides, in the group Work of the menu. Docs stand inside docs, several people
+  write in one at once, and you can comment, mention people, go back to an older version, print, and make a blog draft from a doc.
+  Type `/` for blocks: lists, to-dos, tables, pictures, and posts or ideas that show their state as it is now.
+- **Tables.** Lists of your own in a doc or on a page: ten kinds of columns, and the same rows as a table, a board, a calendar or a
+  list, with filters and order. Each row has a page with a text and comments. "Show in the Calendar" puts rows with a date next to
+  your posts. A column that was deleted or changed can be taken back for a day.
+- **Docs only for you.** "Only for me" keeps a doc away from everybody else, also from the Owner. Backups still hold it.
+- **Briefs.** An idea in the content plan can have a brief. It is a doc of the team.
+- **The search finds docs and posts,** not only pages.
+- **The assistant can do what you can do with a button:** docs, the team and roles, settings, connected programs, GitHub, backups
+  and Autopilot too, always within your own permissions, and nothing changes before you press Apply. Passwords, keys, sign-in at a
+  network and uploads stay on their pages.
+- **API and MCP** have operations for docs and tables. They need the new access "Docs", which connections from before do not have.
+
+Owners, Admins, Editors, Social managers and Writers can use Docs after the update. Roles you made yourself get it when you add
+"See and write docs" to them under Team, Roles. Who sees what stands in [docs/marketing.md](docs/marketing.md).
+
+To update, back up first, then deploy again. The database changes once by itself: new tables for docs and their lists.
+
 ## 0.1.15
 
 - **Compose shows every network beside the text.** The post is one sheet, and next to it stands a preview for each network. Type in a

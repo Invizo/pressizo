@@ -5,7 +5,7 @@ import { clock, type AuthDeps } from "./deps";
 import { requestCode, verifyCode, type RequestResult, type VerifyFailure } from "./signin";
 import { record } from "../activity/record";
 import { LIMITS, limitOrResponse } from "../rate-limit/limiter";
-import { GUARD_MESSAGES } from "../rbac/authorize";
+import { GUARD_MESSAGES, type GuardSession } from "../rbac/authorize";
 import { and, eq } from "drizzle-orm";
 import { members, sessions } from "../db/schema";
 import {
@@ -180,7 +180,7 @@ export async function handleVerifyCode(deps: AuthDeps, request: Request): Promis
 
 async function recordRevoked(
   deps: AuthDeps,
-  by: ResolvedSession,
+  by: Pick<GuardSession, "member">,
   targetId: string | null,
   ip: string | null,
   details: Record<string, unknown>,
@@ -206,6 +206,38 @@ export function refusedInPreview({ preview }: ResolvedSession): Response | null 
   });
 }
 
+/** Signs one of the member's sessions out. False for one that is not theirs. */
+export async function signOutOwn(
+  deps: AuthDeps,
+  by: Pick<GuardSession, "member">,
+  sessionId: string,
+  current: string | null,
+  ip: string | null,
+): Promise<boolean> {
+  const [target] = /^[0-9a-f-]{36}$/i.test(sessionId)
+    ? await deps.db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(and(eq(sessions.id, sessionId), eq(sessions.memberId, by.member.id)))
+    : [];
+  if (!target) return false;
+  await revokeSession(deps, target.id);
+  await recordRevoked(deps, by, target.id, ip, { current: target.id === current });
+  return true;
+}
+
+/** Signs the member out everywhere but in the browser with this session. */
+export async function signOutOthers(
+  deps: AuthDeps,
+  by: Pick<GuardSession, "member">,
+  current: string,
+  ip: string | null,
+): Promise<number> {
+  const revoked = await revokeAllSessions(deps, by.member.id, current);
+  await recordRevoked(deps, by, null, ip, { revoked, scope: "all other sessions" });
+  return revoked;
+}
+
 /** Signs one of the caller's own sessions out. Another member's session answers 404. */
 export async function handleRevokeSession(deps: AuthDeps, request: Request): Promise<Response> {
   const checked = await requireSessionMutation(deps, request);
@@ -216,24 +248,16 @@ export async function handleRevokeSession(deps: AuthDeps, request: Request): Pro
   const body = await readJson(request);
   const sessionId = body ? str(body.sessionId) : "";
   const ip = clientIp(request.headers, deps.trustProxy);
-  const [target] = /^[0-9a-f-]{36}$/i.test(sessionId)
-    ? await deps.db
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(and(eq(sessions.id, sessionId), eq(sessions.memberId, resolved.member.id)))
-    : [];
-  if (!target) {
+  if (!(await signOutOwn(deps, resolved, sessionId, resolved.session.id, ip))) {
     return jsonResponse(404, {
       error: "not_found",
       message: "That session was not found. It may already be signed out.",
     });
   }
-  await revokeSession(deps, target.id);
-  await recordRevoked(deps, resolved, target.id, ip, { current: target.id === resolved.session.id });
   return jsonResponse(
     200,
     { ok: true },
-    target.id === resolved.session.id ? { "set-cookie": clearSessionCookie({ appUrl: deps.appUrl }) } : {},
+    sessionId === resolved.session.id ? { "set-cookie": clearSessionCookie({ appUrl: deps.appUrl }) } : {},
   );
 }
 
@@ -244,11 +268,8 @@ export async function handleRevokeOtherSessions(deps: AuthDeps, request: Request
   const { resolved } = checked;
   const refused = refusedInPreview(resolved);
   if (refused) return refused;
-  const revoked = await revokeAllSessions(deps, resolved.member.id, resolved.session.id);
-  await recordRevoked(deps, resolved, null, clientIp(request.headers, deps.trustProxy), {
-    revoked,
-    scope: "all other sessions",
-  });
+  const ip = clientIp(request.headers, deps.trustProxy);
+  const revoked = await signOutOthers(deps, resolved, resolved.session.id, ip);
   return jsonResponse(200, { ok: true, revoked });
 }
 
@@ -261,6 +282,23 @@ export async function handleSetTheme(deps: AuthDeps, request: Request): Promise<
   if (theme !== "light" && theme !== "dark" && theme !== "system") {
     return jsonResponse(400, { error: "bad_request", message: "Choose light, dark or system." });
   }
-  await deps.db.update(members).set({ theme }).where(eq(members.id, checked.resolved.member.id));
+  await setOwnTheme(deps, checked.resolved, theme);
   return jsonResponse(200, { ok: true });
 }
+
+export const THEMES = ["light", "dark", "system"] as const;
+/** Null until the member has chosen one: their device decides then. */
+export async function ownTheme(
+  deps: AuthDeps,
+  { member }: Pick<GuardSession, "member">,
+): Promise<string | null> {
+  const [row] = await deps.db.select({ theme: members.theme }).from(members).where(eq(members.id, member.id));
+  return row?.theme ?? null;
+}
+export const setOwnTheme = async (
+  deps: AuthDeps,
+  { member }: Pick<GuardSession, "member">,
+  theme: (typeof THEMES)[number],
+): Promise<void> => {
+  await deps.db.update(members).set({ theme }).where(eq(members.id, member.id));
+};

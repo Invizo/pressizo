@@ -3,6 +3,7 @@ import { z } from "zod";
 import { record } from "../activity/record";
 import { emailChanges, invites, members } from "../db/schema";
 import { consume, LIMITS, rateLimitedResponse, type LimitRule } from "../rate-limit/limiter";
+import type { GuardSession } from "../rbac/authorize";
 import { voidCodes } from "./codes";
 import { clock, type AuthDeps } from "./deps";
 import { generateCode, hmac, safeEqual } from "./hash";
@@ -63,7 +64,7 @@ async function start(deps: AuthDeps, request: Request) {
 export const refused = (status: number, error: string, message: string) =>
   jsonResponse(status, { error, message });
 
-export const who = ({ member }: ResolvedSession, ip: string | null) => ({
+export const who = ({ member }: Pick<GuardSession, "member">, ip: string | null) => ({
   memberId: member.id,
   actorEmail: member.email,
   actorName: member.name,
@@ -77,20 +78,33 @@ export async function handleSetName(deps: AuthDeps, request: Request): Promise<R
   const started = await start(deps, request);
   if ("response" in started) return started.response;
   const { resolved, body, ip } = started;
-  const name = cleanName(body.name);
-  if (name === null) return refused(400, "invalid_name", profileMessages.name);
-  if (name !== resolved.member.name) {
+  const result = await setOwnName(deps, resolved, ip, body.name);
+  return result.ok
+    ? jsonResponse(200, { name: result.name })
+    : refused(result.status, result.code, result.message);
+}
+
+/** Saves the name of the member the session belongs to. */
+export async function setOwnName(
+  deps: AuthDeps,
+  session: Pick<GuardSession, "member">,
+  ip: string | null,
+  value: unknown,
+): Promise<{ ok: true; name: string } | { ok: false; status: 400; code: "invalid_name"; message: string }> {
+  const name = cleanName(value);
+  if (name === null) return { ok: false, status: 400, code: "invalid_name", message: profileMessages.name };
+  if (name !== session.member.name) {
     await deps.db
       .update(members)
       .set({ name, updatedAt: clock(deps) })
-      .where(eq(members.id, resolved.member.id));
+      .where(eq(members.id, session.member.id));
     await record(deps.db, {
       action: "member.name_changed",
-      ...who(resolved, ip),
-      details: { from: resolved.member.name || null, to: name || null },
+      ...who(session, ip),
+      details: { from: session.member.name || null, to: name || null },
     });
   }
-  return jsonResponse(200, { name });
+  return { ok: true, name };
 }
 
 const hashChangeCode = (secret: string, memberId: string, sessionId: string, email: string, code: string) =>

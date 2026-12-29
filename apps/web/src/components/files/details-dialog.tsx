@@ -19,11 +19,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { filesText as t } from "../../lib/files-text";
 
-type UsageItem = { kind: "post" | "social"; id: string; label: string; status: string; href: string };
+type UsageItem = { kind: "post" | "social" | "doc"; id: string; label: string; status: string; href: string };
 type Detail = {
   media: MediaView;
   usage: UsageItem[];
-  /** More places that use the file, in apps the member does not reach. */
+  /** More places that use the file, which the member may not open. */
   usedElsewhere: number;
   /** false for a shared file that somebody else added, when the member is limited to some apps. */
   changeable: boolean;
@@ -127,6 +127,7 @@ function DetailsBody({
     );
   }
   const m = detail.media;
+  const docs = detail.usage.filter((u) => u.kind === "doc").length;
   const overBlog = m.kind === "image" && m.mimeType !== "image/svg+xml" && m.sizeBytes > BLOG_MAX;
 
   async function saveDescription() {
@@ -266,9 +267,11 @@ function DetailsBody({
                   {u.label}
                 </a>
                 <Badge>
-                  {u.kind === "post"
-                    ? `Blog post, ${u.status.replace("_", " ")}`
-                    : `Social post, ${u.status.replace("_", " ")}`}
+                  {u.kind === "doc"
+                    ? t.inDoc
+                    : u.kind === "post"
+                      ? `Blog post, ${u.status.replace("_", " ")}`
+                      : `Social post, ${u.status.replace("_", " ")}`}
                 </Badge>
               </li>
             ))}
@@ -378,7 +381,7 @@ function DetailsBody({
       {confirming ? (
         <div className="grid gap-2 rounded-md bg-surface-2 p-3" role="group" aria-label={t.deleteTitle}>
           <p className="text-sm font-medium">{t.deleteTitle}</p>
-          <p className="text-sm text-text-2">{t.deleteBody(m.fileName)}</p>
+          <p className="text-sm text-text-2">{t.deleteBody(m.fileName, docs)}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setConfirming(false)}>{t.cancel}</Button>
             <Button variant="critical" onClick={() => void remove()} disabled={busy === "delete"}>

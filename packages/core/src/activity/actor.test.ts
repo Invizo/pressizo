@@ -37,7 +37,7 @@ const STUDIO = words(`
   post.made_hidden post.scheduled post.schedule_cancelled post.publish_failed post.restored post.deleted
   activity.exported
   network.setup_changed network.setup_cleared
-  site.setup_changed workspace.time_zone_changed
+  site.setup_changed workspace.name_changed workspace.time_zone_changed
   account.connected account.connect_cancelled account.links_changed account.reconnect_needed account.reconnected
   account.disconnected account.slots_changed account.queue_paused account.queue_resumed
   social.rescheduled social.back_to_drafts social.created social.draft_deleted social.scheduled social.submitted
@@ -48,6 +48,8 @@ const STUDIO = words(`
   idea.created idea.updated idea.deleted idea.converted
   autopilot.on autopilot.off autopilot.written
   skill.created skill.updated skill.deleted
+  doc.created doc.changed doc.moved doc.kept_private doc.shared doc.locked doc.unlocked doc.deleted doc.restored
+  doc.version_restored doc.column_deleted doc.column_turned doc.column_restored doc.template_saved doc.template_deleted doc.to_post
   tools.settings_changed tools.token_created tools.token_first_used tools.token_revoked tools.app_connected
   tools.app_first_used tools.app_ended
   tools.connection_created tools.connection_changed tools.connection_paused tools.connection_resumed

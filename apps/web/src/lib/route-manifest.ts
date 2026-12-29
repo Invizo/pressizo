@@ -98,3 +98,9 @@ export function scanWebApp(srcDir: string): { entries: Entry[]; inlineUseServer:
   }
   return { entries, inlineUseServer };
 }
+
+/** The routes among them, as "METHOD /api/path". */
+export const routesOf = (entries: readonly Entry[]): string[] =>
+  entries
+    .filter((e) => e.kind === "route")
+    .map((e) => `${e.name} /${e.file.replace(/^app\//, "").replace(/\/route\.ts$/, "")}`);

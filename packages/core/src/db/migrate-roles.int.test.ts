@@ -45,23 +45,33 @@ describe("migration 0006: role scope and the two new permissions", () => {
     (await temp.sql<{ permissions: string[] }[]>`select permissions from roles where name = ${name}`)[0]!
       .permissions;
 
-  // Owner and Admin also get workspace.tools (0016), and they and Editor blog.categories (0029), from further down.
+  // From further down: Owner and Admin get workspace.tools (0016), they and Editor blog.categories (0029), and 0034
+  // brings the docs.
   it("keeps the edits already made to each role and adds only the two permissions", async () => {
-    expect(await permissionsOf("Editor")).toEqual(["blog.view", "blog.write", "ai.use", "blog.categories"]);
+    expect(await permissionsOf("Editor")).toEqual([
+      "blog.view",
+      "blog.write",
+      "ai.use",
+      "blog.categories",
+      "marketing.docs",
+    ]);
     expect(await permissionsOf("Writer")).toEqual([
       "blog.view",
       "blog.write",
       "blog.upload",
       "social.draft",
       "ai.use",
+      "marketing.docs",
     ]);
-    expect(await permissionsOf("Social manager")).toEqual(["social.draft", "ai.use"]);
+    expect(await permissionsOf("Social manager")).toEqual(["social.draft", "ai.use", "marketing.docs"]);
     expect(await permissionsOf("Admin")).toEqual([
       "blog.view",
       "workspace.roles",
       "ai.use",
       "workspace.tools",
       "blog.categories",
+      "marketing.docs",
+      "marketing.manage",
     ]);
     expect(await permissionsOf("Owner")).toEqual([
       "blog.view",
@@ -70,6 +80,8 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "workspace.setup",
       "workspace.tools",
       "blog.categories",
+      "marketing.docs",
+      "marketing.manage",
     ]);
   });
 
@@ -152,6 +164,35 @@ describe("migration 0029: a permission for categories and tags", () => {
       "Site keeper": 1,
       Writer: 0,
     });
+  });
+});
+
+/** Migration 0034 on a Studio in use: a role made by hand gets nothing it was not given. */
+describe("migration 0034: permissions for docs", () => {
+  let temp: TempDatabase;
+  beforeAll(async () => {
+    temp = await createTempDatabase();
+    await migrateUpTo(temp, 34);
+    await temp.sql.unsafe(`
+      insert into roles (built_in_key, name, permissions) values
+        ('owner', 'Owner', '{blog.view}'), ('admin', 'Admin', '{blog.view}'), ('editor', 'Editor', '{blog.view}'),
+        ('writer', 'Writer', '{blog.view}'), ('social_manager', 'Social manager', '{social.draft}'),
+        ('viewer', 'Viewer', '{blog.view}')`);
+    await temp.sql.unsafe(
+      `insert into roles (name, permissions) values ('Made by hand', '{blog.view,blog.write}')`,
+    );
+    await runMigrations(temp.url);
+  });
+  afterAll(async () => temp?.drop());
+
+  it("lets the starting roles write docs, and only Owner and Admin lock them", async () => {
+    const holders = async (permission: string) =>
+      (
+        await temp.sql<{ name: string }[]>`
+          select name from roles where ${permission} = any(permissions) order by name`
+      ).map((r) => r.name);
+    expect(await holders("marketing.docs")).toEqual(["Admin", "Editor", "Owner", "Social manager", "Writer"]);
+    expect(await holders("marketing.manage")).toEqual(["Admin", "Owner"]);
   });
 });
 

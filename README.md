@@ -44,6 +44,9 @@
 
 - **Your website reads the posts** through a read-only address with a key of its own: [docs/website-api.md](docs/website-api.md).
   A site built from a repository keeps its layout; fields Pressizo does not know stay as they are.
+- **Docs and tables** for plans, briefs, notes and lists: docs inside docs, several people writing at once, blocks that
+  show a post or an idea as it is now, and tables you can also see as a board, a calendar or a list:
+  [docs/marketing.md](docs/marketing.md).
 - **Team**: invites and accounts you approve, sign-in with a password or an email code, roles you can edit, an
   activity log.
 - **Writing help and covers with AI**: optional, with each person's own key for the provider they choose.
@@ -119,6 +122,7 @@ pnpm studio:recovery-code
 | [Your own computer](docs/run-locally.md) | Trying it, also through a tunnel                        |
 | [Backups](docs/backup-restore.md)        | Saving everything and bringing it back                  |
 | [API and MCP](docs/api-and-mcp.md)       | Scripts and assistants                                  |
+| [Docs](docs/marketing.md)                | Who sees a doc, its limits, and writing together        |
 
 ## Where things are
 

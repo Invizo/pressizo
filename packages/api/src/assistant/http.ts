@@ -43,7 +43,8 @@ import { answer, type Turn } from "./turn";
 /** The assistant's requests, after the route's guard. Every one of them acts for the signed-in member only. */
 
 export type AssistantDeps = { studio: StudioDeps; ai: AiDeps };
-export type AssistantRequest = { session: GuardSession; ip: string | null };
+/** `sessionId` is the sign-in of the browser that asks, so "sign me out elsewhere" knows which one to keep. */
+export type AssistantRequest = { session: GuardSession; ip: string | null; sessionId?: string | null };
 
 const NO_CHAT = () => refused(404, "not_found", "This chat was not found. It may have been deleted.");
 export const ASSISTANT_MESSAGES = {
@@ -105,7 +106,7 @@ const askSchema = z.object({
 /** POST /api/assistant/messages: a message, or going on. Answers with one JSON object per line (AnswerLine). */
 export async function handleMessage(
   { studio, ai }: AssistantDeps,
-  { session, ip }: AssistantRequest,
+  { session, ip, sessionId }: AssistantRequest,
   request: Request,
 ): Promise<Response> {
   const parsed = askSchema.safeParse(await readJsonBodyLarge(request));
@@ -120,7 +121,7 @@ export async function handleMessage(
   const input = parsed.data;
   const written = input.files.reduce((sum, f) => sum + ("text" in f ? f.text.length : 0), 0);
   if (written > ASSISTANT_LIMITS.fileChars) return refused(422, "invalid", ASSISTANT_MESSAGES.filesTooLong);
-  const caller = assistantCaller(session, ip);
+  const caller = assistantCaller(session, ip, sessionId);
   const files = await attached(studio, caller, input.files);
   if (!files) return refused(422, "file_gone", ASSISTANT_MESSAGES.fileGone);
   const said = input.text !== undefined || files.length > 0;
@@ -302,12 +303,12 @@ const decisionSchema = z.object({
 /** POST /api/assistant/changes: the member applies or discards changes the assistant asked for. */
 export async function handleDecision(
   { studio }: Pick<AssistantDeps, "studio">,
-  { session, ip }: AssistantRequest,
+  { session, ip, sessionId }: AssistantRequest,
   request: Request,
 ): Promise<Response> {
   const parsed = decisionSchema.safeParse(await readJsonBodyLarge(request));
   if (!parsed.success) return refused(422, "invalid", ASSISTANT_MESSAGES.invalid);
-  const decided = await decide(studio, assistantCaller(session, ip), parsed.data);
+  const decided = await decide(studio, assistantCaller(session, ip, sessionId), parsed.data);
   return decided ? jsonResponse(200, decided, NO_STORE) : NO_CHAT();
 }
 
@@ -370,16 +371,16 @@ export async function handleDelete(
     : NO_CHAT();
 }
 
-/** GET /api/assistant/mentions?q=: posts the person can point at with "@". */
+/** GET /api/assistant/mentions?q=: posts and docs the person can point at with "@". */
 export async function handleMentions(
   { studio }: Pick<AssistantDeps, "studio">,
-  { session, ip }: AssistantRequest,
+  { session, ip, sessionId }: AssistantRequest,
   request: Request,
 ): Promise<Response> {
   const search = (new URL(request.url).searchParams.get("q") ?? "").trim().slice(0, 100);
   return jsonResponse(
     200,
-    { items: await mentionable(studio, assistantCaller(session, ip), search) },
+    { items: await mentionable(studio, assistantCaller(session, ip, sessionId), search) },
     NO_STORE,
   );
 }

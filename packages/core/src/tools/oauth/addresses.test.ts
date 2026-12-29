@@ -106,7 +106,7 @@ describe("the documents that lead a client to the sign-in", () => {
     expect(resource).toMatchObject({
       resource: "https://studio.example.com/mcp",
       authorization_servers: ["https://studio.example.com"],
-      scopes_supported: ["read", "write", "publish"],
+      scopes_supported: ["read", "write", "publish", "docs"],
       bearer_methods_supported: ["header"],
     });
     const server = authorizationServerMetadata("https://studio.example.com/");

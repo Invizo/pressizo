@@ -94,9 +94,11 @@ export function ChangeCard({ changes, onDecide }: { changes: ChangeView[]; onDec
           <Heading change={now} />
           <Values change={now} />
           <Outcome change={now} />
-          {now.status === "waiting" && (now.public || now.destructive) ? (
+          {now.status === "waiting" && (now.access || now.public || now.destructive) ? (
             <p className="text-xs font-medium text-warn">
-              {[now.public ? t.public : "", now.destructive ? t.destructive : ""].filter(Boolean).join(" ")}
+              {[now.access ? t.access : "", now.public ? t.public : "", now.destructive ? t.destructive : ""]
+                .filter(Boolean)
+                .join(" ")}
             </p>
           ) : null}
         </div>
@@ -196,8 +198,9 @@ function Values({ change }: { change: ChangeView }) {
   return (
     <div className="grid gap-2">
       <dl id={id} className="m-0 grid gap-2.5">
-        {change.fields.map((f) => (
-          <div key={f.label} className="grid gap-1">
+        {change.fields.map((f, i) => (
+          // Two rows of a table can have the same name.
+          <div key={i} className="grid gap-1">
             <dt className="text-xs font-medium text-text-2">{f.label}</dt>
             <Value text={f.after} label={f.label} />
             {original && f.before !== null ? (

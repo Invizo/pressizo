@@ -49,6 +49,7 @@ describe("social accounts for tools", () => {
         handle: account.handle,
         status: "connected",
         apps: ["gridora"],
+        company: false,
         queuePaused: false,
         postingTimes: ["09:00", "12:30", "17:00"],
         usesDefaultTimes: true,
@@ -103,6 +104,26 @@ describe("social accounts for tools", () => {
     ] as const)
       expect(await refused(gridora, name, input)).toMatchObject({ status: 404, code: "not_found" });
     expect((await view(other))!.queuePaused).toBe(false);
+  });
+
+  it("lets the assistant link an account to other apps and disconnect it", async () => {
+    const id = await fx.connect("x", ["gridora"]);
+    const mine = await fx.assistant("social_manager");
+    const links = { id, apps: ["gridora", "stackly"], company: true };
+    const card = await mine.card("link_social_account", links);
+    expect(card.fields).toEqual([
+      { label: "Apps", before: "Gridora", after: "Gridora, Stackly" },
+      { label: "Account of the company", before: "No", after: "Yes" },
+    ]);
+    await mine.ok("link_social_account", links);
+    expect(await view(id)).toMatchObject({ apps: ["gridora", "stackly"], company: true });
+    const nothing = await mine.call("link_social_account", { id, apps: [], company: false });
+    expect(nothing).toMatchObject({ ok: false, status: 422 });
+    const other = await fx.assistant("writer");
+    expect(await other.call("disconnect_social_account", { id })).toMatchObject({ ok: false, status: 403 });
+    expect(await mine.card("disconnect_social_account", { id })).toMatchObject({ destructive: true });
+    await mine.ok("disconnect_social_account", { id });
+    expect((await fx.ok(owner, "list_social_accounts")).items).toEqual([]);
   });
 
   it("refuses roles without the permission", async () => {

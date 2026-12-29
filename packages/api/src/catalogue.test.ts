@@ -5,7 +5,9 @@ import { narrow } from "@studio/core/tools/bearer";
 import { TOOL_SCOPES } from "@studio/core/tools/scopes";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { CATALOGUE } from "./catalogue";
+import { LABELS, TARGETS } from "./assistant/about";
+import { LEFT_OUT } from "./assistant/caller";
+import { CATALOGUE, EVERYTHING } from "./catalogue";
 import { operationsDocument } from "./document";
 import type { Operation } from "./operation";
 import { REPEAT_FIELD } from "./mcp";
@@ -23,11 +25,12 @@ const PUBLIC_ONLY_SOMETIMES = [
   "delete_post", // a post that is on the site
   "undelete_post", // a version that was visible
   "queue_social_post", // waits for a person's approval without it
+  "move_post_to_app", // a post that is on the site
 ];
 
 /** What is missing or wrong in an operation, in words. An operation is ready when this is empty. */
 function problems(operation: Operation): string[] {
-  const { name, title, description, scope, permissions, marks, http, input, output } = operation;
+  const { name, title, description, scope, only, permissions, marks, http, input, output } = operation;
   const found: string[] = [];
   const need = (ok: unknown, what: string) => ok || found.push(`${name}: ${what}`);
   need(/^[a-z]+(_[a-z]+)*$/.test(name) && name.length <= 64, "the name is lower case words with underscores");
@@ -35,10 +38,10 @@ function problems(operation: Operation): string[] {
   need(description?.trim().endsWith("."), "a description in full sentences");
   need(!/\u2014/.test(title + description), "no em dash");
   need(TOOL_SCOPES.includes(scope), "a scope");
-  // null says that every member may call it, which is right only for reading about the caller themself.
+  // null says that every member may call it, which is right only for what is about the caller themself.
   need(
     permissions === null
-      ? scope === "read"
+      ? scope === "read" || only === "assistant"
       : permissions?.length && permissions.every((p) => PERMISSIONS.includes(p)),
     "a permission that exists",
   );
@@ -66,15 +69,20 @@ function problems(operation: Operation): string[] {
 describe("the catalogue", () => {
   it("holds only complete operations", () => {
     expect(CATALOGUE.length).toBeGreaterThan(30);
-    expect(CATALOGUE.flatMap(problems)).toEqual([]);
+    expect(EVERYTHING.flatMap(problems)).toEqual([]);
     expect(sampleCatalogue().catalogue.flatMap(problems)).toEqual([]);
   });
 
   it("has every name and every address once", () => {
-    const names = CATALOGUE.map((o) => o.name);
+    const names = EVERYTHING.map((o) => o.name);
     expect(names).toEqual([...new Set(names)]);
-    const addresses = CATALOGUE.map((o) => `${o.http.method} ${o.http.path.replace(/\{\w+\}/g, "{}")}`);
+    const addresses = EVERYTHING.map((o) => `${o.http.method} ${o.http.path.replace(/\{\w+\}/g, "{}")}`);
     expect(addresses).toEqual([...new Set(addresses)]);
+  });
+
+  it("lets everybody change without a permission only what is their own", () => {
+    const free = EVERYTHING.filter((o) => o.permissions === null && o.scope !== "read");
+    expect([...new Set(free.map((o) => o.area))].sort()).toEqual(["connections", "my_account"]);
   });
 
   it("asks for no permission that no tool can hold", () => {
@@ -112,9 +120,40 @@ describe("the catalogue", () => {
   });
 });
 
+describe("the cards of the assistant", () => {
+  const changes = EVERYTHING.filter((o) => o.scope !== "read" && !LEFT_OUT.has(o.name));
+
+  it("have a word for every value they can show", () => {
+    const quiet = new Set(["revision", "draft"]);
+    const unnamed = changes.flatMap((operation) => {
+      const schema = schemasOf(operation).input;
+      const inside = Object.keys(schema.properties?.draft?.properties ?? {});
+      const left = new Set([...pathParams(operation), ...quiet]);
+      return [...Object.keys(schema.properties ?? {}), ...inside]
+        .filter((field) => !left.has(field) && !(field in LABELS))
+        .map((field) => `${operation.name}: ${field}`);
+    });
+    expect(unnamed).toEqual([]);
+  });
+
+  it("know the item of every change that is made to one", () => {
+    const unknown = changes.filter(
+      ({ http }) =>
+        http.path.includes("{") && !TARGETS.some(([start]) => `${http.path}/`.startsWith(`${start}/`)),
+    );
+    expect(unknown.map((o) => o.name)).toEqual([]);
+  });
+});
+
 describe("docs/api-and-mcp.md", () => {
   const file = join(import.meta.dirname, "../../../docs/api-and-mcp.md");
   const [start, end] = ["<!-- operations: written from the catalogue -->", "<!-- end of the operations -->"];
+
+  it("writes examples of links and tags as text, so the page shows them instead of a broken link", () => {
+    const outsideCode = operationsDocument().replace(/`[^`\n]*`/g, "");
+    expect(outsideCode).not.toMatch(/\]\(/);
+    expect(outsideCode).not.toMatch(/(^|[^\\])<[a-z/]/m);
+  });
 
   it("lists exactly the operations of the catalogue", () => {
     const text = readFileSync(file, "utf8");

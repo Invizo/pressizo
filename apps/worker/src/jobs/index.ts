@@ -4,6 +4,7 @@ import { analyticsJobs } from "./analytics";
 import { autopilotJobs } from "./autopilot";
 import { backupJobs, FORMER_BACKUP } from "./backup";
 import { blogPublishJobs } from "./blog-publish";
+import { docJobs } from "./docs";
 import { socialPublishJobs } from "./social-publish";
 import { toolJobs } from "./tools";
 import type { JobContext, JobModule } from "./types";
@@ -17,6 +18,7 @@ export const allJobs = (): JobModule[] => [
   ...analyticsJobs(),
   ...backupJobs(),
   ...toolJobs(),
+  ...docJobs(),
 ];
 
 /** Creates each queue, starts its worker and creates its schedule. Modules whose context is missing are skipped with a log line. */

@@ -1,3 +1,4 @@
+import { listAuthors, setAuthor } from "@studio/core/blog/author";
 import { checkPost } from "@studio/core/blog/check-db";
 import { DELETE_WORD } from "@studio/core/blog/delete-word";
 import { BODY_MAX, editorState, FIELD_LIMITS, saveDraft } from "@studio/core/blog/draft";
@@ -12,7 +13,8 @@ import {
   restoreDeleted,
   restoreVersion,
 } from "@studio/github/blog/history";
-import { approvePost, REVIEW_NOTE_MAX, sendBack, sendForReview } from "@studio/github/blog/review";
+import { movePost } from "@studio/github/blog/move";
+import { approvePost, REVIEW_NOTE_MAX, sendBack, sendForReview, takeBack } from "@studio/github/blog/review";
 import { savePost } from "@studio/github/blog/save";
 import {
   cancelSchedule,
@@ -672,6 +674,88 @@ const askForReview = operation({
   },
 });
 
+const takePostBack = operation({
+  name: "take_post_back",
+  title: "Take a blog post back from review",
+  description:
+    "Ends the review of a post that was sent for it, so its author can go on writing. The members who may publish see it no longer.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts/{id}/take-back" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id }),
+  output: z.object(changed),
+  async run(ctx, { id: postId }) {
+    await postOf(ctx, postId);
+    unwrap(await takeBack(await postDepsOf(ctx), ctx.session, ctx.actor, postId));
+    return changedPost(ctx, postId, "Taken back. It can be changed again.");
+  },
+});
+
+const movePostToApp = operation({
+  name: "move_post_to_app",
+  title: "Move a blog post to another app",
+  description:
+    "Moves a saved post with its pictures to another app, as one commit. When the post is on that website already, the two swap. A post that was never saved gets its app with update_post_draft. Needs the publish scope when the post is visible or scheduled.",
+  area: "blog",
+  scope: "write",
+  permissions: ["blog.write"],
+  http: { method: "POST", path: "/posts/{id}/move" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id, app: appField.describe("The short name of the app it moves to.") }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, app }) {
+    if (isLive(await postOf(ctx, postId))) requirePublish(ctx, "blog.publish");
+    await requireApp(ctx, app);
+    unwrap(await movePost(await postDepsOf(ctx), ctx.session, ctx.actor, postId, app));
+    return changedPost(ctx, postId, "Moved to the other app.");
+  },
+});
+
+const postAuthors = operation({
+  name: "list_post_authors",
+  title: "List who can be the author of a blog post",
+  description: "The members who may write for the website of a post, with the IDs set_post_author takes.",
+  area: "blog",
+  scope: "read",
+  permissions: ["blog.publish"],
+  http: { method: "GET", path: "/posts/{id}/authors" },
+  marks: { destructive: false, public: false },
+  input: z.strictObject({ id }),
+  output: z.object({
+    items: z.array(
+      z.object({
+        id: z.uuid().describe("The member's ID."),
+        name: z.string().describe("Their name, as readers see it."),
+      }),
+    ),
+  }),
+  async run(ctx, { id: postId }) {
+    const post = await postOf(ctx, postId);
+    const authors = await listAuthors(ctx.studio.db, post.appSlug);
+    return { items: authors.map((a) => ({ id: a.id, name: a.name })) };
+  },
+});
+
+const changeAuthor = operation({
+  name: "set_post_author",
+  title: "Change the author of a blog post",
+  description:
+    "Gives a post to another member, who then hears about its reviews. Where the app shows authors, readers see the name.",
+  area: "blog",
+  scope: "publish",
+  permissions: ["blog.publish"],
+  http: { method: "PUT", path: "/posts/{id}/author" },
+  marks: { destructive: false, public: true },
+  input: z.strictObject({ id, authorId: idField("the member, from list_post_authors") }),
+  output: z.object(changed),
+  async run(ctx, { id: postId, authorId }) {
+    const { author } = unwrap(await setAuthor(ctx.studio.db, ctx.session, ctx.actor, postId, authorId));
+    return changedPost(ctx, postId, `${author.name} is the author now.`);
+  },
+});
+
 // What the site shows
 
 const showPost = operation({
@@ -817,6 +901,10 @@ export const blogOperations: readonly Operation[] = [
   removePost,
   undeletePost,
   askForReview,
+  takePostBack,
+  movePostToApp,
+  postAuthors,
+  changeAuthor,
   showPost,
   hidePost,
   planPost,

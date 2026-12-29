@@ -1,8 +1,15 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { notifications, socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/schema";
+import {
+  notifications,
+  rateLimitCounters,
+  socialAccounts,
+  socialDeliveries,
+  socialPosts,
+} from "@studio/core/db/schema";
 import { deliverOne, dueDeliveryIds } from "@studio/networks/publishing/deliver";
 import { loadVisiblePost } from "@studio/networks/publishing/posts";
+import { sharedPost, sharePost } from "@studio/networks/publishing/share";
 import { deliveryById, firstDelivery, postById } from "@studio/networks/publishing/testing";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import { createStudioFixture, type StudioFixture } from "../testing/fixture";
@@ -31,6 +38,7 @@ beforeEach(async () => {
   await fx.auth.db.delete(socialPosts);
   await fx.auth.db.delete(socialAccounts);
   await fx.auth.db.delete(notifications);
+  await fx.auth.db.delete(rateLimitCounters);
   await fx.settings({ publishing: true });
   fx.auth.clock.now = new Date("2027-01-10T10:00:00.000Z");
 });
@@ -310,6 +318,37 @@ describe("social posts for tools", () => {
         fileIds: [photo.id],
       }),
     ).toMatchObject({ status: 404, code: "media_not_found" });
+  });
+
+  it("copies a sent post into a draft, and deletes drafts only", async () => {
+    const x = await fx.connect("x");
+    const id = await draft(owner, [x], "Sent already");
+    await fx.ok(owner, "send_social_post_now", { id });
+    for (const due of await dueDeliveryIds(fx.publish)) await deliverOne(fx.publish, due);
+    const copy = await fx.ok(drafter, "duplicate_social_post", { id });
+    expect(copy).toMatchObject({ status: "draft", message: "The copy is a draft." });
+    expect(copy.id).not.toBe(id);
+    expect(copy.studioUrl).toContain(copy.id);
+    expect((await postById(fx, copy.id)).mainText).toBe("Sent already");
+    expect((await refused(owner, "delete_social_draft", { id })).status).toBe(409);
+    expect((await postById(fx, id)).status).toBe("published");
+    await fx.ok(drafter, "delete_social_draft", { id: copy.id });
+    expect(await refused(owner, "read_social_post", { id: copy.id })).toMatchObject({ status: 404 });
+    expect(await refused(gridoraWriter, "delete_social_draft", { id: copy.id })).toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("closes the page a client sees", async () => {
+    const id = await draft(owner, [await fx.connect("x")]);
+    const share = { ...fx.publish, secret: fx.auth.deps.secret };
+    const made = await sharePost(share, fx.ownerGuard, id, { days: 7 });
+    if (!made.ok) throw new Error(made.message);
+    expect(await sharedPost(share, made.token)).not.toBeNull();
+    expect(await refused(viewer, "close_client_page", { id })).toMatchObject({ status: 403 });
+    await fx.ok(drafter, "close_client_page", { id });
+    expect(await sharedPost(share, made.token)).toBeNull();
+    expect(await refused(drafter, "close_client_page", { id })).toMatchObject({ code: "not_shared" });
   });
 
   it("refuses a role without the permission before it looks at the input", async () => {

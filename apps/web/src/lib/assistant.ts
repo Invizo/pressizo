@@ -1,5 +1,5 @@
 import type { AssistantDeps, AssistantRequest } from "@studio/api/assistant/http";
-import type { GuardSession } from "@studio/core/rbac/authorize";
+import type { ResolvedSession } from "@studio/core/auth/sessions";
 import { aiDeps, requestIp } from "./ai";
 import { studioDeps } from "./tools";
 
@@ -9,7 +9,8 @@ export const assistantDeps = async (): Promise<AssistantDeps> => ({
   ai: aiDeps(),
 });
 
-export const assistantRequest = (session: GuardSession, request: Request): AssistantRequest => ({
+export const assistantRequest = (session: ResolvedSession, request: Request): AssistantRequest => ({
   session,
   ip: requestIp(request),
+  sessionId: session.session.id,
 });

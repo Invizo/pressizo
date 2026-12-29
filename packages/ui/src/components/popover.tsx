@@ -5,6 +5,8 @@ import { cn } from "./cn";
 /** Set `modal` inside a dialog or a sheet: only then can the content be scrolled there. */
 export const Popover = RadixPopover.Root;
 export const PopoverTrigger = RadixPopover.Trigger;
+/** Where the panel stands when nothing in particular opens it. */
+export const PopoverAnchor = RadixPopover.Anchor;
 
 /** A small panel at its trigger, for more than a menu can hold, such as a search field. Name it with `aria-label`. */
 export function PopoverContent({

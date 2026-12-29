@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { CloseIcon } from "../icons";
 import { Button } from "./button";
 import { cn } from "./cn";
-import { overlayClass } from "./overlay";
+import { openerOf, overlayClass } from "./overlay";
 
 export const Dialog = RadixDialog.Root;
 export const DialogTrigger = RadixDialog.Trigger;
@@ -22,7 +22,10 @@ export type DialogContentProps = {
   onCloseAutoFocus?: (event: Event) => void;
 };
 
-/** A modal dialog. Escape closes it and focus returns to what opened it, with or without a DialogTrigger. */
+/**
+ * A modal dialog. Escape closes it and focus returns to what opened it, with or without a DialogTrigger. A field with
+ * `data-first` has the focus when it opens, so a search can be typed right away.
+ */
 export function DialogContent({
   title,
   description,
@@ -37,8 +40,14 @@ export function DialogContent({
       <RadixDialog.Overlay className={overlayClass} />
       <RadixDialog.Content
         {...(description ? {} : { "aria-describedby": undefined })}
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement;
+        onOpenAutoFocus={(event) => {
+          opener.current = openerOf(document.activeElement);
+          // The keyboard of a phone would cover what stands below the field.
+          if (window.matchMedia("(pointer: coarse)").matches) return;
+          const first = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-first]");
+          if (!first) return;
+          event.preventDefault();
+          first.focus();
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);

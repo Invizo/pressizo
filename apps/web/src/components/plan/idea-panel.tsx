@@ -35,6 +35,8 @@ export type IdeaItem = {
   postState: string | null;
   socialPostId: string | null;
   socialState: string | null;
+  /** The doc with its brief, when the member may open it. */
+  briefId: string | null;
   skillId: string | null;
   /** What Autopilot does with it; null where it has no part in it. */
   autopilot: AutopilotNote | null;
@@ -154,7 +156,7 @@ export function OpenIdea({
   onDone,
 }: {
   idea: IdeaItem;
-  can: { blog: boolean; social: boolean };
+  can: { blog: boolean; social: boolean; docs: boolean };
   kinds: PlanKind[];
   /** What drafting with AI needs; the member may use it only when `ai` is set. */
   drafting: DraftContext<AiChoice | null>;
@@ -289,6 +291,18 @@ export function OpenIdea({
             {draftText.open}
           </Button>
         ) : null}
+        {can.docs && !i.briefId ? (
+          <Button
+            disabled={disabled}
+            onClick={async () => {
+              setRefusal("");
+              const r = await call(`brief-${i.id}`, "POST", `/api/ideas/${i.id}/brief`, {}, setRefusal);
+              if (r?.id) window.location.assign(`/docs/${r.id}`);
+            }}
+          >
+            {t.writeBrief}
+          </Button>
+        ) : null}
         <Button variant="plain" disabled={disabled} onClick={() => setEdit(draftOf(i))}>
           {t.edit}
         </Button>
@@ -355,10 +369,11 @@ function Autopilot({
   );
 }
 
-/** The posts already made from an idea. */
+/** The brief of an idea and the posts already made from it. */
 export const PostLinks = ({ idea: i }: { idea: IdeaItem }) =>
-  i.postId || i.socialPostId ? (
+  i.briefId || i.postId || i.socialPostId ? (
     <p className="flex flex-wrap gap-x-5 gap-y-1">
+      {i.briefId ? <Linked href={`/docs/${i.briefId}`} label={t.openBrief} state={null} /> : null}
       {i.postId ? <Linked href={blogHref(i.postId)} label={t.openBlog} state={i.postState} /> : null}
       {i.socialPostId ? (
         <Linked href={socialHref(i.socialPostId)} label={t.openSocial} state={i.socialState} />

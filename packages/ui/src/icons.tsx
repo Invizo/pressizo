@@ -316,6 +316,64 @@ export const EmojiIcon = (p: IconProps) => (
   </Glyph>
 );
 
+/** The page Docs: an open book, because the sheet with lines already stands for posts. */
+export const DocsIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M10 5.4C8.4 4.2 6.2 3.9 3.5 4v11.2c2.7-.1 4.9.2 6.5 1.4 1.6-1.2 3.8-1.5 6.5-1.4V4c-2.7-.1-4.9.2-6.5 1.4zM10 5.4v11.2" />
+  </Glyph>
+);
+/** One doc in a list, and a doc inside another. */
+export const DocIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M5 4.3a.8.8 0 0 1 .8-.8H12l3 3v9.2a.8.8 0 0 1-.8.8H5.8a.8.8 0 0 1-.8-.8z" />
+    <path d="M12 3.5v3h3" />
+  </Glyph>
+);
+/** Comments on a doc or a block. */
+export const CommentIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M5 4.5h10A1.5 1.5 0 0 1 16.5 6v6A1.5 1.5 0 0 1 15 13.5H9.5L6 16.5v-3H5A1.5 1.5 0 0 1 3.5 12V6A1.5 1.5 0 0 1 5 4.5z" />
+  </Glyph>
+);
+/** Holds a block: drag it, or press it for its menu. */
+export const GripIcon = (p: IconProps) => (
+  <Glyph {...p} strokeWidth={2.4}>
+    <path d="M7.5 5v.01M12.5 5v.01M7.5 10v.01M12.5 10v.01M7.5 15v.01M12.5 15v.01" />
+  </Glyph>
+);
+/** Moves a block one place down; the way up is the arrow that also sends. */
+export const ArrowDownIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M10 4.5v11M5.2 10.7l4.8 4.8 4.8-4.8" />
+  </Glyph>
+);
+/** A line that opens: the sign of the block "Toggle". */
+export const ToggleIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="m4 4.5 3.5 3L4 10.5zM10 7.5h6.5M10 12h6.5M10 16h4" />
+  </Glyph>
+);
+/** The block "Note": words in a box. */
+export const NoteIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <rect x="3" y="4.5" width="14" height="11" rx="1.8" />
+    <path d="M6.5 8.5h7M6.5 11.5h4.5" />
+  </Glyph>
+);
+/** The block "Line". */
+export const RuleIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M3.5 10h13M6 5.5h8M6 14.5h8" strokeOpacity={0.45} />
+    <path d="M3.5 10h13" />
+  </Glyph>
+);
+/** Plain text, as a kind of block. */
+export const TextIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M4.5 6V4.5h11V6M10 4.5v11M8 15.5h4" />
+  </Glyph>
+);
+
 /** A repository: a bound book with the bookmark GitHub uses for one. Only on the Integrations map. */
 export const RepositoryIcon = (p: IconProps) => (
   <Glyph {...p}>

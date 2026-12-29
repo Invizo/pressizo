@@ -37,12 +37,13 @@ export const assistantText = {
   textTooLong: (name: string, max: number) =>
     `${name} is too long. Attached texts can have ${max.toLocaleString("en-US")} characters together.`,
   uploadFailed: (name: string) => `${name} could not be uploaded. Check your connection and try again.`,
-  mention: "Mention a post",
-  mentions: "Posts to mention",
+  mention: "Mention a post or a doc",
+  mentions: "Posts and docs to mention",
   mentionBlog: "Blog post",
   mentionSocial: "Social post",
-  mentionNone: "No post matches.",
-  mentionLoading: "Looking for posts",
+  mentionDoc: "Doc",
+  mentionNone: "Nothing matches.",
+  mentionLoading: "Looking for posts and docs",
   sees: (provider: string) =>
     `${provider} gets this chat and what the assistant reads in the Studio, with your own key.`,
   modelNeeded: "Choose a model first. It writes the answers, with your own key.",
@@ -85,6 +86,7 @@ export const assistantText = {
   emptyValue: "Empty",
   public: "The public can see the result.",
   destructive: "This is hard to undo.",
+  access: "This changes who can use the Studio, or what they can do in it.",
   status: {
     waiting: "Waiting for you",
     running: "Being applied",
@@ -150,8 +152,16 @@ const ON_POST: Suggestion[] = [
   { label: "Change this post so that...", text: "Change this post so that " },
 ];
 
-/** What to offer in an empty chat: about the open post, or about the Studio pages this person sees. */
+const ON_DOC: Suggestion[] = [
+  { label: "Sum up this doc", text: "Sum up this doc in a few sentences." },
+  { label: "Write a blog post from this doc", text: "Write a blog post draft from this doc." },
+  { label: "Add to this doc...", text: "Add to the end of this doc: " },
+];
+
+/** What to offer in an empty chat: about the open post or doc, or about the Studio pages this person sees. */
 export const suggestionsFor = (path: string, visibleHrefs: readonly string[]): Suggestion[] =>
   /^\/posts\/[0-9a-f-]{36}/.test(path)
     ? ON_POST
-    : ANYWHERE.filter((s) => !s.needs || visibleHrefs.includes(s.needs)).map((s) => s.suggestion);
+    : /^\/docs\/[0-9a-f-]{36}/.test(path)
+      ? ON_DOC
+      : ANYWHERE.filter((s) => !s.needs || visibleHrefs.includes(s.needs)).map((s) => s.suggestion);

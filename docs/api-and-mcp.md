@@ -24,6 +24,11 @@ A call is allowed only when all four agree, checked again on every call:
 | `read`    | See posts, the calendar, the plan, files, numbers and activity that the member can see.                        |
 | `write`   | Create and change drafts, ideas, writing skills and files. Nothing of this is visible on the site.             |
 | `publish` | Change what the public sees: show, schedule and hide posts, change or delete visible posts, send social posts. |
+| `docs`    | Read the docs and tables of the team, and together with `write` write, move, delete and comment on them.       |
+
+A tool never reaches a doc that a member keeps for themselves, also not with a token of that member. The text from before
+a tool's change stays in the doc's versions, and a deleted doc can be brought back for 30 days. Nobody gives `docs` by
+accident: the page that connects a tool offers it without choosing it, and tools connected earlier do not have it.
 
 Without `publish`, or while "Allow publishing" is off, a social post that a tool puts in the queue waits for a person's
 approval. No tool can sign people in, change roles, members or settings, connect accounts or GitHub, or read a stored key.
@@ -213,13 +218,14 @@ Who did what in the Studio, newest first. Entries of connected tools name the to
 
 `PATCH /api/v1/apps/{slug}`, scope `write`, permission `workspace.apps`.
 
-Turns the blog, social posting or both on or off for one app in the Studio. Posts that are already on the site stay there.
+Turns the blog, social posting or the names of authors on or off for one app in the Studio. Posts that are already on the site stay there.
 
 | Field | Type | What it is |
 | --- | --- | --- |
 | `slug` | string | The app's short name (slug), as studio_info lists it. |
 | `blog` (optional) | boolean | true turns the blog on for this app, false turns it off. |
 | `social` (optional) | boolean | true turns social posting on for this app, false turns it off. |
+| `authors` (optional) | boolean | true gives websites the author's name with a post. |
 
 #### `list_app_terms`
 
@@ -404,6 +410,48 @@ Saves the draft to the site's repository as a hidden post and asks the members w
 | --- | --- | --- |
 | `id` | string | The ID of the post. |
 | `revision` | string | The revision from the last read. A newer item is not overwritten. |
+
+#### `take_post_back`
+
+`POST /api/v1/posts/{id}/take-back`, scope `write`, permission `blog.write`.
+
+Ends the review of a post that was sent for it, so its author can go on writing. The members who may publish see it no longer.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the post. |
+
+#### `move_post_to_app`
+
+`POST /api/v1/posts/{id}/move`, scope `write`, permission `blog.write`. The public can see the result.
+
+Moves a saved post with its pictures to another app, as one commit. When the post is on that website already, the two swap. A post that was never saved gets its app with update_post_draft. Needs the publish scope when the post is visible or scheduled.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the post. |
+| `app` | string | The short name of the app it moves to. |
+
+#### `list_post_authors`
+
+`GET /api/v1/posts/{id}/authors`, scope `read`, permission `blog.publish`.
+
+The members who may write for the website of a post, with the IDs set_post_author takes.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the post. |
+
+#### `set_post_author`
+
+`PUT /api/v1/posts/{id}/author`, scope `publish`, permission `blog.publish`. The public can see the result.
+
+Gives a post to another member, who then hears about its reviews. Where the app shows authors, readers see the name.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the post. |
+| `authorId` | string | The ID of the member, from list_post_authors. |
 
 #### `show_post`
 
@@ -622,6 +670,36 @@ Sends a post again to the accounts where it failed, and only to them. Accounts t
 | `id` | string | The ID of the social post. |
 | `accountId` (optional) | string | The ID of one account, to retry only that one. |
 
+#### `duplicate_social_post`
+
+`POST /api/v1/social-posts/{id}/duplicate`, scope `write`, permission `social.draft`.
+
+Makes a new draft from any post, also one that was sent. The time, the results and the approval stay with the first one.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the social post. |
+
+#### `delete_social_draft`
+
+`DELETE /api/v1/social-posts/{id}`, scope `write`, permission `social.draft`. It removes or replaces something.
+
+Deletes a draft for good. A post in the queue goes back to drafts first, one that was sent stays.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the social post. |
+
+#### `close_client_page`
+
+`DELETE /api/v1/social-posts/{id}/client-page`, scope `write`, permission `social.draft`. It removes or replaces something.
+
+Ends the page that shows a post to a client, at once. A new one is made in the Studio, which shows its address once.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the social post. |
+
 ### Ideas and writing skills
 
 #### `list_calendar`
@@ -637,6 +715,7 @@ Blog and social posts with a day, in time order: scheduled, waiting, published a
 | `app` (optional) | string | Only this app. |
 | `network` (optional) | `x`, `linkedin`, `bluesky`, `facebook`, `instagram`, `threads`, `youtube` | Only social posts to this network. |
 | `status` (optional) | `scheduled`, `published`, `waiting`, `failed` | Only posts in this state. |
+| `also` (optional) | list of `rows` | What to add to the posts. rows: the rows of tables in Docs that show in the Calendar. At most 1,000 of them. They need the scope docs, and a filter leaves them out. |
 | `limit` (optional) | number | How many items, at most 100. |
 | `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
 
@@ -767,6 +846,501 @@ Deletes a writing skill for good. Ideas that used it stay, without a skill.
 | Field | Type | What it is |
 | --- | --- | --- |
 | `id` | string | The ID of the writing skill. |
+
+### Docs
+
+#### `write_idea_brief`
+
+`POST /api/v1/ideas/{id}/brief`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Makes a doc for an idea from the template for briefs, with the words of the idea on top. An idea that already has one answers with that one and changes nothing. add_to_doc and update_doc fill it.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the idea. |
+
+#### `list_docs`
+
+`GET /api/v1/docs`, scope `docs`, permission `marketing.docs`.
+
+The docs without their text, newest first. A doc can stand inside another one: parentId names it. A table is a doc too, and so is each of its rows: rows are only found with search, list_table_rows has them all. With search the best matches come first, at most 50 and without further pages. With inside they come in the order of the page.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `search` (optional) | string | Only docs with these words in the title or the text. |
+| `inside` (optional) | `top` or string | Only docs that stand directly in this one, by its ID, or at the top. |
+| `tables` (optional) | boolean | true: only tables. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `get_doc`
+
+`GET /api/v1/docs/{id}`, scope `docs`, permission `marketing.docs`.
+
+One doc with its whole text in Markdown. For a row of a table row has its values too. Links to /docs/ID, /posts/ID and /compose?post=ID lead to other docs and posts of the Studio, which you can read by their ID. A picture is a file: get_file has more about it.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+
+#### `create_doc`
+
+`POST /api/v1/docs`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Adds a doc that everybody who works with docs can open, at the top or inside another doc. It starts with your text, from a template or empty.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `title` | string | The title, at most 200 characters. |
+| `text` (optional) | string | The text, in Markdown: headings, bold, links, lists, to-dos as - [ ], quotes and tables. The title is not part of it. Beyond usual Markdown: [@Name]\(person:ID) mentions a member and tells them, [@Title]\(/docs/ID) and [@Title]\(/posts/ID) mention a doc or a post, [@Date]\(day:2027-03-14) a day. A link to /docs/ID, /posts/ID or /compose?post=ID that stands alone in a paragraph is a card, and [Ideas]\(/plan?app=SLUG&month=2027-03&topic=TOPIC) alone lists ideas of the content plan. A link to /docs/TABLE_ID?view=first alone shows a table with its rows, with VIEW_ID in place of first in that view. A quote that begins with [!NOTE] is a note. \<details>, \<summary>Title\</summary>, an empty line, the text, an empty line and \</details> make a toggle. ![description]\(/api/media/FILE_ID/file) shows a picture of Files. |
+| `template` (optional) | string | A template to start from instead of a text. |
+| `parentId` (optional) | string or null | The ID of the doc it goes into, or null for the top. |
+
+#### `update_doc`
+
+`PATCH /api/v1/docs/{id}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Gives a doc another title, another text or both. The text replaces the whole one, so read it first and send all of it back with your change. Paragraphs you leave as they are keep their comments, and the text from before stays as a version. To only add something use add_to_doc.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `revision` | string | The revision from the last read. A newer item is not overwritten. |
+| `title` (optional) | string | The title, at most 200 characters. |
+| `text` (optional) | string | The text, in Markdown: headings, bold, links, lists, to-dos as - [ ], quotes and tables. The title is not part of it. It has the same signs as in create_doc. |
+
+#### `add_to_doc`
+
+`POST /api/v1/docs/{id}/add`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Puts text at the end of a doc and leaves the rest as it is. It works while people are writing in the doc.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `text` | string | The text, in Markdown: headings, bold, links, lists, to-dos as - [ ], quotes and tables. The title is not part of it. It has the same signs as in create_doc. |
+
+#### `move_doc`
+
+`POST /api/v1/docs/{id}/move`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Puts a doc, with everything inside it, into another doc or to the top, and in front of one of the docs there or at the end.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `parentId` | string or null | The ID of the doc it goes into, or null for the top. |
+| `before` (optional) | string | The ID of the doc it goes in front of. At the end without it. |
+| `share` (optional) | boolean | true when a doc that only the member sees goes into one of the team, which then sees it. |
+
+#### `duplicate_doc`
+
+`POST /api/v1/docs/{id}/duplicate`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Makes a second doc with the same text right after the first. Docs inside it are not copied. Of a table the columns and views are copied, without the rows, and of a row its values too.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+
+#### `pin_doc`
+
+`PUT /api/v1/docs/{id}/pin`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Pins a doc to the top of this member's own list of docs, or takes it from there.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `pinned` | boolean | false: takes it from there. |
+
+#### `lock_doc`
+
+`PUT /api/v1/docs/{id}/lock`, scopes `docs` and `write`, permission `marketing.manage`.
+
+Locks a doc so that nobody can change its text, or opens it again. Comments still work.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `locked` | boolean | false: opens it again. |
+
+#### `delete_doc`
+
+`DELETE /api/v1/docs/{id}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Deletes a doc with everything inside it: a table with its rows, or a row of a table. undelete_doc brings it back for 30 days. Refused while it or a doc inside it is locked.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+
+#### `list_deleted_docs`
+
+`GET /api/v1/deleted-docs`, scope `docs`, permission `marketing.docs`.
+
+The docs that were deleted in the last 30 days and can be brought back, the last deleted first.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `undelete_doc`
+
+`POST /api/v1/deleted-docs/{id}/undelete`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Brings a deleted doc back with everything that was inside it, where it stood, or at the top when that place is gone.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+
+#### `list_doc_comments`
+
+`GET /api/v1/docs/{id}/comments`, scope `docs`, permission `marketing.docs`.
+
+The comments on a doc with their answers, oldest first, also the settled ones.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `comment_on_doc`
+
+`POST /api/v1/docs/{id}/comments`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Writes a comment on a paragraph of a doc, on the whole doc, or as an answer to a comment. The people concerned are told. It works on a locked doc too.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `text` | string | The comment, as plain text. |
+| `words` (optional) | string | Some words of the paragraph it is about, as they stand in the doc. Without them it is about the whole doc. |
+| `answerTo` (optional) | string | The ID of the comment it answers. |
+
+#### `settle_doc_comment`
+
+`PATCH /api/v1/docs/{id}/comments/{commentId}`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Marks a comment with its answers as done, or opens it again. It stays readable either way.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `commentId` | string | The ID of the comment, not of an answer. |
+| `settled` | boolean | false: opens it again. |
+
+#### `delete_doc_comment`
+
+`DELETE /api/v1/docs/{id}/comments/{commentId}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Deletes a comment this member wrote, while nobody has answered it.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `commentId` | string | The ID of the comment. |
+
+#### `list_doc_versions`
+
+`GET /api/v1/docs/{id}/versions`, scope `docs`, permission `marketing.docs`.
+
+The kept versions of a doc without their text, newest first, at most 50.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+
+#### `read_doc_version`
+
+`GET /api/v1/docs/{id}/versions/{versionId}`, scope `docs`, permission `marketing.docs`.
+
+The text a doc had at a time, in Markdown, and the values it had as a row of a table.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `versionId` | string | The ID of the version. |
+
+#### `restore_doc_version`
+
+`POST /api/v1/docs/{id}/versions/{versionId}/restore`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Puts the text of a version back into the doc, and the values of a row back into its table. What was there before stays as a version.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `versionId` | string | The ID of the version. |
+
+#### `list_doc_templates`
+
+`GET /api/v1/doc-templates`, scope `docs`, permission `marketing.docs`.
+
+The templates a doc can start from: those of the Studio and those the team kept.
+
+#### `get_doc_template`
+
+`GET /api/v1/doc-templates/{id}`, scope `docs`, permission `marketing.docs`.
+
+The text of a template, in Markdown.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The template's ID, as list_doc_templates has it. Those of the Studio begin with studio:. |
+
+#### `keep_doc_template`
+
+`POST /api/v1/docs/{id}/template`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Keeps the text of a doc as a template for the team. A template with the same name is replaced; docs made from it stay as they are.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `name` | string | The template's name. |
+| `share` (optional) | boolean | true when only the member sees the doc. Everybody who works with docs can read the template. |
+
+#### `delete_doc_template`
+
+`DELETE /api/v1/doc-templates/{id}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Deletes a template that the team kept. Docs made from it stay as they are. Those of the Studio cannot be deleted.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The template's ID, as list_doc_templates has it. Those of the Studio begin with studio:. |
+
+#### `list_doc_people`
+
+`GET /api/v1/doc-people`, scope `docs`, permission `marketing.docs`.
+
+The active members with the IDs that a mention needs. A mention of somebody who does not work with docs is only a name.
+
+#### `doc_to_blog_draft`
+
+`POST /api/v1/docs/{id}/to-post`, scopes `docs` and `write`, permission `blog.write`.
+
+Makes a hidden blog post with the title and the text of a doc. The doc stays, and shows the post at its end. What a post cannot hold becomes something simpler, and the answer says what.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The ID of the doc. |
+| `app` | string | The app's short name (slug), as studio_info lists it. |
+
+### Tables in Docs
+
+#### `get_table`
+
+`GET /api/v1/tables/{id}`, scope `docs`, permission `marketing.docs`.
+
+The columns and views of a table, without its rows. list_docs with tables finds tables, get_doc reads the text below one.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+
+#### `list_table_rows`
+
+`GET /api/v1/tables/{id}/rows`, scope `docs`, permission `marketing.docs`.
+
+The rows of a table with their values. With view they are those of that view in its order, otherwise all of them as they were added. Your own filters and order take the place of the view's. A row is a doc: get_doc with its ID has the text on its page.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `view` (optional) | string | The view, by its name or its ID. |
+| `search` (optional) | string | Only rows with these words in their name. |
+| `filters` (optional) | list of object | Only rows that fit all of them. In a query each is a JSON object. |
+| `orderBy` (optional) | string | The column that gives the order, by its name or its ID. |
+| `descending` (optional) | boolean | true: the last, the latest or the largest first. |
+| `limit` (optional) | number | How many items, at most 100. |
+| `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
+
+#### `create_table`
+
+`POST /api/v1/tables`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Makes a table with its columns and first rows, at the top of Docs or inside a doc. To show it in the text of a doc, put a link to it alone in a paragraph there, as create_doc describes.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `title` | string | Its name, at most 200 characters. |
+| `columns` (optional) | list of object | Its columns beside the name of a row, from the left. |
+| `rows` (optional) | list of object | Its first rows, at most 100. add_table_rows adds more. |
+| `parentId` (optional) | string or null | The ID of the doc it goes into, or null for the top. |
+
+#### `add_table_rows`
+
+`POST /api/v1/tables/{id}/rows`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Adds rows at the end of a table. Either all of them are added or none.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `rows` | list of object | The rows, at most 100. |
+
+#### `change_table_rows`
+
+`PATCH /api/v1/tables/{id}/rows`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Changes names and values of rows. What you do not send stays as it is. Either all of them are changed or none. update_doc changes the text on the page of a row, delete_doc deletes a row.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `rows` | list of object | The rows with what changes, at most 100. |
+
+#### `link_table_rows`
+
+`PUT /api/v1/tables/{id}/rows/{rowId}/links`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Links a row to rows of another table, or takes the links away, in a column of the kind rows. Both tables show it.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `rowId` | string | The ID of the row. |
+| `column` | string | The column, by its name or its ID. |
+| `rows` | list of string | The IDs of the rows of the other table. |
+| `linked` | boolean | false: takes these links away. |
+
+#### `add_table_column`
+
+`POST /api/v1/tables/{id}/columns`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Adds a column in front of another one or at the end.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `name` | string | Its name. |
+| `kind` | `text`, `number`, `choice`, `choices`, `person`, `date`, `tick`, `link`, `post`, `rows` | text, number, choice (one of a list), choices (several of a list), person (of the team), date, tick (yes or nothing), link (a website), post (a post of the Studio), rows (rows of another table). |
+| `choices` (optional) | list of object | For choice and choices: the list, in its order. A choice without one starts with To do, In progress and Done. |
+| `otherTable` (optional) | string | For rows: the ID of the other table. It gets a column too, with the rows of this one. |
+| `before` (optional) | string | The column it goes in front of. At the end without it. |
+
+#### `change_table_column`
+
+`PATCH /api/v1/tables/{id}/columns/{column}`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Gives a column another name or another place. change_table_choices changes its list, turn_table_column its kind.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `column` | string | The column, by its name or its ID. |
+| `name` (optional) | string | Its new name. |
+| `before` (optional) | string or null | The column it goes in front of. null: to the end. |
+
+#### `change_table_choices`
+
+`PUT /api/v1/tables/{id}/columns/{column}/choices`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Replaces the list of a column of the kind choice or choices. Send all of it in its order. A choice you leave out is taken from the rows that have it. One with the name or the ID of a choice that is there keeps its rows.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `column` | string | The column, by its name or its ID. |
+| `choices` | list of object | The whole list, in its order. |
+| `loseValues` (optional) | boolean | true when values are lost that do not fit. Without it such a change is refused and says how many. |
+
+#### `turn_table_column`
+
+`POST /api/v1/tables/{id}/columns/{column}/kind`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Changes a column to another kind and keeps every value that fits. Words become a list of choices. person, post and rows cannot be chosen for this. restore_table_column takes it back for a day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `column` | string | The column, by its name or its ID. |
+| `kind` | `text`, `number`, `choice`, `choices`, `person`, `date`, `tick`, `link`, `post`, `rows` | text, number, choice (one of a list), choices (several of a list), person (of the team), date, tick (yes or nothing), link (a website), post (a post of the Studio), rows (rows of another table). |
+| `loseValues` (optional) | boolean | true when values are lost that do not fit. Without it such a change is refused and says how many. |
+
+#### `delete_table_column`
+
+`DELETE /api/v1/tables/{id}/columns/{column}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Deletes a column with its values, and takes it out of the views. A column of the kind rows goes from the other table too. restore_table_column brings it back for a day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `column` | string | The column, by its name or its ID. |
+
+#### `restore_table_column`
+
+`POST /api/v1/tables/{id}/deleted-columns/{columnId}/restore`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Brings back a column that was deleted, or that was changed to another kind, with its values. It works for a day.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `columnId` | string | Its ID, from get_table or as the restoreId of the change. |
+
+#### `add_table_view`
+
+`POST /api/v1/tables/{id}/views`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Adds a way to look at a table that everybody then has. A board needs a column of the kind choice or person, a calendar one of the kind date.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `kind` | `table`, `board`, `calendar`, `list` | What it looks like. |
+| `name` (optional) | string | Its name. Without one it is called by its kind. |
+| `column` (optional) | string | What a board is grouped by, or the days of a calendar. Without it the first that fits. |
+| `filters` (optional) | list of object | Only rows that fit all of them are shown. |
+| `orderBy` (optional) | string | The column that gives the order, by its name or its ID. |
+| `descending` (optional) | boolean | true: the last, the latest or the largest first. |
+| `hidden` (optional) | list of string | The columns this view does not show, by their names. |
+
+#### `change_table_view`
+
+`PATCH /api/v1/tables/{id}/views/{view}`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Changes the name, the filters, the order, the hidden columns or the place of a view, for everybody. What you do not send stays as it is. Filters and hidden columns replace the ones before.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `view` | string | The view, by its name or its ID. |
+| `name` (optional) | string | Its new name. |
+| `column` (optional) | string | What a board is grouped by, or the days of a calendar. |
+| `filters` (optional) | list of object | Only rows that fit all of them are shown. An empty list: all rows. |
+| `orderBy` (optional) | string or null | The column that gives the order. null: as they were added. |
+| `descending` (optional) | boolean | true: the last, the latest or the largest first. |
+| `hidden` (optional) | list of string | The columns this view does not show, by their names. |
+| `before` (optional) | string or null | The view it goes in front of. null: to the end. |
+
+#### `delete_table_view`
+
+`DELETE /api/v1/tables/{id}/views/{view}`, scopes `docs` and `write`, permission `marketing.docs`. It removes or replaces something.
+
+Deletes a view for everybody. The rows and columns stay. The last view cannot be deleted.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `view` | string | The view, by its name or its ID. |
+
+#### `show_table_in_calendar`
+
+`PUT /api/v1/tables/{id}/calendar`, scopes `docs` and `write`, permission `marketing.docs`.
+
+Puts the rows of a table on their days in the Calendar of the Studio, next to the posts, or takes them out of it. The same for everybody who can open the table.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The table's ID. It is the ID of its doc. |
+| `column` | string or null | The column with the days, by its name or its ID. null: takes them out. |
 
 ### Accounts
 

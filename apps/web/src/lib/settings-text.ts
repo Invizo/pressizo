@@ -41,6 +41,12 @@ export const settingsText = {
   savePassword: "Save password",
   passwordSaved: "Password saved. Your other browsers are signed out.",
   passwordNote: "Saving signs you out in every other browser.",
+  companyHeading: "Name of your company",
+  companyIntro:
+    "Stands at the top of a doc that you print or save as a PDF, for example a proposal. Without a name nothing stands there.",
+  companyLabel: "Name",
+  companySave: "Save name",
+  companySaved: "Name saved.",
   zoneHeading: "Time zone of the Studio",
   zoneIntro:
     "Posting times, the calendar and the backup schedule use this time zone, for everybody in the Studio. If you change it, posts that are already scheduled still go out at the same moment, and posting times such as 09:00 mean 09:00 in the new time zone.",

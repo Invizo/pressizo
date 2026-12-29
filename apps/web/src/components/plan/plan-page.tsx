@@ -2,7 +2,9 @@ import { aiUse } from "@studio/core/ai/connection";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { formatInZone, todayIn } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
+import { DOC_PERMISSION } from "@studio/core/docs/access";
 import { PLAN_PERMISSIONS, planKinds } from "@studio/core/plan/access";
+import { briefsOf } from "@studio/core/plan/brief-doc";
 import { renderIdea, ideaTitle } from "@studio/core/plan/idea-text";
 import { ideaAuthors, listIdeas } from "@studio/core/plan/ideas";
 import { linkedPosts } from "@studio/core/plan/linked";
@@ -32,6 +34,8 @@ export type PlanSearch = Promise<{
   view?: string;
   month?: string;
   kind?: string;
+  /** One idea to open, wherever it is in the plan. */
+  idea?: string;
 }>;
 
 /**
@@ -52,13 +56,16 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const database = db();
   const permissions = effectivePermissions(session);
   const may = (permission: string) => permissions.includes(permission);
-  const kind = (["blog", "social"] as const).find((k) => k === query.kind) ?? null;
+  const all = await listIdeas(database, session, { kind: null });
+  const named = query.idea ? (all.find((i) => i.id === query.idea) ?? null) : null;
+  const kind = named ? null : ((["blog", "social"] as const).find((k) => k === query.kind) ?? null);
+  const topic = named ? "" : (query.topic ?? "");
 
   const apps = await listAppOptions(database, session.member.appScope);
-  const app = await chosenApp(query.app, apps);
-  const [all, filtered, skills, ai, accounts, rules] = await Promise.all([
-    listIdeas(database, session, { kind: null }),
-    listIdeas(database, session, { app: app || null, topic: query.topic || null, kind }),
+  const chosen = await chosenApp(query.app, apps);
+  const app = named && named.appSlug !== chosen ? "" : chosen;
+  const [filtered, skills, ai, accounts, rules] = await Promise.all([
+    listIdeas(database, session, { app: app || null, topic: topic || null, kind }),
     listSkills(database, session),
     may("ai.use") ? aiUse(aiDeps(), session.member.id) : null,
     may("ai.use") && may("social.draft")
@@ -66,9 +73,10 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
       : [],
     listAutopilotRules(database, session),
   ]);
-  const [nameOf, linked] = await Promise.all([
+  const [nameOf, linked, briefs] = await Promise.all([
     ideaAuthors(database, filtered),
     linkedPosts(database, filtered),
+    briefsOf(database, session, filtered),
   ]);
 
   const zone = await timeZone();
@@ -77,7 +85,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const appName = new Map(apps.map((a) => [a.slug, a.name]));
   const today = todayIn(zone);
   const view = parseView(query.view);
-  const month = parseMonth(query.month) ?? today.slice(0, 7);
+  const month = named?.plannedOn?.slice(0, 7) ?? parseMonth(query.month) ?? today.slice(0, 7);
   const items = filtered.map((i) => {
     const post = i.postId ? linked.blog.get(i.postId) : undefined;
     const social = i.socialPostId ? linked.social.get(i.socialPostId) : undefined;
@@ -103,6 +111,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
         social && composeText.statuses[social.status],
         social?.status === "queued" || social?.status === "waiting_approval",
       ),
+      briefId: briefs.get(i.id)?.id ?? null,
       skillId: i.skillId,
       autopilot: autopilotNote(
         i,
@@ -119,8 +128,9 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const csrfToken = csrfTokenFor(session.session.csrfSecret);
   return (
     <IdeasBoard
+      named={named?.id ?? null}
       csrfToken={csrfToken}
-      can={{ blog: may("blog.write"), social: may("social.draft") }}
+      can={{ blog: may("blog.write"), social: may("social.draft"), docs: may(DOC_PERMISSION) }}
       kinds={planKinds(session)}
       drafting={{
         ai,
@@ -148,7 +158,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
         view,
         month,
         app,
-        topic: query.topic ?? "",
+        topic,
         kind: kind ?? "",
       }}
       today={today}

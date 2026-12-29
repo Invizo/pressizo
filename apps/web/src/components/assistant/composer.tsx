@@ -31,7 +31,8 @@ import { AttachmentList } from "./attachment-list";
 import { call } from "./stream";
 import { NOTHING, type Outgoing } from "./use-conversation";
 
-export type MentionItem = Mention & { kind: "blog" | "social" };
+export type MentionItem = Mention & { kind: "blog" | "social" | "doc" };
+const KIND_NAMES = { blog: t.mentionBlog, social: t.mentionSocial, doc: t.mentionDoc };
 const SEARCH_MS = 200;
 
 export const roundButton =
@@ -287,9 +288,7 @@ export function Composer({
                     )}
                   >
                     <span className="truncate">{item.title}</span>
-                    <span className="flex-none text-xs text-text-2">
-                      {item.kind === "blog" ? t.mentionBlog : t.mentionSocial}
-                    </span>
+                    <span className="flex-none text-xs text-text-2">{KIND_NAMES[item.kind]}</span>
                   </li>
                 ))}
               </ul>

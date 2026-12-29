@@ -14,11 +14,13 @@ import {
 } from "drizzle-orm";
 import sharp from "sharp";
 import type { Db } from "../db/client";
-import { media, posts, socialAccountApps, socialDeliveries, socialPosts } from "../db/schema";
+import { docs, media, posts, socialPosts } from "../db/schema";
+import { mayWriteDocs, readableDocs } from "../docs/access";
 import { record } from "../activity/record";
 import { knownApps, lockApp } from "../apps/lock";
 import { inAppScope, type GuardSession } from "../rbac/authorize";
 import { scopeCondition } from "../rbac/scope";
+import { openSocialPosts } from "../rbac/social-posts";
 import {
   DESCRIPTION_MAX,
   FETCH_LINK_SECONDS,
@@ -282,13 +284,19 @@ export async function getMedia(db: Db, session: GuardSession, id: string): Promi
   return row && mediaInScope(session, row) ? row : null;
 }
 
-export type UsageItem = { kind: "post" | "social"; id: string; label: string; status: string; href: string };
+export type UsageItem = {
+  kind: "post" | "social" | "doc";
+  id: string;
+  label: string;
+  status: string;
+  href: string;
+};
 export type Usage = { items: UsageItem[]; blocking: UsageItem[] };
 
 const POST_BLOCKING = new Set(["visible", "scheduled"]);
 const SOCIAL_BLOCKING = new Set(["queued", "publishing"]);
 
-/** Where a file is used: blog posts (cover or image in the text) and social posts. */
+/** Where a file is used: blog posts (cover or image in the text), social posts and docs. */
 export async function mediaUsage(db: Db, row: MediaRow): Promise<Usage> {
   const items: UsageItem[] = [];
   if (row.mimeType.startsWith("image/")) {
@@ -329,54 +337,51 @@ export async function mediaUsage(db: Db, row: MediaRow): Promise<Usage> {
       href: `/queue?post=${s.id}`,
     });
   }
-  const blocking = items.filter((i) => (i.kind === "post" ? POST_BLOCKING : SOCIAL_BLOCKING).has(i.status));
+  const inDocs = await db
+    .select({ id: docs.id, title: docs.title })
+    .from(docs)
+    .where(and(isNull(docs.deletedAt), sql`${docs.mediaIds} @> ARRAY[${row.id}]::uuid[]`));
+  for (const d of inDocs)
+    items.push({ kind: "doc", id: d.id, label: d.title || "Untitled", status: "doc", href: `/docs/${d.id}` });
+  // A doc shows a gap where the picture was, and readers of the site see nothing of it.
+  const blocking = items.filter(
+    (i) => i.kind !== "doc" && (i.kind === "post" ? POST_BLOCKING : SOCIAL_BLOCKING).has(i.status),
+  );
   return { items, blocking };
 }
 
 export type VisibleUsage = Usage & {
-  /** Further places that use the file, in apps this member does not reach. */
+  /** Further places that use the file: in apps this member does not reach, or in docs they may not open. */
   elsewhere: number;
 };
 
 /**
  * The part of a file's use this member may read about. The posts of every app can use a shared file, and the title of
  * a post in another app is not for a member limited to some. The rule for social posts is the one that opens them:
- * every account is linked to one of the member's apps, and a post without an account is its author's.
+ * every account is linked to one of the member's apps, and a post without an account is its author's. A doc that
+ * somebody keeps for themselves is only counted, for everybody else.
  */
 export async function usageFor(db: Db, session: GuardSession, usage: Usage): Promise<VisibleUsage> {
   const scope = session.member.appScope;
-  if (scope === null) return { ...usage, elsewhere: 0 };
   const ids = (kind: UsageItem["kind"]) => usage.items.filter((i) => i.kind === kind).map((i) => i.id);
-  const seen = new Set<string>();
-  if (scope.length > 0 && ids("post").length > 0) {
-    const rows = await db
-      .select({ id: posts.id })
-      .from(posts)
-      .where(and(inArray(posts.id, ids("post")), inArray(posts.appSlug, scope)));
-    for (const r of rows) seen.add(r.id);
-  }
-  if (ids("social").length > 0) {
-    const authors = await db
-      .select({ id: socialPosts.id, authorId: socialPosts.authorId })
-      .from(socialPosts)
-      .where(inArray(socialPosts.id, ids("social")));
-    const links = await db
-      .select({
-        postId: socialDeliveries.socialPostId,
-        accountId: socialDeliveries.accountId,
-        app: socialAccountApps.appSlug,
-      })
-      .from(socialDeliveries)
-      .leftJoin(socialAccountApps, eq(socialAccountApps.accountId, socialDeliveries.accountId))
-      .where(inArray(socialDeliveries.socialPostId, ids("social")));
-    for (const { id, authorId } of authors) {
-      const own = links.filter((l) => l.postId === id);
-      const reached = new Set(own.filter((l) => l.app && scope.includes(l.app)).map((l) => l.accountId));
-      const visible =
-        own.length === 0 ? authorId === session.member.id : own.every((l) => reached.has(l.accountId));
-      if (visible) seen.add(id);
-    }
-  }
+  const inApps =
+    ids("post").length === 0
+      ? []
+      : await db
+          .select({ id: posts.id })
+          .from(posts)
+          .where(and(inArray(posts.id, ids("post")), scopeCondition(session, posts.appSlug)));
+  const open =
+    ids("doc").length === 0 || !mayWriteDocs(session)
+      ? []
+      : await db
+          .select({ id: docs.id })
+          .from(docs)
+          .where(and(inArray(docs.id, ids("doc")), readableDocs(session)));
+  const seen = new Set([
+    ...[...inApps, ...open].map((r) => r.id),
+    ...(scope === null ? ids("social") : await openSocialPosts(db, session, ids("social"))),
+  ]);
   const items = usage.items.filter((i) => seen.has(i.id));
   return {
     items,

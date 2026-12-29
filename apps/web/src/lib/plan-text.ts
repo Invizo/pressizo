@@ -91,6 +91,8 @@ export const planText = {
   blogNeedsApp: "Tag this idea with an app to turn it into a blog post.",
   openSocial: "Open the social post",
   openBlog: "Open the blog post",
+  openBrief: "Open the brief",
+  writeBrief: "Write a brief",
   edit: "Edit",
   delete: "Delete",
   confirmDelete: "Delete this idea for good",

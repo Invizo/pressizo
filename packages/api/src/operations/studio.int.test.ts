@@ -1,6 +1,8 @@
 import { queryActivity } from "@studio/core/activity/query";
 import { record } from "@studio/core/activity/record";
-import { apps, posts, socialAccounts, socialPosts } from "@studio/core/db/schema";
+import { apps, ideas, posts, settings, socialAccounts, socialPosts } from "@studio/core/db/schema";
+import { createIdea } from "@studio/core/plan/ideas";
+import { POST_STORAGE_KEY, storeStorage } from "@studio/core/site/storage";
 import { attentionList } from "@studio/networks/analytics/attention";
 import { publishingNumbers } from "@studio/networks/analytics/numbers";
 import { eq } from "drizzle-orm";
@@ -189,9 +191,14 @@ describe("switch_app", () => {
       slug: "gridora",
       blog: false,
       social: true,
+      authors: false,
     });
     const [row] = await fx.auth.db.select().from(apps).where(eq(apps.slug, "gridora"));
     expect(row).toMatchObject({ blogEnabled: false, socialEnabled: true });
+    expect(await fx.ok(owner, "switch_app", { slug: "gridora", authors: true })).toMatchObject({
+      blog: false,
+      authors: true,
+    });
     expect(await fx.call(owner, "switch_app", { slug: "gridora" })).toMatchObject({ ok: false, status: 400 });
     await fx.auth.db.update(apps).set({ inSite: false, blogEnabled: false }).where(eq(apps.slug, "gridora"));
     expect(await fx.call(owner, "switch_app", { slug: "gridora", blog: true })).toMatchObject({
@@ -213,6 +220,45 @@ describe("switch_app", () => {
       await fx.call(onlyStackly, "switch_app", { slug: "no-such-app", ...off }),
     );
     expect((await fx.ok(onlyStackly, "switch_app", { slug: "stackly", ...off })).blog).toBe(false);
+  });
+});
+
+describe("the apps, for the assistant", () => {
+  it("are added, renamed and removed while posts are kept in the Studio", async () => {
+    const { db } = fx.auth;
+    await storeStorage(db, "studio", null);
+    const mine = await fx.assistant("owner");
+    const added = await mine.ok("add_app", { name: "New Shop" });
+    expect(added).toMatchObject({ slug: "new-shop", message: "New Shop is added." });
+    expect(await mine.card("rename_app", { slug: "new-shop", name: "Best Shop" })).toMatchObject({
+      item: "New Shop",
+      fields: [{ label: "Name", before: "New Shop", after: "Best Shop" }],
+    });
+    await mine.ok("rename_app", { slug: "new-shop", name: "Best Shop" });
+    expect(await mine.card("remove_app", { slug: "new-shop" })).toMatchObject({
+      item: "Best Shop",
+      destructive: true,
+    });
+    await createIdea(db, mine.session, { text: "For the shop", appSlug: "new-shop" });
+    expect(await mine.call("remove_app", { slug: "new-shop" })).toMatchObject({ ok: false, status: 409 });
+    await db.delete(ideas);
+    await mine.ok("remove_app", { slug: "new-shop" });
+    expect(await mine.call("rename_app", { slug: "new-shop", name: "Gone" })).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    await db.delete(settings).where(eq(settings.key, POST_STORAGE_KEY));
+  });
+
+  it("need the right, and somebody limited to some apps adds none", async () => {
+    const limited = await fx.assistant("admin", { apps: ["stackly"] });
+    expect(await limited.call("add_app", { name: "Mine" })).toMatchObject({ ok: false, status: 403 });
+    expect(await limited.call("rename_app", { slug: "gridora", name: "Mine" })).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    const other = await fx.assistant("writer");
+    expect(await other.call("remove_app", { slug: "gridora" })).toMatchObject(refused(403, "forbidden"));
   });
 });
 

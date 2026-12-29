@@ -1,5 +1,6 @@
 import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { memberPictureUrl } from "@studio/core/auth/picture";
+import { privateDocCounts } from "@studio/core/docs/left";
 import { listRoles } from "@studio/core/rbac/roles";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { checkAssignRole } from "@studio/core/rbac/rules";
@@ -47,12 +48,17 @@ export default async function TeamPage() {
     countActiveOwners(deps),
   ]);
   const scope = guard.session.member.appScope;
+  const rows = members.map((m) => ({ ...m, actions: allowedActions(actor, m, owners) }));
+  const ownDocs = await privateDocCounts(
+    deps.db,
+    rows.filter((m) => m.actions.remove).map((m) => m.id),
+  );
   return (
     <>
       <PageHeader title={peopleText.title} />
       <TeamTabs current="/team" permissions={permissions} />
       <PeopleManager
-        members={members.map((m) => ({
+        members={rows.map((m) => ({
           id: m.id,
           name: m.name,
           email: m.email,
@@ -63,7 +69,8 @@ export default async function TeamPage() {
           status: m.status === "suspended" ? "suspended" : "active",
           lastSignIn: m.lastSignInAt ? stamp.format(m.lastSignInAt) : null,
           isSelf: m.id === guard.session.member.id,
-          actions: allowedActions(actor, m, owners),
+          actions: m.actions,
+          ownDocs: ownDocs.get(m.id) ?? 0,
         }))}
         registrations={registrations.map((r) => ({
           id: r.id,

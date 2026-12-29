@@ -9,6 +9,7 @@ import { createSession } from "../auth/sessions";
 import { isCode, mailQuietly, normalizeCode, recordSignIn, reserveCodeRequest } from "../auth/signin";
 import type { Db } from "../db/client";
 import { invites, members } from "../db/schema";
+import { markOwnerLeft } from "../docs/left";
 import { hashInviteToken } from "./invites";
 import { TEAM_MESSAGES } from "./messages";
 
@@ -106,6 +107,7 @@ export async function applyInvite(
       .update(members)
       .set({ ...access, name })
       .where(eq(members.id, existing.id));
+    await markOwnerLeft(tx, existing.id, null);
   }
   await record(tx, {
     action: "invite.accepted",

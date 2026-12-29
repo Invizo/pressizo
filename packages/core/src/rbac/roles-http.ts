@@ -1,5 +1,5 @@
 import { jsonResponse } from "../auth/http";
-import type { ResolvedSession } from "../auth/sessions";
+import type { GuardSession } from "./authorize";
 import type { RoleActor, RoleResult } from "./roles";
 import { readText } from "../net/body";
 
@@ -20,7 +20,7 @@ export async function readJsonBody(request: Request, max = 10_000): Promise<Reco
 }
 
 /** The acting member. Always their own role, never a previewed one. */
-export function actorFrom(session: ResolvedSession, ip: string | null): RoleActor {
+export function actorFrom(session: GuardSession, ip: string | null): RoleActor {
   return {
     memberId: session.member.id,
     roleKey: session.role.key,

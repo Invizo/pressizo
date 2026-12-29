@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openInTheme, seriousViolations, THEMES } from "./axe";
 import { withDb } from "./db";
+import { cleanDocs } from "./docs";
+import { openTable, seedTable } from "./tables";
 
 /** The assistant against the same mock as ai-writing.spec.ts. What the mock model does is written in the message. */
 const MOCK = process.env.E2E_AI_MOCK_URL;
@@ -121,6 +123,100 @@ test("several changes are reviewed one after the other, and a discarded one is n
   );
   expect(ideas.map((i) => i.text)).toEqual(["Second idea", "Third idea"]);
   await withDb((sql) => sql`delete from ideas where text in ('Second idea', 'Third idea')`);
+});
+
+/** What a model sends for a tool that has none of its own. */
+const useTool = (tool: string, input: unknown) => `use use_tool ${JSON.stringify({ tool, input })}`;
+
+test("the assistant changes a member's access and the person's own theme, once each is applied", async ({
+  page,
+}) => {
+  const email = "assist-member@example.com";
+  const forget = () =>
+    withDb(async (sql) => {
+      await sql`delete from members where email = ${email}`;
+      await sql`update members set theme = null where email = 'owner@example.com'`;
+    });
+  await forget();
+  const { id, editor } = await withDb(async (sql) => {
+    const [row] = await sql`insert into members (email, name, role_id)
+      select ${email}, 'Mia Member', id from roles where built_in_key = 'writer' returning id`;
+    const [role] = await sql`select id from roles where built_in_key = 'editor'`;
+    return { id: row!.id as string, editor: role!.id as string };
+  });
+  await connectKey(page);
+  await page.goto("/team");
+  await closedField(page).click();
+  await say(
+    panel(page),
+    `Make Mia an editor\n${useTool("change_member_access", { id, roleId: editor, apps: ["e2e-assist"] })}`,
+  );
+  const card = panel(page).getByRole("region", { name: "1 change to approve" });
+  await expect(card).toContainText("Mia Member (assist-member@example.com)");
+  await expect(card).toContainText("Editor");
+  await expect(card).toContainText("Assist App");
+  await expect(card).toContainText("This changes who can use the Studio, or what they can do in it.");
+  await card.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(panel(page).getByText("Mia Member is now Editor.").first()).toBeVisible();
+  // The open page shows it without a reload.
+  const row = page.getByRole("listitem").or(page.getByRole("row")).filter({ hasText: email }).first();
+  if (!(await isPhone(page))) await expect(row).toContainText("Editor");
+
+  const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  const other = (await theme()) === "dark" ? "light" : "dark";
+  await say(panel(page), `Change my theme\n${useTool("set_my_theme", { theme: other })}`);
+  await panel(page).getByRole("button", { name: "Apply", exact: true }).click();
+  await expect.poll(theme).toBe(other);
+  await forget();
+});
+
+test("the assistant changes the open table: the card shows each row, and the page follows", async ({
+  page,
+}) => {
+  await cleanDocs();
+  const { id, rowId } = await seedTable("Events");
+  const [fair, webinar] = [await rowId("Spring fair"), await rowId("Webinar")];
+  await connectKey(page);
+  await openTable(page, id);
+  await closedField(page).click();
+  const input = {
+    id,
+    rows: [
+      { id: fair, title: "Spring fair 2027", values: { Stage: "Done", Notes: "Hall 4" } },
+      { id: webinar, values: { Stage: "To do", Cost: null } },
+    ],
+  };
+  await say(panel(page), `Tidy up my events\nuse change_table_rows ${JSON.stringify(input)}`);
+  const card = panel(page).getByRole("region", { name: "1 change to approve" });
+  await expect(card).toContainText("Change rows of a table");
+  await expect(card).toContainText("Name: Spring fair 2027");
+  await expect(card).toContainText("Notes: Hall 4");
+  await expect(card).toContainText("Cost: Empty");
+  await card.getByRole("button", { name: "Show original" }).click();
+  await expect(card).toContainText("Stage: In progress");
+  expect(await noSideways(page)).toBe(true);
+  // Nothing has happened yet, though the Studio tried it to make the card.
+  const stages = () =>
+    withDb(async (sql) =>
+      (
+        await sql`select "values" ->> 'stage00000' as stage from docs where id in (${fair}, ${webinar}) order by title`
+      ).map((r) => r.stage as string),
+    );
+  expect(await stages()).toEqual(["doing00000", "done000000"]);
+  await card.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(panel(page).getByText("2 rows changed.").first()).toBeVisible();
+  expect(await stages()).toEqual(["done000000", "todo000000"]);
+  await expect(page.getByRole("grid").getByText("Hall 4")).toBeAttached({ timeout: 20_000 });
+
+  const kind = { id, column: "Stage", kind: "date" };
+  const turn = (more: object) => useTool("turn_table_column", { ...kind, ...more });
+  await say(panel(page), `Make the stage a date\n${turn({ loseValues: true })}`);
+  const second = panel(page).getByRole("region", { name: "1 change to approve" });
+  await expect(second).toContainText('"Stage" in Events');
+  await expect(second).toContainText("In 3 rows");
+  await second.getByRole("button", { name: "Discard", exact: true }).click();
+  expect(await stages()).toEqual(["done000000", "todo000000"]);
+  await cleanDocs();
 });
 
 test("a chat goes on after a reload and is found, renamed and deleted in the earlier chats", async ({

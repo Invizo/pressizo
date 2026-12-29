@@ -50,8 +50,9 @@ export const filesText = {
   saving: "Saving",
   saved: "Description saved",
   usedInHeading: "Where it is used",
-  notUsedBody: "No post or social post uses this file.",
-  usedElsewhere: (n: number) => `Used in ${n} ${n === 1 ? "post" : "posts"} outside your apps.`,
+  notUsedBody: "No blog post, social post or doc uses this file.",
+  usedElsewhere: (n: number) => `Used in ${n} more ${n === 1 ? "place" : "places"} you cannot open.`,
+  inDoc: "Doc",
   notYours:
     "Only the person who added this file, or a member who works on every app, can change or delete it.",
   blockedNote: (names: string) => `Used by ${names}, so it cannot be deleted.`,
@@ -70,8 +71,10 @@ export const filesText = {
   copySaved: "Smaller copy saved as a new file",
   delete: "Delete file",
   deleteTitle: "Delete this file?",
-  deleteBody: (name: string) =>
-    `${name} will be removed from the library and from storage. This cannot be undone.`,
+  deleteBody: (name: string, docs = 0) =>
+    `${name} will be removed from the library and from storage. This cannot be undone.${
+      docs > 0 ? ` ${docs === 1 ? "The doc" : "The docs"} above will say that the picture is gone.` : ""
+    }`,
   deleteConfirm: "Delete file",
   cancel: "Cancel",
   deleted: "File deleted",

@@ -75,6 +75,12 @@ export const peopleText = {
   removeTitle: (name: string) => `Remove ${name}?`,
   removeBody:
     "Their sessions end now and they can't sign in. Posts and files they made keep their name as author. You can invite the address again later.",
+  removeDocs: (n: number) =>
+    n === 0
+      ? ""
+      : n === 1
+        ? " They have 1 doc that only they can open. It is deleted after 30 days, unless they come back."
+        : ` They have ${n} docs that only they can open. These are deleted after 30 days, unless they come back.`,
   revokeTitle: (email: string) => `Revoke the invite for ${email}?`,
   revokeBody: "The link stops working. You can invite the address again.",
   suspended: (name: string) => `${name} is suspended.`,

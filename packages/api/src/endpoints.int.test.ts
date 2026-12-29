@@ -90,7 +90,7 @@ describe("the REST API", () => {
         body: { error: { code: "signed_out", requestId: expect.any(String) } },
       });
       expect(none.headers.get("www-authenticate")).toBe(
-        `Bearer scope="read write publish", resource_metadata="${origin()}/.well-known/oauth-protected-resource/mcp"`,
+        `Bearer scope="read write publish docs", resource_metadata="${origin()}/.well-known/oauth-protected-resource/mcp"`,
       );
     }
     expect(

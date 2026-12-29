@@ -228,6 +228,28 @@ Reading this as: a helper that stands beside the work, for the same small market
 - The accent is on Apply, or on "Start review" when several changes wait. The person's words stand in a grey box on the right, grey because the blue tint means hovered or selected. The assistant's stand free on the left, without a picture, a name or a sparkle: it is a tool, not a person.
 - What was read is a small grey line with a tick, so the person can see where an answer comes from.
 
+## Docs
+
+Reading this as: the paper of a small team, where plans and notes are written and read for hours, in the Studio's navy and petrol style, dial ENERGY 1 / RHYTHM 2 / MOTION 1. The owner approved the prototype `docs/prototypes/marketing.html` and asked for something "like Notion" by name.
+
+- Focal point: the title and the text on one white sheet, in a narrow column. Nothing stands in the text that is not of the text: the handle of a block shows at the pointer or the caret, the bar for bold and links only over marked words.
+- Motif: a block that shows the Studio, a post with its state or ideas with their stage. It is the reason to write a plan here and not elsewhere, so it is the only thing in the text with a frame of its own.
+- The tree stands beside the sheet and is quieter than it: no boxes, the open doc marked by tint and weight. "Only me" is a part of its own, so nobody has to remember which doc is private; the private doc says it again under its title.
+- Who else is here is said in words above the doc and shown as a caret with a name. Four tones of the state colours, because more people are rarely in one paragraph. On a phone the caret has no name, for want of room.
+- "Saved" is always in the same place and always a word. Yellow only when something waits or a doc is locked.
+- On a phone the tree is the page before the doc, the bar of blocks stands above the keyboard, and menus come up as sheets. Nothing needs a drag: each block has "Move up" and "Move down".
+- Printed, it is paper: the name of the company, the text and page numbers, without the Studio around it.
+
+## Tables
+
+Reading this as: a table inside a doc for a small agency team, in the Studio's own calm language, dial ENERGY 1 / RHYTHM 2 / MOTION 1. "Like Notion" is the owner's wish and holds for what it does.
+
+- Focal point: the rows. The lines between them are hairlines, there is no box around the table and no second colour in the head. Views stand above it as tabs, and filter, order and columns are words, because three small pictures would have to be learned.
+- Colour stands only on choices, in the five tones that states have everywhere in the Studio, and the word stands in each. A board has the same colours as a dot beside the name of a column, not as a tinted column.
+- A cell looks like text until somebody is in it. Then it has the focus line of every field, and the keyboard goes on as in a sheet: arrows between cells, Enter to write, Escape to leave.
+- On a phone the name of a row stands still while the columns move under the thumb, and a cell opens a sheet. Nothing needs a drag: a card on a board has "Move to".
+- In the Calendar a row has a hairline and no app colour, so posts stay what the eye finds first.
+
 ## People and their pictures
 
 A person is a round picture beside their name: 28 px in the top bar, 36 px in a list, 64 px on Settings. Round, because every app marker is square, so a person and an app are never mistaken for each other. Without a picture the initials stand on the neutral tint, in one colour for everyone: a colour per person would look like it means something.
@@ -236,11 +258,13 @@ A person is a round picture beside their name: 28 px in the top bar, 36 px in a 
 
 Decision: no icon library. Lucide (and its look-alikes) is not used, because its recognisable thin-stroke set is the default-icon tell (antislop R-04) and nothing in a content studio needs 1,500 glyphs.
 
-Instead `packages/ui/src/icons.tsx` holds a small hand-drawn set taken from the approved prototype: 20px grid, 1.8px round-cap stroke, `currentColor`. Each glyph exists for one function and is `aria-hidden` next to a visible or screen-reader name: menu, close, search, sun, moon, system (monitor), chevron down, chevron left, check, plus, alert, info, lock, plus one glyph per sidebar page (home, posts, blog plan, files, compose, calendar, queue, content plan, accounts, integrations, API & MCP, team, activity, settings), drawn for that page and not reused, and a selector (up and down chevrons) on the app switcher. The collapsed sidebar shows the same page icon alone with a tooltip and an accessible name. If a screen needs a glyph that is not in the set, it gets a text label instead until one is drawn with a written reason.
+Instead `packages/ui/src/icons.tsx` holds a small hand-drawn set taken from the approved prototype: 20px grid, 1.8px round-cap stroke, `currentColor`. Each glyph exists for one function and is `aria-hidden` next to a visible or screen-reader name: menu, close, search, sun, moon, system (monitor), chevron down, chevron left, check, plus, alert, info, lock, plus one glyph per sidebar page (home, docs, posts, blog plan, files, compose, calendar, queue, content plan, accounts, integrations, API & MCP, team, activity, settings), drawn for that page and not reused, and a selector (up and down chevrons) on the app switcher. The collapsed sidebar shows the same page icon alone with a tooltip and an accessible name. If a screen needs a glyph that is not in the set, it gets a text label instead until one is drawn with a written reason.
 
 Two belong to the figures on Home: a line that climbs and one that falls, in front of "Up 2 from 0" and "Down 3 from 4". They say the direction before the words are read, and the words say it without them. The buttons on those cards have no icon.
 
 Two were added for the connection map on Integrations, where a tile without a picture would not read as a place: a repository (a bound book with a bookmark, drawn on the same grid) and GitHub's own mark, unchanged, from its Octicons set (MIT). The GitHub mark is not redrawn in our stroke, because a redrawn logo is a wrong logo, and it appears only where the Studio names its connection to GitHub.
+
+Nine belong to Docs: an open book for the page, a sheet with a folded corner for one doc, a speech bubble for comments, six dots to hold a block, an arrow down beside the one that goes up, and the blocks that had no picture yet (text, toggle, note, line). In the list that "/" opens they are found faster than words, and the word stands beside each.
 
 Seven belong to the assistant: an arrow up (send), a square (stop), two arrows apart and two together (expand and collapse), three dots (options of one chat), a window with its right part marked (opens the panel, which stands there) and two sheets (copy the answer above; the owner asked for the icon in place of the word). The first two stand in a round button in the field, the only round buttons with a colour, because that place has no room for a word; each has its name for screen readers.
 

@@ -31,6 +31,8 @@ export type MemberRowView = {
   lastSignIn: string | null;
   isSelf: boolean;
   actions: { suspend: boolean; restore: boolean; remove: boolean; access: boolean };
+  /** How many docs only they can open, for whoever may remove them. */
+  ownDocs: number;
 };
 export type InviteRowView = {
   id: string;
@@ -303,7 +305,7 @@ function MemberRow({
                 label: peopleText.remove,
                 describedAs: `${peopleText.remove} ${display}`,
                 title: peopleText.removeTitle(display),
-                body: peopleText.removeBody,
+                body: peopleText.removeBody + peopleText.removeDocs(m.ownDocs),
                 tone: "critical",
                 run: act("remove"),
                 done: peopleText.removed(display),

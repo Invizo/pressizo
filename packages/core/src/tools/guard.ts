@@ -15,7 +15,7 @@ import {
 } from "./access";
 import { bearerToken, narrow, noteUse, resolveBearer, type BearerSession, type Credential } from "./bearer";
 import { CONNECTION_MESSAGES } from "./connections";
-import { SCOPE_TEXT, type ToolScope } from "./scopes";
+import { neededScopes, SCOPE_TEXT, type ActionScope, type DataScope, type ToolScope } from "./scopes";
 
 /**
  * The guard for connected tools (MCP and the REST API). `guardTool` answers who is calling and whether tools are
@@ -30,6 +30,8 @@ export type ToolCaller = {
   settings: ToolSettings;
   via: Via;
   ip: string | null;
+  /** The browser the member sits at. Only the assistant has one. */
+  sessionId?: string | null;
 };
 
 export type ToolRefusal = {
@@ -147,7 +149,9 @@ export async function guardTool(
 
 export type OperationRule = {
   name: string;
-  scope: ToolScope;
+  scope: ActionScope;
+  /** The scope for the content it is about, when that has one of its own. */
+  data?: DataScope;
   /** Any one of these; null for what every member may do, such as asking who they are. */
   permissions: readonly [Permission, ...Permission[]] | null;
 };
@@ -159,12 +163,13 @@ export function mayRun(caller: ToolCaller, rule: OperationRule): ToolRefusal | n
     return { status: 403, code: "tools_read_only", message: TOOL_MESSAGES.readOnly };
   if (rule.scope === "publish" && !settings.publishing)
     return { status: 403, code: "publishing_off", message: TOOL_MESSAGES.publishingOff };
-  if (!credential.scopes.includes(rule.scope))
+  const missing = neededScopes(rule).find((scope) => !credential.scopes.includes(scope));
+  if (missing)
     return {
       status: 403,
       code: "insufficient_scope",
-      message: TOOL_MESSAGES.scope(rule.scope),
-      scope: rule.scope,
+      message: TOOL_MESSAGES.scope(missing),
+      scope: missing,
     };
   if (!rule.permissions) return null;
   const results = rule.permissions.map((p) => authorize(session, p, { mutation: rule.scope !== "read" }));

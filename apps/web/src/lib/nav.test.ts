@@ -37,12 +37,13 @@ describe("navigation", () => {
   it("starts with Home and groups the rest", () => {
     expect(NAV_GROUPS[0]?.label).toBeNull();
     expect(NAV_GROUPS[0]?.items[0]?.href).toBe("/");
-    expect(NAV_GROUPS.slice(1).map((g) => g.label)).toEqual(["Blog", "Social", "Workspace"]);
+    expect(NAV_GROUPS.slice(1).map((g) => g.label)).toEqual(["Work", "Blog", "Social", "Workspace"]);
   });
 
   // Pages that are real now. Add a page here when its task replaces the "Not built yet" placeholder.
   const BUILT_PAGES = new Set([
     "/",
+    "/docs",
     "/settings",
     "/team",
     "/activity",
@@ -66,9 +67,10 @@ describe("navigation", () => {
 
   const navFor = (key: string) => visibleHrefs(BUILT_IN_ROLES.find((r) => r.key === key)!.permissions);
 
-  it("shows a Writer posts, the plan, files, compose, calendar and queue, and of the workspace only their own tools and settings", () => {
+  it("shows a Writer docs, posts, the plan, files, compose, calendar and queue, and of the workspace only their own tools and settings", () => {
     expect(navFor("writer")).toEqual([
       "/",
+      "/docs",
       "/posts",
       "/files",
       "/compose",

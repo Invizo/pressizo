@@ -1,7 +1,8 @@
 import { and, desc, eq, getTableColumns, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { activityLog, activityWords, apps, members } from "../db/schema";
-import type { GuardSession } from "../rbac/authorize";
+import { DOC_PERMISSION } from "../docs/access";
+import { effectivePermissions, type GuardSession } from "../rbac/authorize";
 import { scopedApps } from "../rbac/scope";
 import type { ActivityFilter, ActivityPlace } from "./filter";
 
@@ -169,6 +170,9 @@ export async function activityBefore(
   timeZone: string,
 ): Promise<ActivityRow[]> {
   const parts = conditions(filter, timeZone);
+  // A tool without the scope for docs would read their titles here.
+  if (session.tool && !effectivePermissions(session).includes(DOC_PERMISSION))
+    parts.push(sql`${activityLog.targetType} is distinct from 'doc'`);
   if (before !== null) parts.push(beside(before, "before"));
   return entries(db, matching(scopedApps(session), parts, limit));
 }

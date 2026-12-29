@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "calendar_hides" text[] DEFAULT '{}'::text[] NOT NULL;

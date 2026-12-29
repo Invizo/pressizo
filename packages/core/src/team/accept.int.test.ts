@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { activityLog, invites, members, roles } from "../db/schema";
+import { activityLog, docs, invites, members, roles } from "../db/schema";
 import { issueCode } from "../auth/codes";
 import { DAY_MS, MAX_REQUESTS_PER_ADDRESS, MAX_WRONG_ENTRIES_PER_CODE } from "../auth/policy";
 import { lookupSession } from "../auth/sessions";
@@ -197,6 +197,9 @@ describe("accepting an invite", () => {
   it("a removed member who is invited again comes back as one member row with the new role", async () => {
     const id = await fx.addMember("back@example.com");
     await fx.db.update(members).set({ status: "removed", name: "Bea Back" }).where(eq(members.id, id));
+    await fx.db
+      .insert(docs)
+      .values({ title: "Only mine", body: {}, plain: "", privateTo: id, ownerLeftAt: new Date() });
     const { token } = await invite("back@example.com", "editor");
     await requestInviteCode(fx.deps, { token });
     expect((await completeInvite(fx.deps, { token, code: inviteCodeTo("back@example.com") })).ok).toBe(true);
@@ -208,6 +211,8 @@ describe("accepting an invite", () => {
       .from(roles)
       .where(and(eq(roles.builtInKey, "editor")));
     expect(rows[0]!.roleId).toBe(editor!.id);
+    const [kept] = await fx.db.select().from(docs).where(eq(docs.privateTo, id));
+    expect(kept!.ownerLeftAt).toBeNull();
   });
 
   it("an unknown token answers invalid for both steps", async () => {

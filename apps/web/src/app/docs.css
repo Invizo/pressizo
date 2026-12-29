@@ -1,0 +1,500 @@
+/* Docs: the text of an open doc, on the screen and on paper. */
+
+.doc-title {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.doc-text {
+  min-height: 40dvh;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
+}
+.doc-text :is(p, h2, h3, li, blockquote, aside, .doc-toggle, .node-picture, .node-docLink, .node-postLink) {
+  scroll-margin-block: 6rem;
+}
+.doc-text > * + *,
+.doc-text :is(aside, blockquote, .doc-toggle-body) > * + *,
+.doc-text :is(li, li > div) > p ~ * {
+  margin-top: 0.5rem;
+}
+.doc-text :is(h2, h3) {
+  font-family: var(--font-sans);
+  font-weight: 650;
+}
+.doc-text h2 {
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+}
+.doc-text h3 {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.doc-text > * + h2 {
+  margin-top: 1.75rem;
+}
+.doc-text > * + h3 {
+  margin-top: 1.25rem;
+}
+.doc-text a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.doc-text :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+.doc-text ul {
+  list-style: disc;
+}
+.doc-text ul ul {
+  list-style: circle;
+}
+.doc-text ol {
+  list-style: decimal;
+}
+.doc-text li + li {
+  margin-top: 0.25rem;
+}
+.doc-text li > :is(ul, ol),
+.doc-text li > div > :is(ul, ol) {
+  margin-top: 0.25rem;
+}
+
+/* A to-do: the box is as high as its line, and on a phone as wide as a finger. */
+.doc-text ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.doc-text ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+}
+.doc-text ul[data-type="taskList"] > li > label {
+  display: grid;
+  flex: none;
+  place-items: center start;
+  width: 1.75rem;
+  height: 1.5rem;
+  cursor: pointer;
+}
+/* What takes the click is larger than the box that is drawn in it. */
+.doc-text ul[data-type="taskList"] > li > label > input {
+  --box: 1rem;
+  position: relative;
+  appearance: none;
+  width: calc(var(--box) + 0.5rem);
+  height: 100%;
+  margin: 0 0 0 -0.25rem;
+  border-radius: 4px;
+}
+.doc-text ul[data-type="taskList"] > li > label > input::before,
+.doc-text ul[data-type="taskList"] > li > label > input:checked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--box);
+  height: var(--box);
+  margin: auto;
+}
+.doc-text ul[data-type="taskList"] > li > label > input::before {
+  border: 1px solid var(--color-input-border);
+  border-radius: 3px;
+  background: var(--color-surface);
+}
+.doc-text ul[data-type="taskList"] > li > label > input:hover::before {
+  border-color: var(--color-text-2);
+}
+.doc-text ul[data-type="taskList"] > li > label > input:checked::before {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+.doc-text ul[data-type="taskList"] > li > label > input:checked::after {
+  background: var(--color-on-primary);
+  clip-path: polygon(20% 52%, 30% 42%, 43% 55%, 70% 26%, 80% 36%, 43% 75%);
+}
+.doc-text ul[data-type="taskList"] > li > label > input:disabled {
+  opacity: 0.6;
+}
+@media (forced-colors: active) {
+  .doc-text ul[data-type="taskList"] > li > label > input {
+    appearance: auto;
+  }
+  .doc-text ul[data-type="taskList"] > li > label > input::before,
+  .doc-text ul[data-type="taskList"] > li > label > input:checked::after {
+    display: none;
+  }
+}
+.doc-text ul[data-type="taskList"] > li > div {
+  flex: 1;
+  margin-top: 0;
+}
+.doc-text li[data-checked="true"] > div > p {
+  color: var(--color-text-2);
+  text-decoration: line-through;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .doc-text ul[data-type="taskList"] > li + li {
+    margin-top: 0;
+  }
+  .doc-text ul[data-type="taskList"] > li > label {
+    width: 2.25rem;
+    height: 2.75rem;
+  }
+  .doc-text ul[data-type="taskList"] > li > label > input {
+    --box: 1.25rem;
+  }
+  .doc-text ul[data-type="taskList"] > li > div {
+    padding-block: 0.625rem;
+  }
+}
+
+.doc-text blockquote {
+  border-left: 3px solid var(--color-border);
+  padding-left: 1rem;
+  color: var(--color-text-2);
+}
+.doc-text aside[data-note] {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  padding: 0.625rem 0.875rem;
+}
+.doc-text hr {
+  margin-block: 1.25rem;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.doc-text .doc-toggle {
+  display: flex;
+  align-items: flex-start;
+}
+.doc-text .doc-toggle > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: -0.25rem;
+  margin-right: 0.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-2);
+}
+.doc-text .doc-toggle > button:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.doc-text .doc-toggle[data-open="true"] > button > svg {
+  transform: rotate(90deg);
+}
+.doc-text .doc-toggle-body {
+  flex: 1;
+}
+.doc-text .doc-toggle-body > summary {
+  display: block;
+  font-weight: 550;
+  cursor: text;
+}
+.doc-text .doc-toggle[data-open="false"] > .doc-toggle-body > :not(summary) {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .doc-text .doc-toggle > button {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: -0.75rem;
+    margin-right: 0;
+  }
+  .doc-text .doc-toggle-body > summary {
+    padding-block: 0.625rem;
+  }
+}
+
+/* A wide table scrolls alone: the text beside it keeps its width. */
+.doc-text .tableWrapper {
+  overflow-x: auto;
+}
+.doc-text table {
+  border-collapse: collapse;
+}
+.doc-text .tableWrapper :is(th, td) {
+  position: relative;
+  min-width: 6rem;
+  border: 1px solid var(--color-border);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+  vertical-align: top;
+}
+.doc-text .tableWrapper th {
+  background: var(--color-surface-2);
+  font-weight: 650;
+}
+/* A table with columns and views is wider than the lines around it, as wide as the page allows. */
+.doc-text > .node-tableView {
+  width: 100cqw;
+}
+.doc-text > * + .node-tableView,
+.doc-text > .node-tableView + * {
+  margin-top: 1.25rem;
+}
+.doc-text .selectedCell {
+  background: var(--color-pressed);
+}
+.doc-text .selectedCell::selection,
+.doc-text .selectedCell *::selection {
+  background: transparent;
+}
+
+.doc-mention {
+  border-radius: var(--radius-sm);
+  background: var(--color-nav-on);
+  padding: 0.0625rem 0.3125rem;
+  color: var(--color-text);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.doc-text .doc-mention a {
+  color: inherit;
+  text-decoration-color: var(--color-text-2);
+}
+.doc-mention[data-quiet] {
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+}
+
+/* The templates stand right below the first line, not under an empty screen. */
+.doc-page[data-start] .doc-text {
+  min-height: 6rem;
+}
+
+/* What is marked as a whole, by a click or with the arrow keys. */
+.doc-text .ProseMirror-selectednode {
+  border-radius: var(--radius-md);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.doc-text .doc-mention.ProseMirror-selectednode {
+  outline-offset: 0;
+}
+.doc-text .node-tableView.ProseMirror-selectednode {
+  outline-offset: 6px;
+}
+.doc-text ::selection {
+  background: var(--color-pressed);
+}
+/* Important, because the editor writes its own black line into the page later. */
+.doc-text .ProseMirror-gapcursor::after {
+  border-top-color: var(--color-text) !important;
+}
+/* The place a comment or an address leads to. */
+.doc-text [data-shown] {
+  border-radius: var(--radius-sm);
+  background: var(--color-pressed);
+  box-shadow: 0 0 0 4px var(--color-pressed);
+}
+
+.doc-text [data-hint]::before {
+  float: left;
+  height: 0;
+  color: var(--color-text-2);
+  content: attr(data-hint);
+  pointer-events: none;
+}
+
+/* Where somebody else writes. Four tones, because more people are rarely in one paragraph. */
+.doc-caret,
+.doc-marked {
+  --who: var(--color-info);
+}
+:is(.doc-caret, .doc-marked)[data-tone="1"] {
+  --who: var(--color-ok);
+}
+:is(.doc-caret, .doc-marked)[data-tone="2"] {
+  --who: var(--color-warn);
+}
+:is(.doc-caret, .doc-marked)[data-tone="3"] {
+  --who: var(--color-text-2);
+}
+.doc-caret {
+  position: relative;
+  margin-inline: -1px;
+  border-left: 2px solid var(--who);
+}
+.doc-caret-name {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  z-index: 5;
+  max-width: 10rem;
+  overflow: hidden;
+  border-radius: 4px 4px 4px 0;
+  background: var(--who);
+  padding: 0 0.3125rem;
+  color: var(--color-surface);
+  font-size: 0.6875rem;
+  font-weight: 550;
+  line-height: 1rem;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.doc-marked {
+  background: color-mix(in srgb, var(--who) 20%, transparent);
+}
+
+/* The number of open comments, at the right of its block. */
+.doc-text .doc-comments {
+  float: right;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-warn-bg);
+  padding-inline: 0.375rem;
+  color: var(--color-warn);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.5rem;
+  text-align: center;
+}
+.doc-text .doc-comments:hover {
+  text-decoration: underline;
+}
+
+.doc-paper {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* No room for a name between the lines. Who is here stands above the doc. */
+  .doc-caret-name {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 0 2px 2px 0;
+    padding: 0;
+    color: transparent;
+  }
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  /* Below 16 pixels a phone zooms into the text when it gets the caret. */
+  .doc-text,
+  .doc-text h3 {
+    font-size: 1rem;
+  }
+}
+
+/* On paper stands the doc and nothing of the Studio. The browser writes the pages of a PDF the same way. */
+@media print {
+  @page {
+    margin: 18mm 18mm 20mm;
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 9pt;
+      color: #41606b;
+    }
+  }
+
+  body:has(.doc-page) *:not(:has(.doc-page), .doc-page, .doc-page *) {
+    display: none !important;
+  }
+  :root:has(.doc-page),
+  :root:has(.doc-page) body {
+    background: #ffffff;
+    color-scheme: light;
+  }
+  :has(> .doc-page),
+  :has(.doc-page) {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    box-shadow: none !important;
+  }
+  /* Dark colours stay on the screen. */
+  .doc-page {
+    --color-surface: #ffffff;
+    --color-surface-2: #f2f4f5;
+    --color-border: #dde3e5;
+    --color-text: #012b3a;
+    --color-text-2: #41606b;
+    --color-link: #004963;
+    --color-neutral-bg: #e4e9eb;
+    --elevation-card: inset 0 0 0 1px #dde3e5;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--color-text);
+    accent-color: var(--color-link);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .doc-page [data-print-hide],
+  .doc-page .doc-comments,
+  .doc-page .doc-caret,
+  .doc-page .doc-toggle > button {
+    display: none !important;
+  }
+  .doc-paper {
+    display: block;
+    margin-bottom: 10mm;
+    color: var(--color-text-2);
+    font-size: 10pt;
+  }
+  .doc-paper:empty {
+    display: none;
+  }
+  .doc-page > div,
+  .doc-page .group\/text {
+    padding: 0 !important;
+  }
+  .doc-page .doc-title {
+    max-width: none !important;
+    margin: 0 0 6mm -0.25rem !important;
+  }
+  .doc-page .group\/text > div {
+    max-width: none !important;
+  }
+  .doc-text {
+    font-size: 11pt;
+    line-height: 1.55;
+  }
+  .doc-text .doc-toggle[data-open="false"] > .doc-toggle-body > :not(summary) {
+    display: block;
+  }
+  .doc-text .doc-mention {
+    background: none;
+    padding: 0;
+  }
+  .doc-text a,
+  .doc-text .doc-mention a {
+    text-decoration: none;
+  }
+  .doc-text [data-hint]::before {
+    content: none;
+  }
+  .doc-text .ProseMirror-selectednode {
+    outline: none;
+  }
+  .doc-text .tableWrapper {
+    overflow: visible;
+  }
+  .doc-text :is(h2, h3, summary) {
+    break-after: avoid;
+  }
+  .doc-text :is(img, tr, aside, li > p, .node-postLink) {
+    break-inside: avoid;
+  }
+}

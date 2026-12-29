@@ -67,6 +67,11 @@ export const members = pgTable(
     status: memberStatus("status").notNull().default("active"),
     /** light, dark or system; null until the member chooses (the browser's own choice applies). */
     theme: text("theme"),
+    /** What this member switched off in the Calendar (calendar/extras.ts). Posts are always there. */
+    calendarHides: text("calendar_hides")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     lastSignInAt: at("last_sign_in_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -757,6 +762,8 @@ export const ideas = pgTable("ideas", {
   updatedBy: uuid("updated_by").references(() => members.id, { onDelete: "set null" }),
   postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
   socialPostId: uuid("social_post_id").references(() => socialPosts.id, { onDelete: "set null" }),
+  /** The doc with its brief. */
+  docId: uuid("doc_id").references((): AnyPgColumn => docs.id, { onDelete: "set null" }),
   /** Whether Autopilot writes its social post; null: as the rule of its app says. */
   autopilot: boolean("autopilot"),
   /** null: not tried yet. "written" stays when the post is deleted, so it is not written again by itself. */
@@ -797,6 +804,214 @@ export const autopilotRules = pgTable(
     check("autopilot_rules_lead_days", sql`${t.leadDays} between 1 and 14`),
   ],
 );
+
+// Docs of the team
+
+/**
+ * A doc and its place in the tree. The text is a TipTap document (docs/schema.ts) and changes only in numbered steps
+ * (docs/steps.ts). Read it through `readableDocs` (docs/access.ts): some docs belong to one member alone.
+ */
+export const docs = pgTable(
+  "docs",
+  {
+    id: id(),
+    /** null: at the top. */
+    parentId: uuid("parent_id").references((): AnyPgColumn => docs.id, { onDelete: "set null" }),
+    /** Among the docs of the same parent, counted from 0. */
+    position: integer("position").notNull().default(0),
+    title: text("title").notNull().default(""),
+    body: jsonb("body").notNull(),
+    /** How many steps made the text. */
+    version: integer("version").notNull().default(0),
+    /** The version that was kept last in `doc_versions`. */
+    keptVersion: integer("kept_version").notNull().default(0),
+    /** The words of the text, for the search. Mentions leave no name in it. */
+    plain: text("plain").notNull().default(""),
+    /** The files its pictures come from. */
+    mediaIds: uuid("media_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** The tables its text shows. */
+    tableIds: uuid("table_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** The table it is a row of. That table is its parent too, so a row goes wherever its table goes. */
+    tableId: uuid("table_id").references((): AnyPgColumn => docs.id, { onDelete: "cascade" }),
+    /** What a row has in the columns of its table, by the number of the column (docs/table/columns.ts). */
+    values: jsonb("values")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Only this member sees it. Docs inside have the same member. */
+    privateTo: uuid("private_to").references(() => members.id, { onDelete: "cascade" }),
+    /** Set when that member was removed from the Studio. */
+    ownerLeftAt: at("owner_left_at"),
+    lockedAt: at("locked_at"),
+    lockedBy: uuid("locked_by").references(() => members.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    /** When the title or the text changed. */
+    updatedAt: updatedAt(),
+    deletedAt: at("deleted_at"),
+    /** The doc that was deleted, for it and everything that was inside. */
+    deletedWith: uuid("deleted_with"),
+  },
+  (t) => [
+    index("docs_parent_idx").on(t.parentId, t.position),
+    index("docs_deleted_idx").on(t.deletedWith),
+    index("docs_media_idx").using("gin", t.mediaIds),
+    index("docs_shows_idx").using("gin", t.tableIds),
+    index("docs_table_idx").on(t.tableId, t.position),
+  ],
+);
+
+/** What makes a doc a table: its columns and views. Its rows are docs with `table_id`. */
+export const docTables = pgTable("doc_tables", {
+  docId: uuid("doc_id")
+    .primaryKey()
+    .references(() => docs.id, { onDelete: "cascade" }),
+  /** Made inside the text of another doc. It is deleted with the last text that shows it. */
+  inText: boolean("in_text").notNull().default(false),
+  /** Checked by docs/table/columns.ts and docs/table/views.ts. */
+  columns: jsonb("columns").notNull(),
+  views: jsonb("views").notNull(),
+  /** Columns that were deleted or changed to another kind, for a day, so it can be undone. */
+  removed: jsonb("removed")
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  /** The column of dates whose rows stand in the Calendar. */
+  calendarColumn: text("calendar_column"),
+  /** Counts the changes of columns and views. */
+  revision: integer("revision").notNull().default(1),
+});
+
+/** Pairs of rows in two tables. Both tables have a column for them with the same `link`. */
+export const docRowLinks = pgTable(
+  "doc_row_links",
+  {
+    link: text("link").notNull(),
+    /** A row of the table the column was made in. */
+    a: uuid("a")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    b: uuid("b")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.link, t.a, t.b] }),
+    index("doc_row_links_a_idx").on(t.a),
+    index("doc_row_links_b_idx").on(t.b),
+  ],
+);
+
+/** Docs a member keeps at the top of their own list. */
+export const docPins = pgTable(
+  "doc_pins",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.docId] })],
+);
+
+/** Every change to a text in the order of the server. Kept for two days, for pages that were away. */
+export const docSteps = pgTable(
+  "doc_steps",
+  {
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    /** The version of the doc after this step. */
+    version: integer("version").notNull(),
+    step: jsonb("step").notNull(),
+    /** The open page it came from, which leaves out its own steps when it reads. */
+    client: text("client").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.docId, t.version] }), index("doc_steps_created_idx").on(t.createdAt)],
+);
+
+/** Open pages of a doc and where their cursor stands. A row that was not seen for a while counts as gone. */
+export const docReaders = pgTable(
+  "doc_readers",
+  {
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    client: text("client").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** Where the selection starts and ends, in the version named beside it. */
+    anchor: integer("anchor"),
+    head: integer("head"),
+    version: integer("version").notNull().default(0),
+    seenAt: at("seen_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.docId, t.client] })],
+);
+
+export const docVersions = pgTable(
+  "doc_versions",
+  {
+    id: id(),
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: jsonb("body").notNull(),
+    /** What a row had in the columns of its table. */
+    values: jsonb("values").$type<Record<string, unknown>>(),
+    /** Who changed the text last before it was kept. */
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    /** "own": the text of one member that could not be joined with that of the team. */
+    kind: text("kind").$type<"kept" | "own">().notNull().default("kept"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("doc_versions_doc_idx").on(t.docId, t.createdAt)],
+);
+
+export const docComments = pgTable(
+  "doc_comments",
+  {
+    id: id(),
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    /** The comment this one answers. */
+    parentId: uuid("parent_id").references((): AnyPgColumn => docComments.id, { onDelete: "cascade" }),
+    /** The block it is about; null: the whole doc. */
+    blockId: text("block_id"),
+    /** The words the block had. They stay when the block is gone. */
+    quote: text("quote").notNull().default(""),
+    text: text("text").notNull(),
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    settledAt: at("settled_at"),
+    settledBy: uuid("settled_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("doc_comments_doc_idx").on(t.docId, t.createdAt)],
+);
+
+/** Docs that members keep as templates. Those the Studio brings are in docs/templates.ts. */
+export const docTemplates = pgTable("doc_templates", {
+  id: id(),
+  title: text("title").notNull(),
+  body: jsonb("body").notNull(),
+  createdBy: uuid("created_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 // Analytics
 

@@ -119,7 +119,7 @@ describe("the official MCP client", () => {
       code_challenge_method: "S256",
       state: "state-1",
       // The member can allow writing in one go; publishing is offered and never chosen beforehand.
-      scope: "read write publish",
+      scope: "read write publish docs",
     });
 
     const answer = await allow(kept.page!, ["read"]);

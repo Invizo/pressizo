@@ -8,7 +8,9 @@ import { guardTool as coreGuardTool, type ToolOutcome } from "@studio/core/tools
 import { resourceOf } from "@studio/core/tools/oauth/addresses";
 import type { TokenDeps, ToolActor } from "@studio/core/tools/tokens";
 import { accountDeps } from "./accounts";
+import { aiDeps } from "./ai";
 import { authDeps } from "./auth";
+import { backupDeps } from "./backup";
 import { postDeps } from "./blog";
 import { mediaDeps } from "./media";
 import { publishDeps } from "./publishing";
@@ -28,6 +30,8 @@ export async function studioDeps(): Promise<StudioDeps> {
     accounts: accountDeps,
     publishing: publishDeps,
     posts: postDeps,
+    ai: aiDeps,
+    backup: backupDeps,
     now: () => new Date(),
   };
 }

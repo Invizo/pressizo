@@ -4,12 +4,12 @@ import { ASSISTANT_LIMITS, type Attachment, type StoredMessage } from "@studio/c
 import { logger } from "@studio/core/logging/logger";
 import { getMedia, hasThumb } from "@studio/core/media/service";
 import { mayRun, type ToolCaller } from "@studio/core/tools/guard";
-import { CATALOGUE } from "../catalogue";
+import { EVERYTHING } from "../catalogue";
 import type { StudioDeps } from "../operation";
 
 /** Files a person adds to a message. A picture or video is in the library already; the page uploaded it there. */
 
-const readFile = CATALOGUE.find((o) => o.name === "get_file")!;
+const readFile = EVERYTHING.find((o) => o.name === "get_file")!;
 
 /** The files as they are stored with the message, or null when one is gone or not for this person. */
 export async function attached(

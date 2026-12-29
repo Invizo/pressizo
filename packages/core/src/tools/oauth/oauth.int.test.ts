@@ -366,10 +366,10 @@ describe("a tool's request", () => {
     expect(state.kind === "redirect" && new URL(state.to).searchParams.get("error")).toBe("invalid_request");
   });
 
-  it("may leave out the resource and the scope: publishing is then asked for and still not chosen", async () => {
+  it("may leave out the resource and the scope: publishing and docs are then asked for and still not chosen", async () => {
     expect(await read({ resource: null, scope: null })).toMatchObject({
       kind: "ask",
-      view: { scopes: ["read", "write", "publish"] },
+      view: { scopes: ["read", "write", "publish", "docs"] },
     });
   });
 

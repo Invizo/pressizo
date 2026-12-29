@@ -39,12 +39,14 @@ import { Writer } from "./writer";
 
 type Props = {
   csrfToken: string;
-  can: { blog: boolean; social: boolean };
+  can: { blog: boolean; social: boolean; docs: boolean };
   kinds: PlanKind[];
   drafting: DraftContext<AiUse | null>;
   apps: { slug: string; name: string }[];
   topics: string[];
   shown: Shown;
+  /** The idea the address names, opened at once. */
+  named: string | null;
   /** The current day in the workspace time zone. */
   today: string;
   hasAny: boolean;
@@ -69,6 +71,7 @@ export function IdeasBoard({
   apps,
   topics,
   shown,
+  named,
   today,
   hasAny,
   plan,
@@ -85,7 +88,9 @@ export function IdeasBoard({
   const writeId = useSearchParams().get("write");
   const [wrote, setWrote] = useState<string | null>(null);
   // The side panel: closed, a new idea, ideas from AI, or an idea of the plan opened.
-  const [panel, setPanel] = useState<{ idea: string | null } | "suggest" | null>(null);
+  const [panel, setPanel] = useState<{ idea: string | null } | "suggest" | null>(
+    named ? { idea: named } : null,
+  );
   const [asked, setAsked] = useState<Suggesting>({
     theme: "",
     app: shown.app,
@@ -605,6 +610,8 @@ export function IdeasBoard({
           if (!o) {
             setPanel(null);
             setRefusal("");
+            // Closed is closed, also when the page is loaded again.
+            if (named) window.history.replaceState(null, "", planHref(shown));
           }
         }}
       >

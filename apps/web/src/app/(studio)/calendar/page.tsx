@@ -1,8 +1,11 @@
 import { csrfTokenFor } from "@studio/core/auth/csrf";
+import { CALENDAR_PERMISSIONS } from "@studio/core/calendar/access";
 import { addDays, monthGrid, parseDay, rangeOf, shiftAnchor, weekDays } from "@studio/core/calendar/days";
+import { calendarHides } from "@studio/core/calendar/extras";
 import { listBlogApps } from "@studio/core/blog/list";
 import { todayIn } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
+import { rowDays } from "@studio/core/docs/table/days";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
 import { NETWORK_NAMES, OFFERED_NETWORK_IDS } from "@studio/networks/media-limits";
@@ -12,6 +15,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarBoard } from "../../../components/calendar/calendar-board";
 import { CalendarToolbar } from "../../../components/calendar/calendar-toolbar";
+import { RowsSwitch } from "../../../components/calendar/rows-switch";
 import { PageHeader } from "../../../components/page-header";
 import { blogText } from "../../../lib/blog-text";
 import { calendarText as t } from "../../../lib/calendar-text";
@@ -49,10 +53,7 @@ const rangeTitle = (a: string, b: string) => {
 };
 
 export default async function CalendarPage({ searchParams }: { searchParams: Search }) {
-  const guard = await guardPage(
-    ["blog.view", "social.draft", "social.schedule", "social.approve", "social.accounts"],
-    "/calendar",
-  );
+  const guard = await guardPage(CALENDAR_PERMISSIONS, "/calendar");
   if (!guard.ok)
     return (
       <>
@@ -76,14 +77,23 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   };
   const filtered = Boolean(filters.app || filters.network || filters.status);
   const { from, to } = rangeOf(days, zone);
-  const items = await listCalendar(await publishDeps(), session, {
-    from,
-    to,
-    zone,
-    app: filters.app || null,
-    network: filters.network || null,
-    status: filters.status || null,
-  });
+  const [items, tables, hides] = await Promise.all([
+    listCalendar(await publishDeps(), session, {
+      from,
+      to,
+      zone,
+      app: filters.app || null,
+      network: filters.network || null,
+      status: filters.status || null,
+    }),
+    // A row has no app, network or status, so a filter leaves it out.
+    filtered
+      ? { rows: [], more: 0, tables: 0 }
+      : rowDays(db(), session, { from: days[0]!, to: days.at(-1)! }),
+    calendarHides(db(), session),
+  ]);
+  const showRows = !hides.includes("rows");
+  const rows = showRows ? tables.rows : [];
 
   const prev = view === "week" ? shiftAnchor("week", anchor, -1) : shiftAnchor("month", anchor, -1);
   const next = view === "week" ? shiftAnchor("week", anchor, 1) : shiftAnchor("month", anchor, 1);
@@ -98,6 +108,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
     status,
     count: inPeriod.filter((i) => i.status === status).length,
   })).filter((c) => c.count > 0);
+  const rowCount = tables.rows.filter((row) => row.day.startsWith(month)).length;
+  const csrfToken = csrfTokenFor(session.session.csrfSecret);
+  const canMove = { posts: items.some((i) => i.canMove), rows: rows.some((row) => !row.locked) };
 
   return (
     <>
@@ -124,35 +137,43 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
 
       {/* One line says what the period holds, or that it is empty, so the grid starts at the same height either way. */}
       <div className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        {inPeriod.length === 0 ? (
-          <p className="text-sm text-text-2" data-testid="calendar-empty">
-            <span className="font-medium text-text">{t.emptyTitle}.</span>{" "}
-            {filtered ? t.emptyFiltered : t.emptyPlain}
-          </p>
-        ) : (
-          <div
-            role="group"
-            aria-label={t.countsLabel}
-            data-testid="calendar-counts"
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium tabular-nums"
-          >
-            {counts.map(({ status, count }) => (
-              <span key={status} className={COUNT_CLASS[status]}>
-                {count} {t.statuses[status].toLowerCase()}
-              </span>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          {inPeriod.length === 0 && (rowCount === 0 || !showRows) ? (
+            <p className="text-text-2" data-testid="calendar-empty">
+              <span className="font-medium text-text">{t.emptyTitle}.</span>{" "}
+              {filtered ? t.emptyFiltered : t.emptyPlain}
+            </p>
+          ) : inPeriod.length > 0 ? (
+            <div
+              role="group"
+              aria-label={t.countsLabel}
+              data-testid="calendar-counts"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium tabular-nums"
+            >
+              {counts.map(({ status, count }) => (
+                <span key={status} className={COUNT_CLASS[status]}>
+                  {count} {t.statuses[status].toLowerCase()}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {tables.tables > 0 ? <RowsSwitch csrfToken={csrfToken} on={showRows} count={rowCount} /> : null}
+        </div>
         <p className="text-xs text-text-2">
-          {items.some((i) => i.canMove) ? <span className="touch:hidden">{t.dragHelp} </span> : null}
+          {canMove.posts || canMove.rows ? (
+            <span className="touch:hidden">{t.dragHelp(canMove)} </span>
+          ) : null}
           {t.zone(zone)}
         </p>
       </div>
+      {showRows && tables.more > 0 ? (
+        <p className="mb-2 text-sm text-text-2">{t.rowsMore(tables.more)}</p>
+      ) : null}
       {!maySocial ? <p className="mb-2 text-sm text-text-2">{t.noSocialNote}</p> : null}
 
       <CalendarBoard
         key={`${view}:${anchor}`}
-        csrfToken={csrfTokenFor(session.session.csrfSecret)}
+        csrfToken={csrfToken}
         view={view}
         days={days}
         month={month}
@@ -161,19 +182,31 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         canSocial={perms.includes("social.draft")}
         blogApp={blogApp?.slug ?? null}
         filtered={filtered}
-        items={items.map((i) => ({
-          kind: i.kind,
-          id: i.id,
-          title: i.title.length > 140 ? `${i.title.slice(0, 139)}...` : i.title,
-          day: i.day,
-          time: i.time,
-          status: i.status,
-          statusLabel: i.statusLabel,
-          apps: i.appNames.length > 0 ? blogText.websites(i.appNames, i.otherSites) : "",
-          networks: i.networks.map((id) => ({ id, name: NETWORK_NAMES[id] })),
-          canMove: i.canMove,
-          href: i.href,
-        }))}
+        items={[
+          ...items.map((i) => ({
+            kind: i.kind,
+            id: i.id,
+            title: i.title.length > 140 ? `${i.title.slice(0, 139)}...` : i.title,
+            day: i.day,
+            time: i.time,
+            status: i.status,
+            statusLabel: i.statusLabel,
+            apps: i.appNames.length > 0 ? blogText.websites(i.appNames, i.otherSites) : "",
+            networks: i.networks.map((id) => ({ id, name: NETWORK_NAMES[id] })),
+            canMove: i.canMove,
+            href: i.href,
+          })),
+          ...rows.map((row) => ({
+            kind: "row" as const,
+            id: row.id,
+            title: row.title,
+            day: row.day,
+            table: { id: row.table.id, title: row.table.title || t.tableUntitled },
+            column: row.column,
+            canMove: !row.locked,
+            href: `/docs/${row.id}`,
+          })),
+        ]}
       />
     </>
   );

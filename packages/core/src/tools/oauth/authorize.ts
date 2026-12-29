@@ -93,7 +93,7 @@ export async function readToolRequest(
   if (codeOfResource(deps.appUrl, resource) === undefined)
     return refuse("invalid_target", `Access is given only for ${resourceOf(deps.appUrl)}.`);
   const scope = single("scope")?.trim() ?? "";
-  // Without a wish the member is asked about everything; publishing still has to be chosen.
+  // Without a wish the member is asked about everything; publishing and docs still have to be chosen.
   const scopes = scope === "" ? [...TOOL_SCOPES] : cleanScopes(scope.split(/ +/));
   if (scopes.length === 0) return refuse("invalid_scope", `The scopes are ${TOOL_SCOPES.join(", ")}.`);
   const offered = within ? scopes.filter((s) => within.includes(s)) : scopes;

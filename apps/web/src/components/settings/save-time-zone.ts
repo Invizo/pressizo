@@ -1,12 +1,16 @@
 import { settingsText as t } from "../../lib/settings-text";
 
-/** Saves the Studio's time zone. Answers what went wrong, or null. */
-export async function saveTimeZone(csrfToken: string, timeZone: string): Promise<string | null> {
+/** Saves one setting of the whole Studio. Answers what went wrong, or null. */
+export async function putSetting(
+  csrfToken: string,
+  setting: "name" | "time-zone",
+  body: object,
+): Promise<string | null> {
   try {
-    const res = await fetch("/api/workspace/time-zone", {
+    const res = await fetch(`/api/workspace/${setting}`, {
       method: "PUT",
       headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-      body: JSON.stringify({ timeZone }),
+      body: JSON.stringify(body),
       credentials: "same-origin",
     });
     if (res.ok) return null;
@@ -15,6 +19,9 @@ export async function saveTimeZone(csrfToken: string, timeZone: string): Promise
     return t.noNetwork;
   }
 }
+
+export const saveTimeZone = (csrfToken: string, timeZone: string) =>
+  putSetting(csrfToken, "time-zone", { timeZone });
 
 /** The zone this browser runs in. Call it after mounting: the server's own zone is another one. */
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;

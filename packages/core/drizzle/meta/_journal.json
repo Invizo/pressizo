@@ -239,6 +239,41 @@
       "when": 1798468072722,
       "tag": "0033_composer_threads_client_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798524711945,
+      "tag": "0034_docs_permission",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798524843351,
+      "tag": "0035_docs",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798530312236,
+      "tag": "0036_idea_brief",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798538281559,
+      "tag": "0037_doc_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798542387310,
+      "tag": "0038_calendar_hides",
+      "breakpoints": true
     }
   ]
 }

@@ -147,8 +147,8 @@ export function NoticesMenu({ csrfToken, timeZone }: { csrfToken: string; timeZo
             </p>
           ) : items.length === 0 ? (
             <p>
-              Nothing yet. This is where you see that a post waits for your approval, and that yours was
-              approved, sent back, published or failed.
+              Nothing yet. This is where you see that a post waits for your approval, that yours was approved,
+              sent back, published or failed, and that somebody mentioned you in a doc.
             </p>
           ) : (
             <>

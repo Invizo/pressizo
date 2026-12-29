@@ -3,6 +3,8 @@ import { actorName } from "@studio/core/activity/actor";
 import { describeAction, describeVia } from "@studio/core/activity/labels";
 import { activityBefore, parseActivityParams } from "@studio/core/activity/query";
 import { knownApps } from "@studio/core/apps/lock";
+import { addApp, APP_NAME_MAX, renameApp, type AddAppResult } from "@studio/core/apps/add";
+import { removeApp } from "@studio/core/apps/remove";
 import { setAppSwitch } from "@studio/core/apps/switches";
 import { TERM_KINDS } from "@studio/core/apps/term-kinds";
 import { addTerm, appTermsOf, removeTerm, renameTerm, type TermResult } from "@studio/core/apps/terms";
@@ -96,6 +98,7 @@ const studioInfo = operation({
         name: z.string().describe("The app's name."),
         blog: z.boolean().describe("Whether the blog is on for this app."),
         social: z.boolean().describe("Whether social posting is on for this app."),
+        authors: z.boolean().describe("Whether websites get the author's name with a post."),
       }),
     ),
     site: z
@@ -119,7 +122,13 @@ const studioInfo = operation({
   }),
   async run({ caller, session, studio }) {
     const rows = await studio.db
-      .select({ slug: apps.slug, name: apps.name, blog: apps.blogEnabled, social: apps.socialEnabled })
+      .select({
+        slug: apps.slug,
+        name: apps.name,
+        blog: apps.blogEnabled,
+        social: apps.socialEnabled,
+        authors: apps.showAuthors,
+      })
       .from(apps)
       .where(and(eq(apps.inSite, true), scopeCondition(session, apps.slug)))
       .orderBy(asc(apps.name));
@@ -403,7 +412,7 @@ const switchApp = operation({
   name: "switch_app",
   title: "Switch the blog or social posting on or off for an app",
   description:
-    "Turns the blog, social posting or both on or off for one app in the Studio. Posts that are already on the site stay there.",
+    "Turns the blog, social posting or the names of authors on or off for one app in the Studio. Posts that are already on the site stay there.",
   area: "studio",
   scope: "write",
   permissions: ["workspace.apps"],
@@ -413,20 +422,106 @@ const switchApp = operation({
     slug: appField,
     blog: z.boolean().optional().describe("true turns the blog on for this app, false turns it off."),
     social: z.boolean().optional().describe("true turns social posting on for this app, false turns it off."),
+    authors: z.boolean().optional().describe("true gives websites the author's name with a post."),
   }),
   output: z.object({
     slug: z.string().describe("The app's short name."),
     blog: z.boolean().describe("Whether the blog is on now."),
     social: z.boolean().describe("Whether social posting is on now."),
+    authors: z.boolean().describe("Whether websites get the author's name now."),
   }),
-  async run(ctx, { slug, blog, social }) {
+  async run(ctx, { slug, blog, social, authors }) {
     await requireApp(ctx, slug);
     const result = await setAppSwitch(ctx.studio.db, ctx.actor, slug, {
       ...(blog === undefined ? {} : { blog }),
       ...(social === undefined ? {} : { social }),
+      ...(authors === undefined ? {} : { authors }),
     });
     if (!result.ok) throw new OperationError(result.status, SWITCH_CODES[result.status], result.message);
-    return { slug, blog: result.blogEnabled, social: result.socialEnabled };
+    return {
+      slug,
+      blog: result.blogEnabled,
+      social: result.socialEnabled,
+      authors: result.showAuthors,
+    };
+  },
+});
+
+const appNameField = z.string().min(1).max(APP_NAME_MAX).describe("The name people see.");
+const appOutput = z.object({
+  slug: z.string().describe("The app's short name, which other calls ask for."),
+  message: z.string().describe("What happened, in words for people."),
+  link: z.string().describe("The page in the Studio."),
+});
+const appsPage = (ctx: OperationContext) => new URL("/integrations", ctx.studio.appUrl).href;
+const appOf = (result: AddAppResult) => {
+  if (!result.ok) throw new OperationError(result.status, result.code, result.message);
+  return result;
+};
+/** Only the assistant has these: which apps there are decides what every member and tool can reach. */
+const APPS = {
+  area: "studio",
+  scope: "write",
+  only: "assistant",
+  permissions: ["workspace.apps"],
+  marks: { destructive: false, public: false },
+} as const;
+
+const createApp = operation({
+  ...APPS,
+  name: "add_app",
+  title: "Add an app",
+  description:
+    "Adds an app or website to write for, with its blog on. Only while posts are kept in the Studio: with GitHub the apps come from the repository.",
+  http: { method: "POST", path: "/apps" },
+  input: z.strictObject({ name: appNameField }),
+  output: appOutput,
+  async run(ctx, input) {
+    // Someone limited to some apps could not open the one they add.
+    if (ctx.session.member.appScope !== null)
+      throw new OperationError(
+        403,
+        "forbidden",
+        "You work on some apps only, so you cannot add another one. Ask an Owner.",
+      );
+    const { slug, name } = appOf(await addApp(ctx.studio.db, ctx.actor, input.name));
+    return { slug, link: appsPage(ctx), message: `${name} is added.` };
+  },
+});
+
+const changeAppName = operation({
+  ...APPS,
+  name: "rename_app",
+  title: "Rename an app",
+  description: "Gives an app another name. Its short name stays, because websites and files use it.",
+  http: { method: "PUT", path: "/apps/{slug}/name" },
+  input: z.strictObject({ slug: appField, name: appNameField }),
+  output: appOutput,
+  async run(ctx, input) {
+    await requireApp(ctx, input.slug);
+    const { slug, name } = appOf(await renameApp(ctx.studio.db, ctx.actor, input.slug, input.name));
+    return { slug, link: appsPage(ctx), message: `The app is called ${name}.` };
+  },
+});
+
+const takeAppOut = operation({
+  ...APPS,
+  name: "remove_app",
+  title: "Remove an app",
+  description:
+    "Takes an app out of the Studio that holds nothing any more. With posts, files, ideas, accounts or keys it is refused, and the answer says what is left.",
+  http: { method: "DELETE", path: "/apps/{slug}" },
+  marks: { destructive: true, public: false },
+  input: z.strictObject({ slug: appField }),
+  output: appOutput,
+  async run(ctx, { slug }) {
+    await requireApp(ctx, slug);
+    const result = await removeApp(ctx.studio.db, ctx.actor, slug, ctx.studio.now());
+    if (!result.ok)
+      throw new OperationError(result.status, result.code, result.message, {
+        problems: result.holds?.map((h) => ({ message: `${h.count} ${h.kind}` })) ?? [],
+      });
+    return { slug, link: appsPage(ctx), message: `${result.name} is removed.` };
   },
 });
 
@@ -536,6 +631,9 @@ export const studioOperations: readonly Operation[] = [
   getNumbers,
   listActivity,
   switchApp,
+  createApp,
+  changeAppName,
+  takeAppOut,
   listAppTerms,
   addAppTerm,
   renameAppTerm,

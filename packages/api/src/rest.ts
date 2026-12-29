@@ -1,5 +1,5 @@
 import { admitCall, type ToolCaller } from "@studio/core/tools/guard";
-import { TOOL_SCOPES } from "@studio/core/tools/scopes";
+import { neededScopes, TOOL_SCOPES } from "@studio/core/tools/scopes";
 import { errorResponse, challenge } from "./answers";
 import { MAX_JSON_BYTES, readLimited } from "./body";
 import { CATALOGUE } from "./catalogue";
@@ -66,6 +66,12 @@ export function queryInput(operation: Operation, query: URLSearchParams): Record
     if ((is("integer") || is("number")) && value.trim() !== "" && !Number.isNaN(Number(value)))
       return Number(value);
     if (is("boolean") && (value === "true" || value === "false")) return value === "true";
+    if (is("object"))
+      try {
+        return JSON.parse(value);
+      } catch {
+        return value;
+      }
     return value;
   };
   const input: Record<string, unknown> = {};
@@ -205,7 +211,7 @@ const repeatHeader = {
 export function openApi(appUrl: string, catalogue: readonly Operation[] = CATALOGUE) {
   const paths: Record<string, Record<string, unknown>> = {};
   const failures = { default: { $ref: "#/components/responses/Error" } };
-  const secured = (scope: string) => [{ token: [] }, { app: [scope] }];
+  const secured = (scopes: string[]) => [{ token: [] }, { app: scopes }];
   for (const operation of catalogue) {
     const { method, path } = operation.http;
     const { input, output } = schemasOf(operation);
@@ -230,7 +236,7 @@ export function openApi(appUrl: string, catalogue: readonly Operation[] = CATALO
       tags: [operation.area],
       summary: operation.title,
       description: operation.description,
-      security: secured(operation.scope),
+      security: secured(neededScopes(operation)),
       parameters: [
         ...inPath.map((name) => parameter(name, "path")),
         ...(inQuery ? others.map(([name]) => parameter(name, "query")) : []),
@@ -299,14 +305,14 @@ export function openApi(appUrl: string, catalogue: readonly Operation[] = CATALO
   };
 }
 
-function uploadDescription(secured: (scope: string) => unknown, failures: object) {
+function uploadDescription(secured: (scopes: string[]) => unknown, failures: object) {
   return {
     operationId: UPLOAD_RULE.name,
     tags: ["files"],
     summary: "Upload a file",
     description:
       "Uploads an image or video as the raw request body, with the same types and sizes as an upload in the browser. Location data is removed.",
-    security: secured(UPLOAD_RULE.scope),
+    security: secured([UPLOAD_RULE.scope]),
     parameters: [
       {
         name: "x-app",

@@ -9,32 +9,37 @@ import {
   DialogContent,
   PlusIcon,
   PostsIcon,
+  TableIcon,
   buttonClasses,
   controlClass,
 } from "@studio/ui";
 import { formatInZone } from "@studio/core/blog/time";
 import type { NetworkId } from "@studio/networks/media-limits";
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { calendarText as t } from "../../lib/calendar-text";
 import { useReaderTime } from "../../lib/reader-time";
 import { NetworkMark } from "../accounts/network-mark";
 import { WritePostButton } from "../posts/write-post-button";
 
-export type BoardItem = {
+type OnDay = { id: string; title: string; day: string; canMove: boolean; href: string };
+type PostItem = OnDay & {
   kind: "blog" | "social";
-  id: string;
-  title: string;
-  day: string;
   time: string | null;
   status: "scheduled" | "published" | "waiting" | "failed";
   statusLabel: string;
   /** The apps it belongs to, or the websites a blog post is on. Empty: none. */
   apps: string;
   networks: { id: NetworkId; name: string }[];
-  canMove: boolean;
-  href: string;
 };
+/** A row of a table in Docs. It has a day and no time, and nothing goes out on it. */
+type RowItem = OnDay & {
+  kind: "row";
+  table: { id: string; title: string };
+  /** The column of the table its day is in. */
+  column: string;
+};
+export type BoardItem = PostItem | RowItem;
 
 type Props = {
   csrfToken: string;
@@ -60,12 +65,19 @@ type Open =
 
 /** A post that failed is the one coloured block in the grid: it is the only one that will not go out by itself. */
 const tile = (item: BoardItem, raisedOn: "surface" | "dim" = "surface") =>
-  item.status === "failed"
+  item.kind !== "row" && item.status === "failed"
     ? "bg-crit-bg hover:shadow-control"
     : `${raisedOn === "dim" ? "bg-surface" : "bg-surface-2"} shadow-card hover:bg-hover active:bg-pressed`;
 
 /** Where a post goes, and when. The marks stand in for the names, which a screen reader still gets. */
 function WhereAndWhen({ item, names }: { item: BoardItem; names: boolean }) {
+  if (item.kind === "row")
+    return (
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-text-2">
+        <TableIcon size={14} className="flex-none" />
+        <span className="truncate">{item.table.title}</span>
+      </span>
+    );
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-2">
       {item.kind === "blog" ? (
@@ -103,6 +115,7 @@ function WhereAndWhen({ item, names }: { item: BoardItem; names: boolean }) {
 
 /** The two states that wait for a person are said in words. */
 function NeedsSomeone({ item }: { item: BoardItem }) {
+  if (item.kind === "row") return null;
   if (item.status === "failed")
     return (
       <span className="flex items-center gap-1 text-xs font-medium text-crit">
@@ -115,7 +128,7 @@ function NeedsSomeone({ item }: { item: BoardItem }) {
   return null;
 }
 
-const BADGE: Record<BoardItem["status"], "info" | "ok" | "warn" | "crit"> = {
+const BADGE: Record<PostItem["status"], "info" | "ok" | "warn" | "crit"> = {
   scheduled: "info",
   published: "ok",
   waiting: "warn",
@@ -130,6 +143,7 @@ const longDay = (day: string) =>
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${day}T12:00:00Z`));
+const titleOf = (item: BoardItem) => item.title || (item.kind === "row" ? t.rowUntitled : t.noText);
 const shortWeekday = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(
     new Date(`${day}T12:00:00Z`),
@@ -163,10 +177,14 @@ export function CalendarBoard(props: Props) {
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/calendar/${item.kind}/${item.id}/move`, {
-        method: "POST",
+      const [path, method, body] =
+        item.kind === "row"
+          ? [`/api/marketing/docs/${item.id}/values`, "PATCH", { values: { [item.column]: day } }]
+          : [`/api/calendar/${item.kind}/${item.id}/move`, "POST", time ? { day, time } : { day }];
+      const res = await fetch(path, {
+        method,
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify(time ? { day, time } : { day }),
+        body: JSON.stringify(body),
         credentials: "same-origin",
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -179,7 +197,7 @@ export function CalendarBoard(props: Props) {
       }
       const text = data.scheduledAt
         ? t.itemMoved(formatInZone(new Date(data.scheduledAt), timeZone))
-        : (data.message ?? t.itemMoved(day));
+        : (data.message ?? t.itemMoved(longDay(day)));
       setNotice({ tone: "ok", text });
       router.refresh();
       return true;
@@ -201,8 +219,10 @@ export function CalendarBoard(props: Props) {
     void move(item, day);
   }
 
+  /** A post cannot go out in the past. A row can stand on any day. */
+  const fits = (day: string) => day >= today || (dragging?.startsWith("row:") ?? false);
   const dropProps = (day: string) =>
-    day < today || !dragging
+    !dragging || !fits(day)
       ? {}
       : {
           onDragOver: (e: DragEvent) => {
@@ -241,9 +261,9 @@ export function CalendarBoard(props: Props) {
       >
         <WhereAndWhen item={item} names={false} />{" "}
         <span
-          className={`text-xs [overflow-wrap:anywhere] ${clamp} ${item.status === "published" ? "text-text-2" : "text-text"}`}
+          className={`text-xs [overflow-wrap:anywhere] ${clamp} ${item.kind !== "row" && item.status === "published" ? "text-text-2" : "text-text"}`}
         >
-          {item.title || t.noText}
+          {titleOf(item)}
         </span>{" "}
         <NeedsSomeone item={item} />
       </button>
@@ -251,6 +271,13 @@ export function CalendarBoard(props: Props) {
   }
 
   const canAdd = canSocial || blogApp !== null;
+  const moving = (item: BoardItem): Moving => ({
+    busy,
+    notice: notice?.tone === "error" ? notice.text : null,
+    onMove: async (day, time) => {
+      if (await move(item, day, time)) setOpen(null);
+    },
+  });
 
   return (
     <div data-wide>
@@ -304,7 +331,7 @@ export function CalendarBoard(props: Props) {
                 className={`${dim ? "hidden sm:grid" : "grid"} @container min-w-0 content-start gap-1 p-1.5 ${CELL_HEIGHT[view]} ${
                   over === day
                     ? "bg-hover outline-2 -outline-offset-2 outline-text"
-                    : dim || (dragging && past)
+                    : dim || (dragging && !fits(day))
                       ? "bg-surface-2"
                       : "bg-surface"
                 }`}
@@ -370,7 +397,7 @@ export function CalendarBoard(props: Props) {
                     className={`grid w-full min-h-11 gap-0.5 rounded-md px-3 py-2 text-left text-sm ${tile(i)}`}
                   >
                     <WhereAndWhen item={i} names />{" "}
-                    <span className="text-text [overflow-wrap:anywhere]">{i.title || t.noText}</span>{" "}
+                    <span className="text-text [overflow-wrap:anywhere]">{titleOf(i)}</span>{" "}
                     <NeedsSomeone item={i} />
                   </button>
                 </li>
@@ -383,17 +410,12 @@ export function CalendarBoard(props: Props) {
               const item = find(open.kind, open.id);
               if (!item) return null;
               return (
-                <DialogContent title={item.title || t.noText} description={undefined}>
-                  <ItemPanel
-                    item={item}
-                    busy={busy}
-                    timeZone={timeZone}
-                    today={today}
-                    onMove={async (day, time) => {
-                      if (await move(item, day, time)) setOpen(null);
-                    }}
-                    notice={notice?.tone === "error" ? notice.text : null}
-                  />
+                <DialogContent title={titleOf(item)} description={undefined}>
+                  {item.kind === "row" ? (
+                    <RowPanel item={item} {...moving(item)} />
+                  ) : (
+                    <PostPanel item={item} timeZone={timeZone} today={today} {...moving(item)} />
+                  )}
                 </DialogContent>
               );
             })()
@@ -421,31 +443,108 @@ export function CalendarBoard(props: Props) {
   );
 }
 
-function ItemPanel({
+type Moving = {
+  busy: boolean;
+  notice: string | null;
+  onMove: (day: string, time?: string) => Promise<void>;
+};
+
+function MoveForm({
+  day,
+  onDay,
+  min,
+  busy,
+  notice,
+  action,
+  onSubmit,
+  children,
+}: Pick<Moving, "busy" | "notice"> & {
+  day: string;
+  onDay: (day: string) => void;
+  min?: string;
+  action: string;
+  onSubmit: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      className="grid gap-2 border-t border-border pt-3"
+      data-testid="calendar-move-form"
+    >
+      <h3 className="text-sm font-strong">{t.itemMoveHeading}</h3>
+      <label className="grid gap-1 text-sm">
+        {t.itemMoveDate}
+        <input
+          type="date"
+          required
+          min={min}
+          value={day}
+          onChange={(e) => onDay(e.target.value)}
+          className={controlClass}
+          data-testid="calendar-move-date"
+        />
+      </label>
+      {children}
+      {notice ? (
+        <p role="alert" className="text-sm text-crit">
+          {notice}
+        </p>
+      ) : null}
+      <Button type="submit" variant="primary" disabled={busy}>
+        {busy ? t.itemMoving : action}
+      </Button>
+    </form>
+  );
+}
+
+function RowPanel({ item, busy, notice, onMove }: Moving & { item: RowItem }) {
+  const [day, setDay] = useState(item.day);
+  return (
+    <div className="grid gap-3">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-text-2">
+        <TableIcon size={16} />
+        <a href={`/docs/${item.table.id}`} className="text-link hover:underline touch:min-h-tap touch:py-3">
+          {item.table.title}
+        </a>
+        <span>{longDay(item.day)}</span>
+      </p>
+      <a href={item.href} className={buttonClasses("default")}>
+        {t.rowOpen}
+      </a>
+      {item.canMove ? (
+        <MoveForm
+          day={day}
+          onDay={setDay}
+          busy={busy}
+          notice={notice}
+          action={t.rowMove}
+          onSubmit={() => void onMove(day)}
+        />
+      ) : (
+        <p className="border-t border-border pt-3 text-sm text-text-2">{t.rowLocked}</p>
+      )}
+    </div>
+  );
+}
+
+function PostPanel({
   item,
   busy,
   timeZone,
   today,
   onMove,
   notice,
-}: {
-  item: BoardItem;
-  busy: boolean;
-  timeZone: string;
-  today: string;
-  onMove: (day: string, time?: string) => Promise<void>;
-  notice: string | null;
-}) {
+}: Moving & { item: PostItem; timeZone: string; today: string }) {
   const [day, setDay] = useState(item.day);
   const [time, setTime] = useState(item.time ?? "");
   const theirs = useReaderTime(item.time ? `${item.day}T${item.time}` : "", timeZone);
   // Said above already as long as nothing was changed in the form.
   const theirsAfter = useReaderTime(`${day}T${time}`, timeZone);
   const theirsMoved = day === item.day && time === (item.time ?? "") ? null : theirsAfter;
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    await onMove(day, time !== (item.time ?? "") ? time : undefined);
-  }
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -471,24 +570,15 @@ function ItemPanel({
         {t.itemOpen}
       </a>
       {item.canMove ? (
-        <form
-          onSubmit={submit}
-          className="grid gap-2 border-t border-border pt-3"
-          data-testid="calendar-move-form"
+        <MoveForm
+          day={day}
+          onDay={setDay}
+          min={today}
+          busy={busy}
+          notice={notice}
+          action={t.itemMove}
+          onSubmit={() => void onMove(day, time !== (item.time ?? "") ? time : undefined)}
         >
-          <h3 className="text-sm font-strong">{t.itemMoveHeading}</h3>
-          <label className="grid gap-1 text-sm">
-            {t.itemMoveDate}
-            <input
-              type="date"
-              required
-              min={today}
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-              className={controlClass}
-              data-testid="calendar-move-date"
-            />
-          </label>
           <label className="grid gap-1 text-sm">
             {t.itemMoveTime(timeZone)}
             <input
@@ -505,15 +595,7 @@ function ItemPanel({
             </p>
           ) : null}
           <p className="text-xs text-text-2">{t.itemMoveHelp}</p>
-          {notice ? (
-            <p role="alert" className="text-sm text-crit">
-              {notice}
-            </p>
-          ) : null}
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? t.itemMoving : t.itemMove}
-          </Button>
-        </form>
+        </MoveForm>
       ) : (
         <p className="border-t border-border pt-3 text-sm text-text-2">
           {item.status === "published"

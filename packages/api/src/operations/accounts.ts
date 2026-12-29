@@ -1,4 +1,5 @@
-import { listAccounts } from "@studio/networks/accounts/accounts";
+import { changeLinks, listAccounts } from "@studio/networks/accounts/accounts";
+import { disconnectAccount } from "@studio/networks/accounts/disconnect";
 import { listQueue, pauseQueue, resumeQueue } from "@studio/networks/publishing/queue";
 import { setAccountSlots, slotsForAccount } from "@studio/networks/schedule/slots";
 import { z } from "zod";
@@ -52,6 +53,9 @@ export const accountsOperations: readonly Operation[] = [
                 "reconnect_needed: someone has to connect it again in the Studio before it can post.",
               ),
             apps: z.array(z.string()).describe("The apps it is linked to."),
+            company: z
+              .boolean()
+              .describe("Whether it is an account of the company, which every app can use."),
             queuePaused: z.boolean().describe("Whether its queue is paused."),
             postingTimes: z.array(postingTime).describe("Its daily posting times."),
             usesDefaultTimes: z.boolean().describe("Whether these are the workspace's default times."),
@@ -95,6 +99,7 @@ export const accountsOperations: readonly Operation[] = [
             handle: a.handle,
             status: a.status,
             apps: a.apps,
+            company: a.company,
             queuePaused: a.queuePaused,
             postingTimes: queue?.slots ?? a.slots ?? [],
             usesDefaultTimes: !a.slots?.length,
@@ -192,6 +197,55 @@ export const accountsOperations: readonly Operation[] = [
         posts: resumed,
         message: `Resumed. ${resumed === 1 ? "1 post is" : `${resumed} posts are`} on the way again.`,
       };
+    },
+  }),
+
+  operation({
+    name: "link_social_account",
+    title: "Choose the apps of a social account",
+    description:
+      "Sets which apps post with an account, and whether it is an account of the company that every app can use. Send all of them, also the ones that stay.",
+    area: "accounts",
+    scope: "write",
+    only: "assistant",
+    permissions: ["social.accounts"],
+    http: { method: "PATCH", path: "/accounts/{id}" },
+    marks: { destructive: false, public: false },
+    input: z.strictObject({
+      ...accountId,
+      apps: z.array(appField).max(200).describe("The short names of its apps."),
+      company: z.boolean().describe("true: it is an account of the company."),
+    }),
+    output: z.object({ id: accountId.id, message }),
+    async run(ctx, { id, apps, company }) {
+      const { account } = unwrap(
+        await changeLinks(await ctx.studio.accounts(), ctx.actor, ctx.session.member.appScope, id, {
+          apps,
+          company,
+        }),
+      );
+      return { id, message: `${account.name} is linked.` };
+    },
+  }),
+
+  operation({
+    name: "disconnect_social_account",
+    title: "Disconnect a social account",
+    description:
+      "Ends the connection to an account and deletes its access. Posts that wait for it go back to drafts, posts that were sent stay. Connecting it again is done on the Accounts page.",
+    area: "accounts",
+    scope: "write",
+    only: "assistant",
+    permissions: ["social.accounts"],
+    http: { method: "DELETE", path: "/accounts/{id}" },
+    marks: { destructive: true, public: false },
+    input: z.strictObject(accountId),
+    output: z.object({ id: accountId.id, message }),
+    async run(ctx, { id }) {
+      const result = unwrap(
+        await disconnectAccount(await ctx.studio.accounts(), ctx.actor, ctx.session.member.appScope, id),
+      );
+      return { id, message: result.message };
     },
   }),
 ];

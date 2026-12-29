@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { apps, ideas, posts, socialAccounts, socialPosts, writingSkills } from "@studio/core/db/schema";
+import { apps, docs, ideas, posts, socialAccounts, socialPosts, writingSkills } from "@studio/core/db/schema";
+import { changeTable } from "@studio/core/docs/table/change";
+import { addRows } from "@studio/core/docs/table/rows";
+import { createTable } from "@studio/core/docs/table/tables";
 import { listCalendar } from "@studio/networks/publishing/calendar";
 import { resetAll } from "../../../../tools/mock-servers/src/state";
 import { createStudioFixture, type StudioFixture } from "../testing/fixture";
@@ -26,6 +29,7 @@ beforeEach(async () => {
   const { db } = fx.auth;
   await db.delete(ideas);
   await db.delete(writingSkills);
+  await db.delete(docs);
   await db.delete(posts);
   await db.delete(socialPosts);
   await db.delete(socialAccounts);
@@ -88,6 +92,74 @@ describe("calendar for tools", () => {
     expect(await refused(gridora, "list_calendar", { ...range, app: "stackly" })).toMatchObject({
       status: 404,
     });
+  });
+
+  it("adds the rows of tables when a tool asks for them, and only then", async () => {
+    const { db } = fx.auth;
+    const made = await createTable(db, fx.ownerGuard, {
+      title: "Events",
+      columns: [{ id: "day00001", kind: "date", name: "Day" }],
+    });
+    if (!made.ok) throw new Error(made.message);
+    const rows = await addRows(
+      db,
+      fx.ownerGuard,
+      made.id,
+      [
+        { title: "Fair", values: { day00001: "2027-01-31" } },
+        { title: "Later", values: { day00001: "2027-02-01" } },
+      ],
+      { today: "2027-01-10" },
+    );
+    if (!rows.ok) throw new Error(rows.message);
+    await changeTable(db, fx.ownerGuard, made.id, { do: "show_in_calendar", column: "day00001" });
+    const [blog] = await db
+      .insert(posts)
+      .values({
+        appSlug: "gridora",
+        slug: "grid-news",
+        title: "Grid news",
+        date: "2027-01-15",
+        status: "visible",
+      })
+      .returning();
+    const range = { from: "2027-01-01", to: "2027-01-31" };
+
+    // A tool from before knows blog and social posts only.
+    const plain = await fx.ok(owner, "list_calendar", range);
+    expect(ids(plain)).toEqual([blog!.id]);
+    expect(plain.items[0]).not.toHaveProperty("table");
+
+    const docsToken = (await fx.token({ scopes: ["read", "docs"] })).token;
+    const all = await fx.ok(docsToken, "list_calendar", { ...range, also: ["rows"] });
+    expect(ids(all)).toEqual([blog!.id, rows.ids[0]]);
+    expect(all.items[1]).toEqual({
+      kind: "row",
+      id: rows.ids[0],
+      title: "Fair",
+      day: "2027-01-31",
+      time: null,
+      at: "2027-01-30T23:00:00.000Z",
+      status: null,
+      statusLabel: null,
+      apps: [],
+      networks: [],
+      table: { id: made.id, title: "Events" },
+    });
+    const first = await fx.ok(docsToken, "list_calendar", { ...range, also: ["rows"], limit: 1 });
+    const second = await fx.ok(docsToken, "list_calendar", {
+      ...range,
+      also: ["rows"],
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    expect([...ids(first), ...ids(second)]).toEqual(ids(all));
+
+    // A row has no app, network or status, so a filter for one of them leaves it out.
+    const filtered = { ...range, also: ["rows"], app: "gridora" };
+    expect(ids(await fx.ok(docsToken, "list_calendar", filtered))).toEqual([blog!.id]);
+    // Without the scope for docs a tool is not told about them.
+    expect(ids(await fx.ok(reader, "list_calendar", { ...range, also: ["rows"] }))).toEqual([blog!.id]);
   });
 
   it("refuses days that are not real, the wrong way round or too many", async () => {

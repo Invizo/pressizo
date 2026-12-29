@@ -30,7 +30,7 @@ export function ConsentForm({
 }: ConsentFormProps) {
   const id = useId();
   // Publishing is never chosen for the member.
-  const [chosen, setChosen] = useState<ToolScope[]>(view.scopes.filter((s) => s !== "publish"));
+  const [chosen, setChosen] = useState<ToolScope[]>(view.scopes.filter((s) => s === "read" || s === "write"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export function ConsentForm({
     );
 
   const noteFor = (scope: ToolScope): string | null => {
-    if (scope === "read") return null;
+    if (scope === "read" || scope === "docs") return null;
     if (limits.readOnly) return t.readOnlyNow;
     return scope === "publish" && !limits.publishing ? t.publishingOffNow : null;
   };
