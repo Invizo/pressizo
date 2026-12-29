@@ -27,8 +27,10 @@ A call is allowed only when all four agree, checked again on every call:
 | `docs`    | Read the docs and tables of the team, and together with `write` write, move, delete and comment on them.            |
 
 A tool never reaches a doc that a member keeps for themselves, also not with a token of that member. The text from before
-a tool's change stays in the doc's versions, and a deleted doc can be brought back for 30 days. Nobody gives `docs` by
-accident: the page that connects a tool offers it without choosing it, and tools connected earlier do not have it.
+a tool's change stays in the doc's versions, and a deleted doc can be brought back for 30 days. Tools connected before
+there were docs do not have the scope `docs`. The steps that create a connection offer it chosen to whoever works with docs,
+and it can be left out there and again when the tool signs in. An access token, and a tool that connects without a
+connection, get it only when somebody chooses it.
 
 Without `publish`, or while "Allow publishing" is off, a social post that a tool puts in the queue waits for a person's
 approval. No tool can sign people in, change roles, members or settings, connect accounts or GitHub, or read a stored key.
@@ -58,11 +60,17 @@ Studio sends no message: give each person their line, or tell them to open their
 **Creating your own** depends on the setting "Who may create their own connection". One that a manager made for you works
 whatever that setting says, except while it is "Nobody". You can always end it, but not change or resume it.
 
-| State   | What a tool gets                                                                           |
-| ------- | ------------------------------------------------------------------------------------------ |
-| Paused  | 403 `connection_paused` until it is resumed. The tool stays signed in.                     |
-| Ended   | 401, for good. The code never works again.                                                 |
-| Changed | Less applies to the next call. For more, the tool signs in again and the member allows it. |
+| State   | What a tool gets                                                       |
+| ------- | ---------------------------------------------------------------------- |
+| Paused  | 403 `connection_paused` until it is resumed. The tool stays signed in. |
+| Ended   | 401, for good. The code never works again.                             |
+| Changed | Less applies to the next call. For more, see below.                    |
+
+**Giving a tool more, for example docs and tables.** Press **Change** next to your connection and choose what it may do. For
+every tool that is signed in and lacks it, a second choice appears below, such as "Also give “Docs” to Claude Code, signed in
+already". With that the tool has it from its next call on, and Activity says so. Start a new chat in it, because most tools
+read the list of what they can do only once. Without that choice, and always for a connection of somebody else, the tool signs
+in again and its member allows it. `studio_info` tells a tool what it was not given and what to say to its member.
 
 ## Connect an AI tool
 

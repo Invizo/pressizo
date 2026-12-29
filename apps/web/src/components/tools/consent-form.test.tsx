@@ -87,6 +87,19 @@ describe("what the member sees before allowing a tool", () => {
     ]);
   });
 
+  it("has chosen docs when the connection may read them: they were chosen when it was made", () => {
+    show({ connection: { name: "Shop texts", apps: null } });
+    expect((["read", "write", "publish", "docs"] as const).map((s) => box(s).checked)).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+    cleanup();
+    show({ connection: { name: "Shop texts", apps: null }, scopes: ["read", "write"] });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
   it("marks a site that is only the tool's own claim, and says when there is none", () => {
     show({ site: { host: "tool.example", checked: false } });
     expect(document.body.textContent).toContain(t.siteClaimed("tool.example"));

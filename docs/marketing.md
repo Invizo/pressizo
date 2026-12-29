@@ -112,7 +112,7 @@ Every page ended with the same text. With five people typing in one doc about si
 
 ## Connected tools and the assistant
 
-- A tool connected through API & MCP reads docs only with the access "Docs", which nobody gets without choosing it. Connections from before do not have it. With "Write drafts" as well, the tool can change docs. It never gets a doc somebody keeps for themselves, and it answers as if there were none.
+- A tool connected through API & MCP reads docs only with the access "Docs", which you see and can leave out when you create a connection. Connections from before do not have it: press Change next to yours, choose "Docs" and the tools that get it too. With "Write drafts" as well, the tool can change docs. It never gets a doc somebody keeps for themselves, and it answers as if there were none.
 - The assistant of the Studio can do with docs what its member can do on the page, and each change waits for "Apply". It also reads the docs this member keeps for themselves. The text then goes to the AI service the member has connected; see [ai-writing.md](ai-writing.md).
 - Both reach tables in the same way, and use the names of columns, choices, views and people. Several rows are added or changed in one call: all of them, or none when a value does not fit.
 - Before the assistant shows a card about a table, the Studio tries the change and takes it back. So the card says what goes with it, such as values that are lost or a filter that used the column, and a change that would be refused is not shown.

@@ -25,14 +25,14 @@ type Who = "me" | "people" | "roles";
 type Made = { id: string; code: string; memberId: string };
 
 const MAX_AT_ONCE = 100;
-/** What the consent page offers too: everything but publishing, which somebody has to want. */
-const START: Limits = {
+/** Everything but publishing, which somebody has to want. Docs only for whoever works with them. */
+const startFor = (me: Person): Limits => ({
   name: t.nameStart,
-  scopes: ["read", "write"],
+  scopes: me.scopes.includes("docs") ? ["read", "write", "docs"] : ["read", "write"],
   limited: false,
   apps: [],
   days: "none",
-};
+});
 
 const option =
   "flex min-h-tap items-start gap-2 rounded-md border border-border p-3 text-sm transition-colors duration-(--motion-fast) hover:bg-hover has-[:checked]:border-primary has-[:checked]:bg-nav-on";
@@ -97,7 +97,7 @@ export function CreateConnection(props: CreateConnectionProps) {
   const [who, setWho] = useState<Who>(mayOwn ? "me" : "people");
   const [members, setMembers] = useState<string[]>([]);
   const [roleIds, setRoleIds] = useState<string[]>([]);
-  const [limits, setLimits] = useState<Limits>(START);
+  const [limits, setLimits] = useState<Limits>(() => startFor(me));
   const [problem, setProblem] = useState<LimitProblem | null>(null);
   const form = useProblemInView(problem);
   const [busy, setBusy] = useState(false);
@@ -134,7 +134,7 @@ export function CreateConnection(props: CreateConnectionProps) {
     setWho(mayOwn ? "me" : "people");
     setMembers([]);
     setRoleIds([]);
-    setLimits(START);
+    setLimits(startFor(me));
     setProblem(null);
     setMade([]);
   }

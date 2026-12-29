@@ -38,8 +38,8 @@ export type ConnectionView = {
   madeBy: string | null;
   createdBy: string | null;
   changedBy: string | null;
-  /** The programs that signed in with it and still have access. */
-  clients: string[];
+  /** The programs that signed in with it and still have access, with what the member allowed each of them. */
+  clients: { name: string; scopes: ToolScope[] }[];
   lastUsedAt: Date | null;
 };
 
@@ -47,6 +47,8 @@ export const CONNECTION_MESSAGES = {
   notFound: "That connection was not found.",
   ownersOnly: "Only an Owner can manage the connections of an Owner.",
   decided: "Somebody who manages connections decided this. Ask them to change it.",
+  onlySelf: "Only the person themselves can give more to a tool that they signed in.",
+  notInside: "A tool that is signed in cannot get more than its connection may do.",
   notOwn:
     "You may not create your own connection in this Studio. Somebody else who manages connections can make one for you.",
   gone: "One of these people is not an active member any more. Reload the page and choose again.",
@@ -242,6 +244,7 @@ export async function listConnections(deps: TokenDeps, memberId: string | null):
     .select({
       connectionId: oauthGrants.connectionId,
       name: oauthGrants.clientName,
+      scopes: oauthGrants.scopes,
       lastUsedAt: oauthGrants.lastUsedAt,
     })
     .from(oauthGrants)
@@ -274,7 +277,7 @@ export async function listConnections(deps: TokenDeps, memberId: string | null):
       madeBy: isSelfMade(row) || !row.createdBy ? null : (names.get(row.createdBy) ?? null),
       createdBy: row.createdBy,
       changedBy: row.changedBy,
-      clients: [...new Set(own.map((g) => g.name))],
+      clients: own.map((g) => ({ name: g.name, scopes: cleanScopes(g.scopes) })),
       lastUsedAt: used.length > 0 ? new Date(Math.max(...used)) : null,
     };
   });
@@ -335,9 +338,13 @@ async function findFor(
   return rights && { row: found.row, person: found.person, rights };
 }
 
-export type ConnectionChange = LimitsInput & { paused?: unknown };
+/** `signedIn` names the scopes that the tools which are signed in get as well, without asking the member again. */
+export type ConnectionChange = LimitsInput & { paused?: unknown; signedIn?: unknown };
 
-/** Changes what was sent and leaves the rest. Applies to the next call of every tool that uses the connection. */
+/**
+ * Changes what was sent and leaves the rest. Applies to the next call of every tool that uses the connection. A tool
+ * never gets more by that alone: its member allows it, on the sign-in page or here with `signedIn`.
+ */
 export async function changeConnection(
   deps: TokenDeps,
   actor: ConnectionActor,
@@ -375,11 +382,24 @@ export async function changeConnection(
       if (!limit.ok) return limit;
       set.apps = limit.value;
     }
+    if (input.signedIn !== undefined && person.id !== actor.session.member.id)
+      return forbidden(CONNECTION_MESSAGES.onlySelf);
+    const more = input.signedIn === undefined ? [] : cleanScopes(asList(input.signedIn));
+    const allowed = cleanScopes(set.scopes ?? row.scopes);
+    if (more.length !== asList(input.signedIn ?? []).length || !more.every((s) => allowed.includes(s)))
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid_input",
+        message: CONNECTION_MESSAGES.notInside,
+        field: "scopes",
+      };
     const pause = typeof input.paused === "boolean" && input.paused !== (row.pausedAt !== null);
     if (pause) set.pausedAt = input.paused ? at : null;
     const fields = ["name", "scopes", "apps", "expiresAt"] as const;
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     const changed = fields.filter((f) => f in set && !same(set[f], row[f]));
+    if (more.length > 0) await giveMore(tx, actor, row, more, at);
     if (changed.length === 0 && !pause) return { ok: true };
     const [after] = await tx
       .update(toolConnections)
@@ -402,6 +422,46 @@ export async function changeConnection(
       );
     return { ok: true };
   });
+}
+
+/** Anything that is no list becomes one that no scope matches, so it is refused like an unknown scope. */
+const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
+
+/** The member allows the tools that are signed in with their connection to do more, from the next call on. */
+async function giveMore(
+  tx: Pick<Db, "select" | "update" | "insert">,
+  { session: { member }, ip }: ConnectionActor,
+  connection: ConnectionRow,
+  more: readonly ToolScope[],
+  at: Date,
+): Promise<void> {
+  const live = await tx
+    .select({ id: oauthGrants.id, name: oauthGrants.clientName, scopes: oauthGrants.scopes })
+    .from(oauthGrants)
+    .where(
+      and(eq(oauthGrants.connectionId, connection.id), eq(oauthGrants.memberId, member.id), grantIsLive(at)),
+    )
+    .orderBy(oauthGrants.id)
+    .for("update");
+  for (const grant of live) {
+    const given = more.filter((scope) => !grant.scopes.includes(scope));
+    if (given.length === 0) continue;
+    await tx
+      .update(oauthGrants)
+      .set({ scopes: cleanScopes([...grant.scopes, ...given]) })
+      .where(eq(oauthGrants.id, grant.id));
+    await record(tx as Db, {
+      action: "tools.app_given_more",
+      memberId: member.id,
+      actorEmail: member.email,
+      actorName: member.name,
+      ip,
+      targetType: "connected_app",
+      targetId: grant.id,
+      targetLabel: grant.name,
+      details: { scopes: given, connection: connection.name },
+    });
+  }
 }
 
 /** Ends a connection and the access of every tool that uses it. It cannot be brought back. */

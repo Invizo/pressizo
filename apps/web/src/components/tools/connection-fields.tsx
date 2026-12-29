@@ -16,7 +16,16 @@ export type Limits = {
   apps: readonly string[];
   /** Days from now, "none" for no end date, "keep" for the date there is. */
   days: string;
+  /** When changing one's own: what the tools that are signed in get too. */
+  signedIn?: readonly ToolScope[];
 };
+/** A program that signed in with the connection, with what its member allowed it. */
+export type SignedIn = { name: string; scopes: readonly ToolScope[] };
+
+/** The programs that do without a scope although they are signed in, by name. */
+export const without = (tools: readonly SignedIn[], scope: ToolScope): string[] => [
+  ...new Set(tools.filter((tool) => !tool.scopes.includes(scope)).map((tool) => tool.name)),
+];
 export type LimitProblem = { field: string | undefined; message: string };
 
 export const DAYS = [7, 30, 90, 365] as const;
@@ -44,11 +53,12 @@ export function useProblemInView(problem: LimitProblem | null) {
 }
 
 /** How the server wants the limits. "keep" leaves the end date out. */
-export const bodyOf = ({ name, scopes, limited, apps, days }: Limits) => ({
+export const bodyOf = ({ name, scopes, limited, apps, days, signedIn = [] }: Limits) => ({
   name: name.trim(),
   scopes,
   apps: limited ? apps : null,
   ...(days === "keep" ? {} : { days: days === "none" ? null : Number(days) }),
+  ...(signedIn.length > 0 ? { signedIn } : {}),
 });
 
 const card =
@@ -73,6 +83,7 @@ export function ConnectionFields({
   readOnly,
   publishing,
   keep,
+  tools = [],
 }: {
   value: Limits;
   onChange: (value: Limits) => void;
@@ -88,16 +99,30 @@ export function ConnectionFields({
   publishing: boolean;
   /** When changing one: the end date it has, null for none. */
   keep?: string | null;
+  /** When changing one's own: the programs that are signed in with it. */
+  tools?: readonly SignedIn[];
 }) {
   const id = useId();
   const notes = (scope: ToolScope): string[] => {
-    const without = people.filter((p) => !p.scopes.includes(scope)).map(nameOf);
+    const inVain = people.filter((p) => !p.scopes.includes(scope)).map(nameOf);
     return [
       (scope === "write" || scope === "publish") && readOnly ? t.writingOff : "",
       scope === "publish" && !readOnly && !publishing ? t.publishingOff : "",
-      without.length > 0 ? t.noEffectFor(shortList(without, 3)) : "",
+      inVain.length > 0 ? t.noEffectFor(shortList(inVain, 3)) : "",
     ].filter(Boolean);
   };
+  const { signedIn = [] } = value;
+  const pick = (list: readonly ToolScope[], scope: ToolScope, on: boolean) =>
+    TOOL_SCOPES.filter((s) => (s === scope ? on : list.includes(s)));
+  /** Turning something on is meant for the tools in use too. What was on already stays as the member left it. */
+  function toggle(scope: ToolScope, on: boolean) {
+    const lacking = on && without(tools, scope).length > 0;
+    onChange({
+      ...value,
+      scopes: pick(value.scopes, scope, on),
+      signedIn: pick(signedIn, scope, lacking),
+    });
+  }
   return (
     <div className="grid gap-5">
       <Field
@@ -117,37 +142,42 @@ export function ConnectionFields({
         <legend className="mb-1 text-sm">{t.scopesLegend}</legend>
         {TOOL_SCOPES.map((scope) => {
           const on = value.scopes.includes(scope);
+          const lacking = on ? without(tools, scope) : [];
           return (
-            <label key={scope} htmlFor={`${id}-${scope}`} className={card}>
-              <input
-                id={`${id}-${scope}`}
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0"
-                checked={on}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    scopes: TOOL_SCOPES.filter((s) =>
-                      s === scope ? e.target.checked : value.scopes.includes(s),
-                    ),
-                  })
-                }
-                aria-describedby={`${id}-${scope}-about`}
-              />
-              <span className="min-w-0">
-                <span className="font-medium">{SCOPE_TEXT[scope].label}</span>
-                <span id={`${id}-${scope}-about`} className="block text-xs text-text-2">
-                  {scope === "read" ? t.readHelp : SCOPE_TEXT[scope].description}
-                  {on
-                    ? notes(scope).map((note) => (
-                        <span key={note} className="block pt-1 font-medium text-text">
-                          {note}
-                        </span>
-                      ))
-                    : null}
+            <div key={scope} className="grid gap-1">
+              <label htmlFor={`${id}-${scope}`} className={card}>
+                <input
+                  id={`${id}-${scope}`}
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0"
+                  checked={on}
+                  onChange={(e) => toggle(scope, e.target.checked)}
+                  aria-describedby={`${id}-${scope}-about`}
+                />
+                <span className="min-w-0">
+                  <span className="font-medium">{SCOPE_TEXT[scope].label}</span>
+                  <span id={`${id}-${scope}-about`} className="block text-xs text-text-2">
+                    {scope === "read" ? t.readHelp : SCOPE_TEXT[scope].description}
+                    {on
+                      ? notes(scope).map((note) => (
+                          <span key={note} className="block pt-1 font-medium text-text">
+                            {note}
+                          </span>
+                        ))
+                      : null}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+              {lacking.length > 0 ? (
+                <div className="pl-6">
+                  <Tick
+                    label={t.alsoFor(SCOPE_TEXT[scope].label, shortList(lacking, 3))}
+                    checked={signedIn.includes(scope)}
+                    onChange={(give) => onChange({ ...value, signedIn: pick(signedIn, scope, give) })}
+                  />
+                </div>
+              ) : null}
+            </div>
           );
         })}
         <Problem problem={problem} field="scopes" />

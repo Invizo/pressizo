@@ -69,7 +69,7 @@ describe("studio_info", () => {
     const info = await fx.ok(token, "studio_info");
     expect(info).toMatchObject({
       member: { role: "Editor" },
-      tool: { name: "editor tool", scopes: ["read", "write"] },
+      tool: { name: "editor tool", scopes: ["read", "write"], notAllowed: ["publish", "docs"] },
       settings: { access: "everyone", readOnly: false, publishing: false },
       apps: [{ slug: "gridora", name: "Gridora", blog: true, social: true }],
       timeZone: "Europe/Berlin",
@@ -77,6 +77,10 @@ describe("studio_info", () => {
     });
     expect(JSON.stringify(info)).not.toMatch(/stackly/i);
     expect((await fx.ok(viewer, "studio_info")).apps).toHaveLength(2);
+    // The words for the member, because no tool can give itself more.
+    expect((info.tool as { howToAllow: string }).howToAllow).toMatch(/API & MCP.*"Publish" or "Docs"/);
+    const all = await fx.token({ role: "editor", scopes: ["read", "write", "publish", "docs"] });
+    expect((await fx.ok(all.token, "studio_info")).tool).toMatchObject({ notAllowed: [], howToAllow: null });
   });
 });
 

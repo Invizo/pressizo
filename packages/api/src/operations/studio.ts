@@ -14,7 +14,8 @@ import type { GuardSession } from "@studio/core/rbac/authorize";
 import { inAppScope } from "@studio/core/rbac/authorize";
 import { scopeCondition } from "@studio/core/rbac/scope";
 import { TOOL_ACCESS } from "@studio/core/tools/access";
-import { TOOL_SCOPES } from "@studio/core/tools/scopes";
+import type { ToolCaller } from "@studio/core/tools/guard";
+import { SCOPE_TEXT, TOOL_SCOPES, type ToolScope } from "@studio/core/tools/scopes";
 import { attentionList } from "@studio/networks/analytics/attention";
 import { engagementFor } from "@studio/networks/analytics/engagement";
 import { publishingNumbers } from "@studio/networks/analytics/numbers";
@@ -66,6 +67,17 @@ async function asReader(db: Db, session: GuardSession): Promise<GuardSession> {
   return { ...session, role: { ...session.role, permissions: role?.permissions ?? [] } };
 }
 
+/** Only the member gives a tool more, so the tool gets words for them instead of a way to do it. */
+function howToAllow({ credential }: ToolCaller, notAllowed: readonly ToolScope[]): string | null {
+  if (notAllowed.length === 0) return null;
+  const boxes = notAllowed.map((scope) => `"${SCOPE_TEXT[scope].label}"`).join(" or ");
+  if (credential.kind === "token")
+    return `An access token cannot get more. In the Studio, open API & MCP, create a new one with ${boxes}, and use it here.`;
+  return credential.connection
+    ? `In the Studio, open API & MCP, press Change next to the connection, choose ${boxes} and save. Then start a new chat here.`
+    : `Sign in to the Studio again from this program and choose ${boxes} on the page that asks. Then start a new chat here.`;
+}
+
 const studioInfo = operation({
   name: "studio_info",
   title: "Who am I and what may I do",
@@ -86,6 +98,15 @@ const studioInfo = operation({
     tool: z.object({
       name: z.string().describe("The name of the access token or connected app."),
       scopes: z.array(z.enum(TOOL_SCOPES)).describe("What the member allowed this tool to do."),
+      notAllowed: z
+        .array(z.enum(TOOL_SCOPES))
+        .describe(
+          "What this tool was not given, so its tools are missing from your list. docs: the docs and tables of the team. publish: whatever the public sees.",
+        ),
+      howToAllow: z
+        .string()
+        .nullable()
+        .describe("What to tell the member when they want something that is not allowed. null: nothing is."),
     }),
     settings: z.object({
       access: z.enum(TOOL_ACCESS).describe("Who may connect tools in this Studio."),
@@ -133,9 +154,11 @@ const studioInfo = operation({
       .where(and(eq(apps.inSite, true), scopeCondition(session, apps.slug)))
       .orderBy(asc(apps.name));
     const site = await getSiteProfile(studio.db);
+    const { scopes } = caller.credential;
+    const notAllowed = TOOL_SCOPES.filter((scope) => !scopes.includes(scope));
     return {
       member: { name: session.member.name, email: session.member.email, role: session.role.name },
-      tool: { name: caller.credential.name, scopes: caller.credential.scopes },
+      tool: { name: caller.credential.name, scopes, notAllowed, howToAllow: howToAllow(caller, notAllowed) },
       settings: caller.settings,
       apps: rows,
       site: site && {

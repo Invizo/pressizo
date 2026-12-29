@@ -3,6 +3,19 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.19
+
+- **Docs and tables for a connected AI tool, with one choice.** Open API & MCP, press Change next to your connection and choose
+  "Docs". A second choice gives it to the tool that is signed in already, so it does not have to sign in again. Start a new chat in
+  the tool afterwards. Only you can give your own tools more, and Activity says when you did.
+- **New connections have "Docs" chosen** for people who work with docs. Leave it out while you create one, or on the page where the
+  tool signs in. Connections that exist do not change by themselves.
+- **A tool says what it was not given.** It tells you where to allow it instead of not knowing about docs at all.
+
+Docs that somebody keeps for themselves stay out of reach for connected tools, as before.
+
+Nothing to do for the update. The database does not change.
+
 ## 0.1.18
 
 - **Projects and tasks.** A new page Tasks in the group Work of the menu. A project has states with names of your own and shows its

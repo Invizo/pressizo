@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
+import { connectionsText as c } from "../apps/web/src/lib/connections-text";
 import { THEMES, openInTheme, seriousViolations } from "./axe";
 import { withDb } from "./db";
 import { OWNER, clearMail, readCode, resetSignInLimits } from "./signin-helpers";
@@ -179,6 +180,84 @@ test("a code names its connection, and is refused for everyone but its member", 
     await withDb(async (sql) => {
       await sql`delete from tool_connections where code = any(${Object.values(codes)})`;
       await sql`delete from members where email = 'consent-other@example.com'`;
+    });
+  }
+});
+
+test("docs for a tool that is signed in: one choice on the page, and its next list has the tools", async ({
+  page,
+  baseURL,
+  request,
+}) => {
+  const code = "abcdefghjkmnpqrt";
+  const wanted = ["list_docs", "create_doc", "get_table", "add_table_rows"];
+  await withDb(
+    (sql) => sql`insert into tool_connections (code, member_id, created_by, name, scopes)
+      select ${code}, id, id, 'My laptop', ${["read", "write"]} from members where email = ${OWNER}`,
+  );
+  let access = "";
+  const mcp = async (method: string, params: Record<string, unknown> = {}) => {
+    const answer = await request.post(`/mcp/${code}`, {
+      headers: {
+        authorization: `Bearer ${access}`,
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      data: { jsonrpc: "2.0", id: 1, method, params },
+    });
+    expect(answer.status()).toBe(200);
+    return ((await answer.json()) as { result: Record<string, unknown> }).result;
+  };
+  const names = async () => {
+    const { tools } = (await mcp("tools/list")) as { tools: { name: string }[] };
+    return tools.map((one) => one.name);
+  };
+  try {
+    const verifier = newVerifier();
+    const resource = `${RESOURCE(baseURL!)}/${code}`;
+    await page.goto(link(baseURL!, verifier, { resource, scope: "read write publish docs" }));
+    await page.getByRole("button", { name: "Allow", exact: true }).click();
+    await expect.poll(() => answers.length).toBe(1);
+    const token = await request.post("/oauth/token", {
+      form: {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        redirect_uri: returnAddress,
+        code: answers[0]!.searchParams.get("code")!,
+        code_verifier: verifier,
+        resource,
+      },
+    });
+    access = ((await token.json()) as { access_token: string }).access_token;
+    const before = await names();
+    expect(before).toEqual(expect.arrayContaining(["list_projects", "create_task"]));
+    expect(before.filter((name) => wanted.includes(name))).toEqual([]);
+    const info = await mcp("tools/call", { name: "studio_info", arguments: {} });
+    expect(JSON.stringify(info.structuredContent)).toContain("press Change next to the connection");
+
+    await page.goto("/api-and-mcp");
+    await page.getByRole("button", { name: c.changeLabel("My laptop", null) }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox", { name: /^Docs/ }).check();
+    await expect(dialog.getByRole("checkbox", { name: c.alsoFor("Docs", "Test Tool") })).toBeChecked();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    expect(await seriousViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: c.save }).click();
+    await expect(page.getByText(c.givenToast("My laptop", "Test Tool"), { exact: true })).toBeVisible();
+
+    expect((await names()).filter((name) => wanted.includes(name)).sort()).toEqual([...wanted].sort());
+    const made = await mcp("tools/call", {
+      name: "create_doc",
+      arguments: { title: "Made by a tool", text: "It was signed in before docs were allowed." },
+    });
+    expect(made.isError ?? false).toBe(false);
+    const { id } = made.structuredContent as { id: string };
+    await page.goto(`/docs/${id}`);
+    await expect(page.locator("main")).toContainText("It was signed in before docs were allowed.");
+  } finally {
+    await withDb(async (sql) => {
+      await sql`delete from docs where title = 'Made by a tool'`;
+      await sql`delete from tool_connections where code = ${code}`;
     });
   }
 });

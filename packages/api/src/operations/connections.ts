@@ -148,7 +148,7 @@ export const connectionsOperations: readonly Operation[] = [
           apps: c.apps,
           state: c.state,
           until: isoOrNull(c.expiresAt),
-          programs: c.clients,
+          programs: [...new Set(c.clients.map((program) => program.name))],
           lastUsed: isoOrNull(c.lastUsedAt),
         })),
         connectedApps: grants.map((g) => ({
@@ -214,7 +214,7 @@ export const connectionsOperations: readonly Operation[] = [
     name: "change_connection",
     title: "Change a connection",
     description:
-      "Changes what is sent and leaves the rest. paused stops every program that uses the connection until it is switched on again.",
+      "Changes what is sent and leaves the rest. paused stops every program that uses the connection until it is switched on again. A program that is signed in gets less at once; only the person can give it more, on the page API & MCP.",
     http: { method: "PATCH", path: "/connections/{id}" },
     marks: GIVES,
     input: z.strictObject({

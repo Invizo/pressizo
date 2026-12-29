@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 
 /**
- * Body: any of { name, scopes, days: number | null, apps: string[] | null, paused: boolean }. A member changes what
- * they made themselves, someone with "workspace.tools" everyone's, and an Owner's only another Owner. Else 403 or 404.
+ * Body: any of { name, scopes, days: number | null, apps: string[] | null, paused: boolean, signedIn: string[] }.
+ * signedIn names the scopes that the tools which are signed in get too. A member changes what they made themselves, someone with "workspace.tools" everyone's, and an Owner's only another Owner. Else 403 or 404.
  */
 export async function PATCH(request: Request, { params }: Context): Promise<Response> {
   const member = await toolMember(request);
@@ -19,9 +19,9 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
   const refused = refusePreview(member.session);
   if (refused) return refused;
   const { id } = await params;
-  const { name, scopes, days, apps, paused } = await readJsonBody(request);
+  const { name, scopes, days, apps, paused, signedIn } = await readJsonBody(request);
   const settings = await readToolSettings(db());
-  const change = { name, scopes, days, apps, paused };
+  const change = { name, scopes, days, apps, paused, signedIn };
   const result = await changeConnection(tokenDeps(), member.acting, settings, id, change);
   return connectionAnswer(request, member.acting, result);
 }

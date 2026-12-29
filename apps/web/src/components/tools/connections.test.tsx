@@ -199,6 +199,13 @@ describe("creating a connection, step by step", () => {
     expect(dialog.getByText("What is planned?")).toBeTruthy();
   });
 
+  it("has chosen docs for somebody who works with them, and never publishing", async () => {
+    const writer = person("wr", "Test Writer", "Writer", { scopes: ["read", "write", "docs"] });
+    const dialog = await open(wizard({ me: writer, manage: null }));
+    const chosen = ["Read", "Write", "Publish", "Docs"].map((name) => box(dialog, name).checked);
+    expect(chosen).toEqual([true, true, false, true]);
+  });
+
   it("without the permission to manage there is no question who it is for", async () => {
     const dialog = await open(wizard({ me: EDITOR, manage: null }));
     expect(dialog.getByRole("heading", { name: new RegExp(t.whatHeading) })).toBeTruthy();
@@ -314,6 +321,7 @@ const row = (over: Partial<ConnectionRowView> = {}): ConnectionRowView => ({
   used: t.unused,
   person: VIEWER,
   madeBy: "Test Admin",
+  signedIn: [],
   rights: { change: true, end: true, why: null },
   ...over,
 });
@@ -403,6 +411,50 @@ describe("one's own connections", () => {
     show(<OwnConnections rows={[]} create={null} asks={[]} {...shared} />);
     expect(screen.getByText(new RegExp(t.ownEmptyMayNot))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t.create })).toBeNull();
+  });
+
+  it("gives more to a tool that is signed in, only where the member says so", async () => {
+    const mine = row({
+      person: ME,
+      scopes: ["read", "write", "publish"],
+      signedIn: [{ name: "Claude Code", scopes: ["read", "write"] }],
+    });
+    show(<OwnConnections rows={[mine]} create={null} asks={[]} {...shared} />);
+    await userEvent.click(screen.getByRole("button", { name: t.changeLabel("Claude", null) }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // Publishing was on before and the tool did without: nothing is chosen for the member.
+    const also = (scope: string) =>
+      dialog.queryByRole<HTMLInputElement>("checkbox", { name: t.alsoFor(scope, "Claude Code") });
+    expect([also("Publish")!.checked, also("Docs"), also("Read")]).toEqual([false, null, null]);
+    // What they turn on now is meant for the tool they have.
+    await userEvent.click(box(dialog, "Docs"));
+    expect([also("Publish")!.checked, also("Docs")!.checked]).toEqual([false, true]);
+    await userEvent.click(dialog.getByRole("button", { name: t.save }));
+    expect(calls.map((c) => c.body)).toEqual([
+      { name: "Claude", scopes: ["read", "write", "publish", "docs"], apps: null, signedIn: ["docs"] },
+    ]);
+    expect(await screen.findByText(t.givenToast("Claude", "Claude Code"))).toBeTruthy();
+  });
+
+  it("asks nothing for a tool that has everything, or while none is signed in", async () => {
+    const all = ["read", "write"] as const;
+    show(
+      <OwnConnections
+        rows={[row({ person: ME, signedIn: [{ name: "Claude Code", scopes: all }] })]}
+        create={null}
+        asks={[]}
+        {...shared}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: t.changeLabel("Claude", null) }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByRole("checkbox", { name: /^Also give/ })).toBeNull();
+    await userEvent.click(box(dialog, "Docs"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: t.alsoFor("Docs", "Claude Code") }));
+    await userEvent.click(dialog.getByRole("button", { name: t.save }));
+    expect(calls.map((c) => c.body)).toEqual([
+      { name: "Claude", scopes: ["read", "write", "docs"], apps: null },
+    ]);
   });
 
   it("one that somebody else made can be ended but not changed; an ended one can only be removed", async () => {

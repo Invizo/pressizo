@@ -53,7 +53,7 @@ const STUDIO = words(`
   project.created project.changed project.archived project.unarchived
   task.created task.done task.deleted task.restored
   tools.settings_changed tools.token_created tools.token_first_used tools.token_revoked tools.app_connected
-  tools.app_first_used tools.app_ended
+  tools.app_first_used tools.app_given_more tools.app_ended
   tools.connection_created tools.connection_changed tools.connection_paused tools.connection_resumed
   tools.connection_ended
   website.key_created website.key_ended website.paused website.resumed app.removed

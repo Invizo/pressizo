@@ -149,6 +149,7 @@ const LABELS: Record<string, string> = {
   "tools.token_revoked": "ended an access token",
   "tools.app_connected": "connected an app",
   "tools.app_first_used": "used a connected app for the first time",
+  "tools.app_given_more": "allowed a connected app to do more",
   "tools.app_ended": "ended a connected app",
   "website.key_created": "created a key for a website",
   "website.key_ended": "ended the key of a website",

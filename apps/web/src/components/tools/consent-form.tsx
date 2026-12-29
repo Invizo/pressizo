@@ -29,8 +29,11 @@ export function ConsentForm({
   open = openInBrowser,
 }: ConsentFormProps) {
   const id = useId();
-  // Publishing is never chosen for the member.
-  const [chosen, setChosen] = useState<ToolScope[]>(view.scopes.filter((s) => s === "read" || s === "write"));
+  // Publishing is never chosen for the member. Docs are when they are part of the connection: whoever made it chose
+  // them there. A tool without a connection only claims to need them.
+  const [chosen, setChosen] = useState<ToolScope[]>(
+    view.scopes.filter((s) => s === "read" || s === "write" || (s === "docs" && view.connection !== null)),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);

@@ -150,7 +150,7 @@ export default async function ApiAndMcpPage({ searchParams }: { searchParams: Pr
       used:
         v.clients.length > 0
           ? c.usedBy(
-              v.clients.join(", "),
+              [...new Set(v.clients.map((tool) => tool.name))].join(", "),
               v.lastUsedAt ? c.lastUsed(stamp.format(v.lastUsedAt)) : c.neverUsed,
             )
           : c.unused,
@@ -169,6 +169,8 @@ export default async function ApiAndMcpPage({ searchParams }: { searchParams: Pr
               apps: null,
             }),
       madeBy: v.madeBy,
+      // Only the person themselves can give their tools more.
+      signedIn: v.member.id === me.id ? v.clients : [],
       rights: {
         change: rights?.change ?? false,
         end: rights?.end ?? false,

@@ -30,8 +30,8 @@ const repeatSchema = {
 
 export const INSTRUCTIONS = (timeZone: string) =>
   [
-    "This is a content studio for blog posts and social posts. Every call acts for one member, with their permissions.",
-    "Start with studio_info to see the apps, the scopes you have and what is switched off.",
+    "This is the studio of a team: blog posts, social posts, a content plan, docs, tables, projects and tasks. Every call acts for one member, with their permissions.",
+    "Start with studio_info to see the apps, the scopes you have and what is switched off. If you have no tools for docs and tables, or none to publish, it says how the member can allow them: tell them that instead of looking for another way.",
     `Times you send without a zone are read in ${timeZone}; times you get are UTC.`,
     "Read an item before you change it and send its revision back. On the error conflict, read it again.",
     "Docs hold the plans and briefs of the team. A doc that a member keeps for themselves is never shown to a tool.",

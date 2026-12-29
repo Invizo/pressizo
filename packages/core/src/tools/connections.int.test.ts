@@ -368,6 +368,70 @@ describe("limits on every call", () => {
     expect(mayRun((await call(again.access_token, code)) as never, PUBLISH)).toBeNull();
   });
 
+  it("the member can give more to a tool that is signed in, on the page where they change the connection", async () => {
+    const { id, code } = await given(owner, { scopes: ["read", "write"] });
+    const first = await signIn(owner, code);
+    const DOCS = { name: "list_docs", scope: "read", data: "docs", permissions: ["marketing.docs"] } as const;
+    const may = async (rule: OperationRule) =>
+      mayRun((await call(first.access_token, code)) as never, rule)?.code ?? "ok";
+    expect(await may(DOCS)).toBe("insufficient_scope");
+    // Only what is named is given: publishing is on for the connection, and the tool still has to ask for it.
+    const wider = { scopes: ["read", "write", "publish", "docs"], signedIn: ["docs"] };
+    expect(await change(owner, id, wider)).toEqual({ ok: true });
+    expect([await may(DOCS), await may(PUBLISH)]).toEqual(["ok", "insufficient_scope"]);
+    const [entry, ...more] = await logged("tools.app_given_more");
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({
+      targetLabel: "Test Tool",
+      details: { scopes: ["docs"], connection: "Claude" },
+    });
+    // It stays after the tool renews its access, and giving the same again changes and logs nothing.
+    const renewed = await token({
+      grant_type: "refresh_token",
+      refresh_token: first.refresh_token,
+      resource: `${TEST_APP_URL}/mcp/${code}`,
+    });
+    expect(renewed.body.scope).toBe("read write docs");
+    expect(await change(owner, id, { signedIn: ["docs"] })).toEqual({ ok: true });
+    expect(await logged("tools.app_given_more")).toHaveLength(1);
+  });
+
+  it("nobody gives more to the tools of somebody else, nor more than the connection may do", async () => {
+    const { id, code } = await given(editor, { scopes: ["read"] });
+    const { access_token } = await signIn(editor, code, ["read"]);
+    expect(await change(owner, id, { scopes: ["read", "write"], signedIn: ["write"] })).toMatchObject({
+      status: 403,
+      message: CONNECTION_MESSAGES.onlySelf,
+    });
+    // Nothing of a refused change stays.
+    expect((await listConnections(fx.deps, editor.id))[0]!.scopes).toEqual(["read"]);
+    expect(mayRun((await call(access_token, code)) as never, WRITE)?.code).toBe("insufficient_scope");
+
+    const own = await given(owner, { scopes: ["read"] });
+    const mine = await signIn(owner, own.code, ["read"]);
+    for (const signedIn of [["write"], ["everything"], "write"])
+      expect(await change(owner, own.id, { signedIn })).toMatchObject({ status: 400, field: "scopes" });
+    expect(mayRun((await call(mine.access_token, own.code)) as never, WRITE)?.code).toBe(
+      "insufficient_scope",
+    );
+  });
+
+  it("a member who may not change their connection cannot give its tools more", async () => {
+    const { id, code } = await given(editor, { scopes: ["read", "write"] });
+    const { access_token } = await signIn(editor, code, ["read"]);
+    expect(await change(editor, id, { signedIn: ["write"] })).toMatchObject({ status: 403 });
+    expect(mayRun((await call(access_token, code)) as never, WRITE)?.code).toBe("insufficient_scope");
+  });
+
+  it("a tool whose access has ended gets nothing", async () => {
+    const { id, code } = await given(owner, { scopes: ["read", "write"] });
+    await signIn(owner, code, ["read"]);
+    await fx.db.update(oauthGrants).set({ endedAt: START, endedReason: "member" });
+    expect(await change(owner, id, { signedIn: ["write"] })).toEqual({ ok: true });
+    expect((await fx.db.select().from(oauthGrants))[0]!.scopes).toEqual(["read"]);
+    expect(await logged("tools.app_given_more")).toEqual([]);
+  });
+
   it("keeps the member's role and apps, and narrows the apps", async () => {
     const limited = await person("editor", "Lena", ["shop"]);
     const { code } = await given(limited, { apps: ["shop", "notes"], scopes: ["read", "write", "publish"] });
@@ -508,7 +572,7 @@ describe("the list", () => {
       name: "Claude",
       state: "on",
       madeBy: "Olive",
-      clients: ["Test Tool"],
+      clients: [{ name: "Test Tool", scopes: ["read", "write"] }],
       member: { roleName: "Writer", isOwner: false },
     });
     // An app that uses a connection is listed with it and not a second time on its own.

@@ -13,16 +13,18 @@ import {
 } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { connectionsText as t } from "../../lib/connections-text";
+import { connectionsText as t, shortList } from "../../lib/connections-text";
 import { send } from "./api";
 import { HowToConnect } from "./connect";
 import {
   bodyOf,
   ConnectionFields,
   problemOf,
+  without,
   useProblemInView,
   type LimitProblem,
   type Limits,
+  type SignedIn,
 } from "./connection-fields";
 import { CreateConnection, ScopeBadges, type CreateConnectionProps } from "./create-connection";
 import { EndAccess } from "./end-access";
@@ -46,6 +48,8 @@ export type ConnectionRowView = {
   /** Whose it is. */
   person: Person;
   madeBy: string | null;
+  /** The programs that are signed in, with what each may do. Empty for somebody else's. */
+  signedIn: readonly SignedIn[];
   rights: { change: boolean; end: boolean; why: string | null };
 };
 
@@ -386,7 +390,12 @@ function ChangeConnection({
       return;
     }
     setOpen(false);
-    toast.show({ title: t.changedToast(limits.name.trim()), tone: "success" });
+    const name = limits.name.trim();
+    const given = [...new Set((limits.signedIn ?? []).flatMap((scope) => without(row.signedIn, scope)))];
+    toast.show({
+      title: given.length > 0 ? t.givenToast(name, shortList(given, 3)) : t.changedToast(name),
+      tone: "success",
+    });
     router.refresh();
   }
   const inPlace = ["name", "scopes", "apps", "days"].includes(problem?.field ?? "");
@@ -430,8 +439,9 @@ function ChangeConnection({
             readOnly={readOnly}
             publishing={publishing}
             keep={row.until}
+            tools={row.signedIn}
           />
-          <p className="max-w-[60ch] text-xs text-text-2">{t.changeMore}</p>
+          <p className="max-w-[60ch] text-xs text-text-2">{own ? t.changeMoreOwn : t.changeMore}</p>
           {problem && !inPlace ? (
             <p role="alert" className="text-sm font-medium text-crit">
               {problem.message}

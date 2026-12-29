@@ -106,7 +106,8 @@ test("the Owner creates connections for two people, step by step, and each gets 
   await looksRight(page, `who, ${theme}`);
   await next.click();
   await expect(dialog.getByRole("heading", { name: c.whatHeading })).toBeFocused();
-  await expect(dialog.getByText(c.noEffectFor("Vera Example"))).toBeVisible();
+  // A Viewer neither writes nor works with docs, and both are chosen at first.
+  await expect(dialog.getByText(c.noEffectFor("Vera Example"))).toHaveCount(2);
   await looksRight(page, `what, ${theme}`);
   await next.click();
   await expect(dialog.getByRole("listitem").filter({ hasText: "Vera Example" })).not.toContainText(

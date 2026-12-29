@@ -60,6 +60,8 @@ export const connectionsText = {
   resumedToast: (name: string) => `${name} works again.`,
   endedToast: (name: string) => `${name} has ended.`,
   changedToast: (name: string) => `${name} is saved. It applies to the next call.`,
+  givenToast: (name: string, tools: string) =>
+    `${name} is saved. Start a new chat in ${tools}, so that it finds what it may do now.`,
 
   // Create, step by step
   create: "Create a connection",
@@ -138,6 +140,9 @@ export const connectionsText = {
   changeTitle: (name: string) => `Change ${name}`,
   changeMore:
     "A tool that is signed in gets less at once. To get more, it has to sign in again, and the person allows it.",
+  changeMoreOwn:
+    "A tool that is signed in gets less at once. It gets more only where you say so here, or when it signs in again.",
+  alsoFor: (scope: string, tools: string) => `Also give “${scope}” to ${tools}, signed in already`,
   save: "Save changes",
   saving: "Saving",
 
