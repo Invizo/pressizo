@@ -558,17 +558,26 @@ const saveToSite = operation({
   permissions: ["blog.write"],
   http: { method: "POST", path: "/posts/{id}/save" },
   marks: { destructive: false, public: true },
-  input: z.strictObject({ id, revision: revisionField }),
+  input: z.strictObject({
+    id,
+    revision: revisionField,
+    minorEdit: z
+      .boolean()
+      .optional()
+      .describe(
+        "true: a published post keeps its updated date, as for a typo. Leave out for a change that readers should know of.",
+      ),
+  }),
   output: z.object({
     ...changed,
     commit: z.string().nullable().describe("The commit on GitHub. null: nothing had changed."),
   }),
-  async run(ctx, { id: postId, revision }) {
+  async run(ctx, { id: postId, revision, minorEdit }) {
     const post = await postOf(ctx, postId);
     if (isLive(post)) requirePublish(ctx, "blog.publish");
     requireRevision(post, revision);
     const deps = await postDepsOf(ctx);
-    const saved = settled(ctx, postId, await savePost(deps, ctx.session, ctx.actor, postId));
+    const saved = settled(ctx, postId, await savePost(deps, ctx.session, ctx.actor, postId, { minorEdit }));
     return {
       ...(await changedPost(
         ctx,

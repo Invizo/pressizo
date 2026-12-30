@@ -1,6 +1,6 @@
 import { record } from "@studio/core/activity/record";
 import { AI_PROVIDERS, isAiProviderId } from "@studio/core/ai/catalogue";
-import { ownKeys, type AiDeps } from "@studio/core/ai/connection";
+import { usableKeys, type AiDeps } from "@studio/core/ai/connection";
 import { knownApps, lockApp } from "@studio/core/apps/lock";
 import type { Db } from "@studio/core/db/client";
 import { autopilotRules, ideas } from "@studio/core/db/schema";
@@ -74,8 +74,8 @@ const log = (
   });
 
 /**
- * Saves how Autopilot works for an app and switches it on. From then on it writes with the AI key and the permissions
- * of this member. Ideas it failed on are tried again.
+ * Saves how Autopilot works for an app and switches it on. From then on it writes with the permissions of this member
+ * and the AI key they use, their own or the team's. Ideas it failed on are tried again.
  */
 export async function saveAutopilotRule(
   deps: { accounts: AccountDeps; ai: Pick<AiDeps, "db" | "envModel"> },
@@ -115,7 +115,7 @@ export async function saveAutopilotRule(
   }
   if (!isAiProviderId(input.provider)) return failure(400, "provider_unknown", M.noKey("this provider"));
   const { name } = AI_PROVIDERS[input.provider];
-  const key = (await ownKeys(deps.ai, session.member.id)).connected.find(
+  const key = (await usableKeys(deps.ai, session.member.id)).connected.find(
     (c) => c.provider === input.provider,
   );
   if (!key) return failure(409, "not_connected", M.noKey(name));

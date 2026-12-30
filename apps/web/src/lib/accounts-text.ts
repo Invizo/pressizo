@@ -12,6 +12,8 @@ export const accountsText = {
     "No accounts are connected yet. Each network needs a developer app of your own, set up once. After that, connecting an account is a single sign-in.",
   leadAsk:
     "No accounts are connected yet. An Owner sets each network up once. After that you can connect accounts here.",
+  leadReadyScoped:
+    "There is no account you can post to yet. Connect one for your apps below. Nothing is posted by connecting.",
   leadReady: "No accounts are connected yet. Connect one below. Nothing is posted by connecting.",
   leadCount: (accounts: number, networks: number) =>
     `${accounts === 1 ? "1 account" : `${accounts} accounts`} on ${networks === 1 ? "1 network" : `${networks} networks`}.`,
@@ -48,7 +50,10 @@ export const accountsText = {
   reachPart: { connect: "Connect", text: "Text only", files: "With files" },
   reachYes: "Yes",
   reachNo: "No",
-  whoSees: "Members see only the accounts of the apps they work on.",
+  whoSees: "Members see the accounts of the apps they work on and those of the whole company.",
+  companyOnly: "Somebody who works on every app can change it.",
+  companyLost: (network: string) =>
+    `${network} no longer accepts the saved access. Ask somebody who works on every app to sign in again.`,
   moreFor: (name: string, network: string) => `More for ${name} on ${network}`,
   writePost: "Write a post",
   signInAgain: "Sign in again",

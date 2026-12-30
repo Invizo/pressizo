@@ -63,7 +63,7 @@ export function SuggestIdeas({
   }, [arrived, waiting]);
 
   const { provider } = ai;
-  if (!provider) return <NotConnected onClose={onClose} />;
+  if (!provider) return <NotConnected mayConnect={ai.mayConnect} onClose={onClose} />;
 
   const app = apps.find((a) => a.slug === asked.app) ?? null;
   const request = ideaListRequest({ theme: asked.theme, kind: asked.kind, app });
@@ -195,7 +195,7 @@ export function SuggestIdeas({
           </select>
         </Field>
       ) : null}
-      <WhatIsSent provider={provider} shown={request.shown} />
+      <WhatIsSent provider={provider} team={ai.team} shown={request.shown} />
       <Refusal reason={refusal} />
       <SendRow ai={ai} modal label={t.send} onSend={() => void send()} />
     </div>

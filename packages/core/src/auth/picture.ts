@@ -6,6 +6,7 @@ import { sniffFile } from "../media/sniff";
 import { squarePicture } from "../media/square-picture";
 import type { ObjectStore } from "../media/storage";
 import type { GuardSession } from "../rbac/authorize";
+import { AVATAR_SIZE, avatarFile, avatarKey } from "./avatar";
 import { clock, type AuthDeps } from "./deps";
 import { jsonResponse } from "./http";
 import { profileMessages } from "./messages";
@@ -13,20 +14,13 @@ import { refused, startProfileChange, who } from "./profile";
 import { readLimited } from "../net/body";
 
 export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
-const PICTURE_SIZE = 256;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-/** Changes with every new picture, so a browser can keep the old one without ever showing it for the new one. */
-const versionOf = (key: string) =>
-  key
-    .split("/")
-    .at(-1)!
-    .replace(/\.webp$/, "");
-
+// With the file in the address a browser can keep the old picture without ever showing it for the new one.
 export const ownPictureUrl = (key: string | null): string | null =>
-  key ? `/api/account/picture?v=${versionOf(key)}` : null;
+  key ? `/api/account/picture?v=${avatarFile(key)}` : null;
 export const memberPictureUrl = (id: string, key: string | null): string | null =>
-  key ? `/api/team/members/${id}/picture?v=${versionOf(key)}` : null;
+  key ? `/api/team/members/${id}/picture?v=${avatarFile(key)}` : null;
 
 /** Body: the picture itself. It is stored as a small square without the camera's data about when and where. */
 export async function handleSetPicture(
@@ -43,11 +37,11 @@ export async function handleSetPicture(
   if (!type || !TYPES.includes(type.mime)) return refused(415, "bad_type", profileMessages.pictureType);
   let bytes: Buffer;
   try {
-    bytes = await squarePicture(input, PICTURE_SIZE);
+    bytes = await squarePicture(input, AVATAR_SIZE);
   } catch {
     return refused(400, "unreadable", profileMessages.pictureBroken);
   }
-  const key = `avatars/${resolved.member.id}/${randomUUID()}.webp`;
+  const key = avatarKey(resolved.member.id, randomUUID());
   await store.put(key, bytes, "image/webp");
   await replacePicture(deps, store, resolved.member.id, key);
   await record(deps.db, { action: "member.picture_changed", ...who(resolved, ip) });

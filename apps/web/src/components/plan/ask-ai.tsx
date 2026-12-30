@@ -42,9 +42,11 @@ const box =
 /** The exact words that leave the Studio, closed until someone wants to read them. */
 export function WhatIsSent({
   provider,
+  team,
   shown,
 }: {
   provider: keyof typeof AI_PROVIDERS;
+  team: boolean;
   shown: AiRequest["shown"];
 }) {
   return (
@@ -53,7 +55,7 @@ export function WhatIsSent({
         {t.sent}
       </summary>
       <div className="mt-1 grid gap-2">
-        <p className="text-sm">{t.sentHeading(AI_PROVIDERS[provider].name)}</p>
+        <p className="text-sm">{t.sentHeading(AI_PROVIDERS[provider].name, team)}</p>
         <div className="grid gap-1">
           <p className="text-xs font-medium">{t.sentInstruction}</p>
           <pre data-testid="draft-sent-instruction" tabIndex={0} className={box}>
@@ -103,7 +105,7 @@ export function SendRow({
           {aiText.modelNotSaved(ai.error)}
         </p>
       ) : ai.model ? null : (
-        <p className="text-xs text-text-2">{aiText.modelNeeded}</p>
+        <p className="text-xs text-text-2">{ai.team ? aiText.teamModelNeeded : aiText.modelNeeded}</p>
       )}
     </div>
   );

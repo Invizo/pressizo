@@ -165,7 +165,7 @@ export const websiteText = {
   sentList: [
     "Published posts of the key's app, as last saved",
     "Title, description, date, category, tags and search fields",
-    "The author's name, only for sites with Author names switched on on Integrations",
+    "The author's name, and the text and picture of who wrote something about themselves in Settings, only for sites with Author names switched on on Integrations",
     "The text, without scripts",
     "Pictures that a published post uses",
   ],
@@ -173,7 +173,7 @@ export const websiteText = {
   neverSentList: [
     "Drafts and unsaved changes",
     "Drafts, scheduled and deleted posts, or that they exist",
-    "Names and addresses of members",
+    "Email addresses, and anything about members who are not the author of a published post",
     "Review notes, history and social posts",
   ],
 
@@ -339,6 +339,7 @@ const examplePost = (host: string, app: string) => ({
   title: "Sync stock",
   description: "How stock stays in step.",
   date: "2027-01-10",
+  updatedOn: null,
   updatedAt: "2027-01-10T08:00:00.000Z",
   cover: {
     url: `${host}/api/content/v1/${app}/images/stock-1a2b3c4d.webp`,
@@ -347,6 +348,8 @@ const examplePost = (host: string, app: string) => ({
     height: 900,
   },
   author: null,
+  authorBio: null,
+  authorPicture: null,
   category: "Guides",
   tags: ["stock"],
   seoTitle: null,

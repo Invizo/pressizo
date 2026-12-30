@@ -7,9 +7,9 @@ import { authorize } from "../rbac/authorize";
 import { refusalResponse } from "../rbac/guard";
 import { readJsonBodyLarge } from "./body";
 import { AI_PROVIDERS, IMAGE_PROVIDER_IDS } from "./catalogue";
-import { readKey, type AiDeps } from "./connection";
+import { mayConnectAi, usableKey, type AiDeps } from "./connection";
 import { composeCoverPrompt, COVER_LIMITS, coverHasSubject } from "./cover-prompt";
-import { AI_IMAGE_MESSAGES, AiError } from "./provider";
+import { AI_IMAGE_MESSAGES, AiError, failureText } from "./provider";
 import { failedCall, keyRefusal, refused } from "./replies";
 import { readImageModels } from "./settings";
 
@@ -24,8 +24,8 @@ const bodySchema = z.object({
 });
 
 /**
- * POST /api/ai/cover, after the route's guard. Makes one cover picture with the signed-in member's own key and answers
- * with the file, cut to the site's 1600 by 900 and under its 1 MB limit. Nothing is stored: the picture becomes a file
+ * POST /api/ai/cover, after the route's guard. Makes one cover picture with the signed-in member's own key, or the
+ * team's, and answers with the file, cut to the site's 1600 by 900 and under its 1 MB limit. Nothing is stored: the picture becomes a file
  * only when the person takes it, through the same upload as any other. Nothing about the post is logged.
  */
 export async function handleCover(
@@ -61,8 +61,8 @@ export async function handleCover(
       `No picture model has been chosen for ${name} yet. Ask an Owner to pick one on the Settings page.`,
     );
   }
-  const key = await readKey(deps, session.member.id, input.provider);
-  if (!key.ok) return keyRefusal(input.provider, key.code);
+  const key = await usableKey(deps, session.member.id, input.provider);
+  if (!key.ok) return keyRefusal(input.provider, key, mayConnectAi(session));
 
   const prompt = composeCoverPrompt(input);
   const base = {
@@ -83,6 +83,8 @@ export async function handleCover(
   } catch (error) {
     if (!(error instanceof AiError)) throw error;
     logger().warn({ ...base, ok: false, kind: error.kind }, "ai cover failed");
-    return failedCall(error, AI_IMAGE_MESSAGES[error.kind]?.(name));
+    // The picture model is the Owner's choice for everyone, whoever's key it is.
+    const own = AI_IMAGE_MESSAGES[error.kind]?.(name);
+    return failedCall(error, failureText(error.kind, name, key.team && !own, own));
   }
 }

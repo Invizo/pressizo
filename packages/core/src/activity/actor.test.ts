@@ -26,12 +26,12 @@ const STUDIO = words(`
   signin.succeeded signin.signed_out signin.session_revoked signin.recovery_code_issued
   credentials.saved credentials.cleared
   role.created role.updated role.deleted role.preview_started role.preview_ended
-  ai.connected ai.disconnected ai.model_changed ai.image_model_changed
+  ai.connected ai.disconnected ai.shared ai.unshared ai.model_changed ai.image_model_changed
   invite.sent invite.resent invite.revoked invite.accepted
   member.suspended member.restored member.removed member.owner_created
   register.confirmed member.approved member.declined member.access_changed
   member.password_set member.password_changed member.picture_changed member.picture_removed
-  member.name_changed member.email_change_requested member.email_change_failed member.email_changed
+  member.name_changed member.bio_changed member.email_change_requested member.email_change_failed member.email_changed
   post.made_visible post.created post.took_github_version post.saved post.moved post.sent_for_review post.approved post.sent_back
   post.taken_back post.author_changed
   post.made_hidden post.scheduled post.schedule_cancelled post.publish_failed post.restored post.deleted

@@ -122,7 +122,7 @@ type Props = {
   /** Present when the member may use AI writing help; its `provider` is null without a key. */
   ai?: AiUse | null;
   /** Present when the member may make covers with AI; `from` is null while none of their keys can make a picture. */
-  coverAi?: { from: CoverProvider | null } | null;
+  coverAi?: { from: CoverProvider | null; team: boolean; mayConnect: boolean } | null;
 };
 
 type Status =
@@ -210,6 +210,9 @@ export function PostEditor({
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const [conflict, setConflict] = useState<ConflictData | null>(null);
   const [saving, setSaving] = useState(false);
+  const [minorEdit, setMinorEdit] = useState(false);
+  /** Only a published post has an updated date that a save moves. */
+  const offersMinorEdit = canWrite && postStatus === "visible" && !liveLocked;
   /** The member pressed something that saves to GitHub. Until then nothing says what is missing. */
   const [tried, setTried] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -319,7 +322,7 @@ export function PostEditor({
       const res = await fetch(`/api/posts/${postId}/save`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify(extra),
+        body: JSON.stringify({ ...extra, ...(minorEdit && offersMinorEdit ? { minorEdit } : {}) }),
       });
       const data = (await res.json()) as {
         commitSha?: string | null;
@@ -352,6 +355,8 @@ export function PostEditor({
   /** GitHub has the text now. Something typed since then is not part of it. */
   function committed(unchanged = false) {
     setTried(false);
+    // It is said about one save. Left on, it would hide the next real update.
+    setMinorEdit(false);
     if (dirty.current) return;
     setStatus({ kind: "github", at: formatInZone(new Date(), timeZone, "d MMM, HH:mm"), unchanged });
   }
@@ -599,6 +604,18 @@ export function PostEditor({
               value={view}
               onChange={setView}
             />
+            {offersMinorEdit ? (
+              <label className="flex min-h-8 items-center gap-2 text-sm touch:min-h-tap">
+                <input
+                  type="checkbox"
+                  className="size-4 flex-none touch:size-5"
+                  checked={minorEdit}
+                  disabled={saving}
+                  onChange={(e) => setMinorEdit(e.target.checked)}
+                />
+                {t.minorEdit}
+              </label>
+            ) : null}
             {canWrite ? (
               <Button
                 type="button"
@@ -840,7 +857,7 @@ export function PostEditor({
                       title={fields.title}
                       description={fields.description}
                       slug={fields.slug}
-                      from={coverAi.from}
+                      {...coverAi}
                       onUse={(image, alt) => {
                         setImages((all) => [image, ...all]);
                         takeCover(image, alt);

@@ -350,7 +350,9 @@ export function Composer({
                   <ModelPicker
                     ai={ai}
                     quiet
-                    note={ai.provider && ai.model ? t.sees(AI_PROVIDERS[ai.provider].name) : undefined}
+                    note={
+                      ai.provider && ai.model ? t.sees(AI_PROVIDERS[ai.provider].name, ai.team) : undefined
+                    }
                   />
                 </div>
                 {action}
@@ -361,7 +363,7 @@ export function Composer({
       </div>
       {ai.model ? null : (
         <p id={`${id}-note`} className="px-3 text-xs text-text-2">
-          {t.modelNeeded}
+          {ai.team ? aiText.teamModelNeeded : t.modelNeeded}
         </p>
       )}
       <input

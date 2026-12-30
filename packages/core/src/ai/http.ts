@@ -2,7 +2,7 @@ import { jsonResponse } from "../auth/http";
 import type { ResolvedSession } from "../auth/sessions";
 import { readJsonBody } from "../rbac/roles-http";
 import { requestedProvider } from "./catalogue";
-import { chooseAi, connectAi, disconnectAi, ownKeys, type Actor, type AiDeps } from "./connection";
+import { chooseAi, connectAi, disconnectAi, ownKeys, shareAi, type Actor, type AiDeps } from "./connection";
 import { NO_STORE, refused } from "./replies";
 
 /**
@@ -17,6 +17,10 @@ export const actorOf = (session: ResolvedSession, ip: string | null): Actor => (
   name: session.member.name,
   ip,
 });
+
+/** Somebody chooses for a key that is not theirs, or that they never had. */
+export const NOT_YOURS =
+  "You have no key of your own for this provider. What the team writes with is chosen by the person who connected it.";
 
 export async function ownKeysResponse(deps: AiDeps, session: ResolvedSession): Promise<Response> {
   const own = await ownKeys(deps, session.member.id);
@@ -35,7 +39,13 @@ export async function handleConnect(
   ip: string | null,
 ): Promise<Response> {
   const body = await readJsonBody(request);
-  const result = await connectAi(deps, actorOf(session, ip), requestedProvider(body.provider), body.key);
+  const result = await connectAi(
+    deps,
+    actorOf(session, ip),
+    requestedProvider(body.provider),
+    body.key,
+    typeof body.shared === "boolean" ? body.shared : undefined,
+  );
   if (!result.ok) return refused(result.status, result.code, result.message);
   return ownKeysResponse(deps, session);
 }
@@ -47,8 +57,24 @@ export async function handleChoose(
 ): Promise<Response> {
   const provider = requestedProvider((await readJsonBody(request)).provider);
   if (!provider) return unknownProvider();
-  if (!(await chooseAi(deps, session.member.id, provider)))
-    return refused(409, "not_connected", "Connect your own key for this provider first.");
+  if (!(await chooseAi(deps, session.member.id, provider))) return refused(409, "not_connected", NOT_YOURS);
+  return ownKeysResponse(deps, session);
+}
+
+/** Body: { provider, shared }. Whether the team writes with this key of the signed-in member. */
+export async function handleShare(
+  deps: AiDeps,
+  session: ResolvedSession,
+  request: Request,
+  ip: string | null,
+): Promise<Response> {
+  const body = await readJsonBody(request);
+  const provider = requestedProvider(body.provider);
+  if (!provider) return unknownProvider();
+  if (typeof body.shared !== "boolean")
+    return refused(422, "invalid", "Say whether the key is shared with the team.");
+  if (!(await shareAi(deps, actorOf(session, ip), provider, body.shared)))
+    return refused(409, "not_connected", NOT_YOURS);
   return ownKeysResponse(deps, session);
 }
 

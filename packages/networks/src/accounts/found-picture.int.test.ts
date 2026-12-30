@@ -101,7 +101,7 @@ describe("the picture of a found account", () => {
 
 describe("the picture of a connected account", () => {
   it("is for members who may see the account, and only from a network's own host", async () => {
-    const add = async (externalId: string, pictureUrl: string) => {
+    const add = async (externalId: string, pictureUrl: string, company = true) => {
       const [row] = await fx.auth.db
         .insert(socialAccounts)
         .values({
@@ -110,20 +110,22 @@ describe("the picture of a connected account", () => {
           externalId,
           name: "Example",
           pictureUrl,
-          company: true,
+          company,
         })
         .returning({ id: socialAccounts.id });
       return row!.id;
     };
     const id = await add("picture-1", ADDRESS);
     const elsewhere = await add("picture-2", "https://169.254.169.254/latest/meta-data");
-    const fetch = answering(image());
+    const fetch = answering(image(), image());
     const deps = { ...fx.deps, fetch };
-    // Linked to no app of this member, so it does not exist for them.
-    expect(await accountPicture(deps, ["gridora"], id)).toBeNull();
+    // Neither linked to an app of this member nor to the whole company, so it does not exist for them.
+    const others = await add("picture-3", ADDRESS, false);
+    expect(await accountPicture(deps, ["gridora"], others)).toBeNull();
     expect(await accountPicture(deps, null, elsewhere)).toBeNull();
     expect(await accountPicture(deps, null, crypto.randomUUID())).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
     expect((await accountPicture(deps, null, id))!.toString("latin1", 8, 16)).toBe("WEBPVP8 ");
+    expect(await accountPicture(deps, ["gridora"], id)).not.toBeNull();
   });
 });

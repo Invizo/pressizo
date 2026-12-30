@@ -3,6 +3,32 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.20
+
+- **Connect an AI provider once for the whole team.** With "Share with the team" on, everybody whose role has "Use AI writing help"
+  writes with your key: writing help, covers, the assistant and Autopilot. They see which provider they use and nothing to set up.
+  The key itself stays hidden from them. You choose the model.
+- **Roles decide who connects.** The new permission "Connect AI providers" starts with Owner and Admin. Give it to other roles
+  under Team, Roles. A role without it can use the team's provider and cannot connect a new one; a key somebody connected before
+  stays theirs.
+- **Accounts of the whole company are there for everybody.** Members who work on some apps only did not see them. Now they can
+  choose them for posts and see them in Accounts and Queue. Changing them stays with people who work on every app.
+
+**Before you update:** keys that Owners connected are shared with the team by the update, so the provider bills them for what the
+team writes. To keep yours for yourself, turn "Share with the team" off in Settings afterwards. Keys of everybody else stay their own.
+
+- **Your website can show "Updated on".** The Studio remembers when readers of a published post last got something new, and the
+  website API sends the day as `updatedOn`. The published date stays as it is. For a typo, tick "Minor edit, don't change the date"
+  beside Save. Posts that are published already get the day of their last real change, as far as Activity knows it.
+- **Something about the author.** Write two or three sentences about you in Settings, once. Websites with "Author names" on get them
+  with your picture as `authorBio` and `authorPicture`, for every post you wrote.
+- **The author's name is the one your account has now**, also under posts from before. Email addresses are never sent.
+
+**Before you write a text about you:** where "Author names" is on, the text and your picture become public. Until then your picture
+stays with your team. Websites have to show the new fields themselves; see [docs/website-api.md](docs/website-api.md).
+
+To update, back up first, then deploy again. The database changes once by itself: three new columns.
+
 ## 0.1.19
 
 - **Docs and tables for a connected AI tool, with one choice.** Open API & MCP, press Change next to your connection and choose

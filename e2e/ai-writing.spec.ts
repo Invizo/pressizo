@@ -318,7 +318,7 @@ test("without a connected key nothing is sent and the way to Settings is shown",
   await openComposer(page);
   await page.getByLabel("Post text").fill(TEXT);
   await press(page, "Rewrite");
-  await expect(page.getByRole("heading", { name: "Connect your own key first" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect an AI provider first" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings#ai");
   expect(await responseCalls()).toHaveLength(0);
 });

@@ -211,7 +211,7 @@ export function ChatPanel({
           </p>
         ) : null}
         <p id={`${id}-goes`} className="text-xs text-text-2">
-          {ai.model ? t.goesTo(providerName) : t.modelNeeded}{" "}
+          {ai.model ? t.goesTo(providerName, ai.team) : ai.team ? t.teamModelNeeded : t.modelNeeded}{" "}
           <span className="touch:hidden">{t.enterSends}</span>
         </p>
         <Sent chat={chat} maxChars={maxChars} />

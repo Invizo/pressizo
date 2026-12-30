@@ -177,6 +177,7 @@ describe("tokens are protected", () => {
         "handle",
         "id",
         "kind",
+        "manageable",
         "name",
         "network",
         "pictureUrl",

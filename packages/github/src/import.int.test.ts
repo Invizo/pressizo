@@ -117,6 +117,18 @@ describe("import existing posts", () => {
     expect(post).toMatchObject({ body: "Changed on GitHub.\n", seoTitle: "Studio SEO title", tags: ["a"] });
   });
 
+  it("gives a published post an updated date when its text changed on GitHub, not for its first publish", async () => {
+    const out = pagesCms.replace("draft: true", "draft: false");
+    for (const text of [pagesCms, out]) {
+      await externalCommit({ files: { [PATH]: text } });
+      await syncRepository(fx.deps, TEST_ACTOR);
+      expect((await rows())[0]!.contentUpdatedAt).toBeNull();
+    }
+    await externalCommit({ files: { [PATH]: out.replace("Body from GitHub.", "Changed on GitHub.") } });
+    await syncRepository(fx.deps, TEST_ACTOR);
+    expect((await rows())[0]!.contentUpdatedAt).toBeInstanceOf(Date);
+  });
+
   it("does not touch a post whose file did not change, nor its unsaved editor text", async () => {
     await externalCommit({ files: { [PATH]: pagesCms } });
     await syncRepository(fx.deps, TEST_ACTOR);

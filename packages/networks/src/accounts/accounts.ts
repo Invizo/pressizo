@@ -16,7 +16,10 @@ export type AccountView = {
   handle: string | null;
   pictureUrl: string | null;
   status: "connected" | "reconnect_needed";
+  /** It posts for the whole company, so every member can use it, whatever apps they work on. */
   company: boolean;
+  /** The member may change it: one of their apps is linked to it, or they work on every app. */
+  manageable: boolean;
   /** Every linked app slug. A scoped member only gets the slugs in their scope. */
   apps: string[];
   queuePaused: boolean;
@@ -46,7 +49,8 @@ function view(row: Row, links: string[], connectedByName: string | null, scope: 
     handle: row.handle,
     pictureUrl: row.pictureUrl,
     status: row.status === "reconnect_needed" ? "reconnect_needed" : "connected",
-    company: scope === null ? row.company : false,
+    company: row.company,
+    manageable: linkedTo(scope, links),
     apps: scope === null ? links : links.filter((slug) => scope.includes(slug)),
     queuePaused: row.queuePaused,
     slots: row.slots,
@@ -56,9 +60,13 @@ function view(row: Row, links: string[], connectedByName: string | null, scope: 
   };
 }
 
-/** An account is visible to a scoped member when it is linked to one of their apps; an unscoped member sees all. */
-export const visibleTo = (scope: Scope, links: string[]): boolean =>
+/** Whether an account is linked to one of the member's apps. Only then may a scoped member change it. */
+export const linkedTo = (scope: Scope, links: string[]): boolean =>
   scope === null || links.some((slug) => scope.includes(slug));
+
+/** Whether a member can see an account and post with it: one of their apps, or one of the whole company. */
+const usableFor = (scope: Scope, company: boolean, links: string[]): boolean =>
+  company || linkedTo(scope, links);
 
 async function linksByAccount(deps: AccountDeps): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
@@ -78,7 +86,7 @@ export async function listAccounts(deps: AccountDeps, scope: Scope): Promise<Acc
   const links = await linksByAccount(deps);
   return rows
     .map((r) => ({ r, l: links.get(r.account.id) ?? [] }))
-    .filter(({ l }) => visibleTo(scope, l))
+    .filter(({ r, l }) => usableFor(scope, r.account.company, l))
     .map(({ r, l }) => view(r.account, l, r.by, scope))
     .sort((a, b) => a.network.localeCompare(b.network) || a.name.localeCompare(b.name));
 }
@@ -90,6 +98,21 @@ export async function getAccountView(
   id: string,
 ): Promise<AccountView | null> {
   return (await listAccounts(deps, scope)).find((a) => a.id === id) ?? null;
+}
+
+/**
+ * One account the member is about to change. What they cannot see does not exist for them. One of the whole company they
+ * can use, but its times, its queue and its links concern apps they do not work on.
+ */
+export async function getManagedAccount(
+  deps: AccountDeps,
+  scope: Scope,
+  id: string,
+): Promise<{ ok: true; account: AccountView } | Failure> {
+  const account = await getAccountView(deps, scope, id);
+  if (!account) return fail(404, "not_found", ACCOUNT_MESSAGES.notFound);
+  if (!account.manageable) return fail(403, "company_account", ACCOUNT_MESSAGES.companyAccount);
+  return { ok: true, account };
 }
 
 /** Account ids a scoped member may use in the composer and queue. */
@@ -193,8 +216,9 @@ export async function changeLinks(
   accountId: string,
   input: LinkInput,
 ): Promise<Failure | { ok: true; account: AccountView }> {
-  const existing = await getAccountView(deps, scope, accountId);
-  if (!existing) return fail(404, "not_found", ACCOUNT_MESSAGES.notFound);
+  const found = await getManagedAccount(deps, scope, accountId);
+  if (!found.ok) return found;
+  const existing = found.account;
   const result = await setLinks(deps, scope, accountId, input);
   if (!result.ok) return result;
   await record(deps.db, {

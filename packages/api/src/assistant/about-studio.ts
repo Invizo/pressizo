@@ -155,7 +155,7 @@ export const STUDIO_TARGETS: readonly [string, FindTarget][] = [
     }),
   ],
   ["/my-account/calendar", settings("get_my_account", "/calendar", (me) => me.calendar as Data)],
-  ["/my-account", settings("get_my_account", "/settings", ({ name, theme }) => ({ name, theme }))],
+  ["/my-account", settings("get_my_account", "/settings", ({ name, theme, bio }) => ({ name, theme, bio }))],
 ];
 
 export const STUDIO_LABELS: Record<string, string> = {
@@ -166,6 +166,7 @@ export const STUDIO_LABELS: Record<string, string> = {
   apps: "Apps",
   authors: "Names of authors",
   autopilot: "Autopilot",
+  bio: "About you",
   branch: "Branch",
   company: "Account of the company",
   days: "Works for",

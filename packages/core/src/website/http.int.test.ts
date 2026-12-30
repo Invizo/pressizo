@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { media, posts } from "../db/schema";
+import { media, members, posts } from "../db/schema";
 import type { Db } from "../db/client";
 import { newWebsiteState, PLACES, type WebsiteDeps } from "./guard";
-import { answerCategories, answerPicture, answerPost, answerPosts } from "./http";
+import { answerAuthorPicture, answerCategories, answerPicture, answerPost, answerPosts } from "./http";
 import { endWebsiteKey, pauseWebsiteAccess } from "./keys";
 import { websiteOpenApi } from "./openapi";
 import { ask, createWebsiteFixture, type WebsiteFixture } from "./testing";
@@ -284,6 +284,119 @@ describe("one post", () => {
     expect(after.status).toBe(200);
     expect(after.headers.get("etag")).not.toBe(etag);
     expect((await list("", key, { headers: { "if-none-match": listTag } })).status).toBe(200);
+  });
+});
+
+describe("the day of the update", () => {
+  const days = async () =>
+    (
+      (await (await list()).json()) as { posts: { slug: string; date: string; updatedOn: string | null }[] }
+    ).posts.map((p) => [p.slug, p.date, p.updatedOn]);
+
+  it("is sent when it is after the date of the post, in the time zone of the Studio", async () => {
+    // 23:30 in London is the next day in Berlin.
+    const late = new Date("2027-01-20T23:30:00Z");
+    await fx.addPost({ slug: "a", date: "2027-01-05", contentUpdatedAt: late });
+    await fx.addPost({ slug: "b", date: "2027-01-04" });
+    await fx.addPost({ slug: "c", date: "2027-01-03", contentUpdatedAt: new Date("2027-01-03T10:00:00Z") });
+    await fx.addPost({ slug: "d", date: "2027-01-02", contentUpdatedAt: new Date("2026-12-30T10:00:00Z") });
+    const rest = [
+      ["b", "2027-01-04", null],
+      ["c", "2027-01-03", null],
+      ["d", "2027-01-02", null],
+    ];
+    expect(await days()).toEqual([["a", "2027-01-05", "2027-01-20"], ...rest]);
+    deps = { ...deps, startZone: "Europe/Berlin" };
+    expect(await days()).toEqual([["a", "2027-01-05", "2027-01-21"], ...rest]);
+    const { post } = (await (await one("a")).json()) as { post: { updatedOn: string } };
+    expect(post.updatedOn).toBe("2027-01-21");
+  });
+});
+
+describe("the author", () => {
+  const FILE = "5b0c1f7e-0000-4000-8000-00000000a001";
+  type Author = { author: string | null; authorBio: string | null; authorPicture: { url: string } | null };
+  const author = async (): Promise<Author> => {
+    const { post } = (await (await one("seen")).json()) as { post: Author };
+    return { author: post.author, authorBio: post.authorBio, authorPicture: post.authorPicture };
+  };
+  const face = (file = `${FILE}.webp`, app = "shop") =>
+    answerAuthorPicture(deps, ask(`${app}/authors/${file}`), app, file);
+  const change = (values: Partial<typeof members.$inferInsert>) =>
+    fx.auth.db.update(members).set(values).where(eq(members.id, fx.auth.ownerId));
+  const nobody = { author: null, authorBio: null, authorPicture: null };
+  let id: string;
+
+  beforeEach(async () => {
+    const image = `avatars/${fx.auth.ownerId}/${FILE}.webp`;
+    fx.files.set(image, Buffer.from("a face"));
+    await change({ name: "Olga Owner", bio: "Runs the shop.", image, status: "active" });
+    await fx.auth.temp.sql`update apps set show_authors = true where slug = 'shop'`;
+    id = await fx.addPost({ slug: "seen", authorId: fx.auth.ownerId, authorName: "owner@example.com" });
+  });
+  afterAll(async () => {
+    await change({ name: "", bio: "", image: null, status: "active" });
+    await fx.auth.temp.sql`update apps set show_authors = false`;
+  });
+
+  it("comes with the name of the account, bio and a picture that needs no key and names no member", async () => {
+    const url = `https://studio.example.com/api/content/v1/shop/authors/${FILE}.webp`;
+    expect(await author()).toEqual({
+      author: "Olga Owner",
+      authorBio: "Runs the shop.",
+      authorPicture: { url, width: 256, height: 256 },
+    });
+    const texts = (await (await one("seen")).text()) + (await (await list()).text());
+    expect(texts).not.toContain(fx.auth.ownerId);
+    expect(texts).not.toContain("owner@");
+    const res = await face();
+    expect([res.status, await res.text()]).toEqual([200, "a face"]);
+    expect(Object.fromEntries(res.headers)).toMatchObject({
+      "content-type": "image/webp",
+      "cache-control": "public, max-age=86400",
+      "x-content-type-options": "nosniff",
+    });
+    expect((await face(undefined, "notes")).status).toBe(404);
+    expect(deps.state.sending.inUse).toBe(0);
+  });
+
+  it.each([
+    [
+      "the website may not name authors",
+      () => fx.auth.temp.sql`update apps set show_authors = false`,
+      nobody,
+    ],
+    [
+      "there is no bio",
+      () => change({ bio: "  " }),
+      { author: "Olga Owner", authorBio: null, authorPicture: null },
+    ],
+    ["the account has no name", () => change({ name: "" }), nobody],
+    ["the name is an address", () => change({ name: "olga@example.com" }), nobody],
+    ["the member was suspended", () => change({ status: "suspended" }), nobody],
+  ])("shows neither bio nor picture when %s", async (_, before, answer) => {
+    await before();
+    expect(await author()).toEqual(answer);
+    expect((await face()).status).toBe(404);
+  });
+
+  it("keeps the name on the post of somebody who has left", async () => {
+    await fx.changePost(id, { authorName: "Olga Owner" });
+    await change({ status: "suspended", name: "Somebody" });
+    expect(await author()).toEqual({ ...nobody, author: "Olga Owner" });
+  });
+
+  it("has a picture only while a visible post of the website is by them", async () => {
+    const never = await (await picture("never-00000000.png")).text();
+    for (const wrong of ["never.webp", `${FILE}.png`, `../${FILE}.webp`, `${fx.auth.ownerId}.webp`]) {
+      const res = await face(wrong);
+      expect([wrong, res.status, await res.text()]).toEqual([wrong, 404, never]);
+    }
+    await fx.changePost(id, { status: "hidden" });
+    expect((await face()).status).toBe(404);
+    await fx.changePost(id, { status: "visible" });
+    await fx.auth.temp.sql`update apps set show_authors = false where slug = 'shop'`;
+    expect((await face()).status).toBe(404);
   });
 });
 

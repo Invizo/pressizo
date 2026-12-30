@@ -150,6 +150,8 @@ export const profileMessages = {
   pictureSize: "Use a picture of up to 5 MB.",
   pictureBroken: "That picture could not be read. Try another one.",
   name: "Use up to 80 characters on one line.",
+  bio: "Use up to 400 characters of plain text.",
+  bioAddress: "Leave the email address out. The bio is shown on public pages.",
   sameEmail: "That is already your address.",
   codeGone: "That code no longer works. Request a new one.",
   tooMany: (minutes: number) =>

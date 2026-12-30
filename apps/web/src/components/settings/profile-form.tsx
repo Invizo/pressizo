@@ -2,7 +2,7 @@
 
 import { Button, Field, Input, useToast } from "@studio/ui";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { settingsText as t } from "../../lib/settings-text";
 
 type Kind = "name" | "request" | "confirm" | "cancel";
@@ -19,10 +19,12 @@ export type ProfileFormProps = {
   name: string;
   /** The new address a code from this session is waiting for, or null. */
   pending: string | null;
+  /** Stands between the name and the address. */
+  children?: ReactNode;
 };
 
 /** The member's own name, and their address, which changes only after a code mailed to the new one. */
-export function ProfileForm({ csrfToken, name, pending: waiting }: ProfileFormProps) {
+export function ProfileForm({ csrfToken, name, pending: waiting, children }: ProfileFormProps) {
   const router = useRouter();
   const toast = useToast();
   const [ownName, setOwnName] = useState(name);
@@ -98,6 +100,7 @@ export function ProfileForm({ csrfToken, name, pending: waiting }: ProfileFormPr
           </Button>
         </div>
       </form>
+      {children}
       {pending ? (
         <form onSubmit={submit(confirm)} className="grid gap-2" noValidate>
           <p role="status" className="text-sm [overflow-wrap:anywhere]">

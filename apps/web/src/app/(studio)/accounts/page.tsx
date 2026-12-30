@@ -69,6 +69,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Sea
     picture: a.pictureUrl ? `/api/accounts/${a.id}/picture` : null,
     status: a.status,
     company: a.company,
+    manageable: a.manageable,
     apps: a.apps,
     connectedByName: a.connectedByName || null,
     paused: paused.get(a.id) ?? 0,

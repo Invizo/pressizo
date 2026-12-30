@@ -87,7 +87,7 @@ test("without a key the page says what is missing and where to get it", async ({
   await page.goto("/plan");
   await page.getByRole("link", { name: "Autopilot", exact: true }).click();
   await expect(page.locator("h1")).toHaveText("Autopilot");
-  await expect(page.getByText("Connect one first.")).toBeVisible();
+  await expect(page.getByText("Connect an AI provider first.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Set up/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings#ai");
 });
@@ -111,7 +111,7 @@ test("Autopilot is set up for an app, changed and switched off", async ({ page }
   await expect(form(page)).toHaveCount(0);
   const row = place(page, "Gridora");
   await expect(row).toContainText(
-    "Posts to Gridora on X (X). Every planned idea, 3 days before. Posts wait for approval. Follows the skill Shop owner how-to. Uses your ChatGPT (OpenAI) key.",
+    "Posts to Gridora on X (X). Every planned idea, 3 days before. Posts wait for approval. Follows the skill Shop owner how-to. Writes with ChatGPT (OpenAI), set up by you.",
   );
 
   await page.getByRole("button", { name: "Change: Gridora" }).click();

@@ -19,6 +19,7 @@ import {
   writeSites,
   type PostSite,
 } from "@studio/core/blog/sites";
+import { updatedDate } from "@studio/core/blog/updated";
 import { lockApp } from "@studio/core/apps/lock";
 import { postRevisions, posts } from "@studio/core/db/schema";
 import { blogFileName } from "@studio/core/media/names";
@@ -93,6 +94,8 @@ export type SaveOptions = {
   statusForFile?: PostRow["status"];
   /** Commit the saved text, not the editor's unsaved autosave (and leave that autosave alone). The worker uses this. */
   ignoreDraft?: boolean;
+  /** The member says the change is not worth a new updated date (blog/updated.ts). */
+  minorEdit?: boolean;
   /** Columns to set in the same update that records the commit (status, scheduled time and so on). */
   also?: Partial<typeof posts.$inferInsert>;
   /** Who is named as co-author on the commit when it is not the acting member (the worker publishing for a member). */
@@ -219,18 +222,21 @@ export async function savePost(
   const sitesChanged = !sameSites(fields.sites, post.sites);
   const unchanged =
     result.unchanged && !sitesChanged && category === post.category && focusKeyword === post.focusKeyword;
+  const content = {
+    title: fields.title.trim(),
+    description: fields.description.trim(),
+    cover: fields.cover.trim() || null,
+    coverAlt: fields.cover.trim() ? fields.coverAlt.trim() || null : null,
+    body,
+  };
   await deps.db.transaction(async (tx) => {
     if (sitesChanged) await writeSites(tx, post.id, await heldSites(tx, post.id, fields.sites), now);
     await tx
       .update(posts)
       .set({
         slug: fields.slug,
-        title: fields.title.trim(),
-        description: fields.description.trim(),
+        ...content,
         date: fields.date,
-        cover: fields.cover.trim() || null,
-        coverAlt: fields.cover.trim() ? fields.coverAlt.trim() || null : null,
-        body,
         seoTitle: fields.seoTitle.trim() || null,
         canonicalUrl: fields.canonicalUrl.trim() || null,
         focusKeyword,
@@ -241,6 +247,12 @@ export async function savePost(
         lastCommitSha: result.commitSha ?? post.lastCommitSha,
         lastError: null,
         ...(options.ignoreDraft ? {} : { draftBody: null, draftFields: null, autosavedAt: null }),
+        ...updatedDate(
+          post,
+          { ...content, status: options.also?.status ?? post.status },
+          now,
+          options.minorEdit,
+        ),
         updatedAt: now,
         ...options.also,
       })
@@ -311,15 +323,18 @@ export async function takeGithubVersion(
       );
     const parsed = parsePost(file.text, site);
     if (!parsed.ok) return bad(422, "unreadable", parsed.errors.join(" "));
+    const taken = columnsOf(parsed);
+    const now = blogNow(deps);
     await deps.db
       .update(posts)
       .set({
-        ...columnsOf(parsed),
+        ...taken,
         fileSha: file.sha,
         draftBody: null,
         draftFields: null,
         autosavedAt: null,
-        updatedAt: blogNow(deps),
+        ...updatedDate(post, { ...taken, status: post.status }, now),
+        updatedAt: now,
       })
       .where(eq(posts.id, post.id));
     await record(deps.db, {

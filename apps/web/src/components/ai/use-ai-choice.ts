@@ -49,6 +49,7 @@ export function useAiChoice(csrfToken: string, initial: AiUse | null): AiChoice 
   }
 
   async function load() {
+    if (use!.team) return;
     const known = use!.connected;
     known.forEach((provider) => void loadList(provider));
     // A key added in another tab since this page was opened.

@@ -4,6 +4,7 @@ import { record } from "../activity/record";
 import { emailChanges, invites, members } from "../db/schema";
 import { consume, LIMITS, rateLimitedResponse, type LimitRule } from "../rate-limit/limiter";
 import type { GuardSession } from "../rbac/authorize";
+import { cleanBio } from "./bio";
 import { voidCodes } from "./codes";
 import { clock, type AuthDeps } from "./deps";
 import { generateCode, hmac, safeEqual } from "./hash";
@@ -105,6 +106,50 @@ export async function setOwnName(
     });
   }
   return { ok: true, name };
+}
+
+/** What the member says about themselves as an author. */
+export async function ownBio(
+  deps: Pick<AuthDeps, "db">,
+  { member }: Pick<GuardSession, "member">,
+): Promise<string> {
+  const [row] = await deps.db.select({ bio: members.bio }).from(members).where(eq(members.id, member.id));
+  return row?.bio ?? "";
+}
+
+export async function handleSetBio(deps: AuthDeps, request: Request): Promise<Response> {
+  const started = await start(deps, request);
+  if ("response" in started) return started.response;
+  const result = await setOwnBio(deps, started.resolved, started.ip, started.body.bio);
+  return result.ok
+    ? jsonResponse(200, { bio: result.bio })
+    : refused(result.status, result.code, result.message);
+}
+
+/** Saves the bio of the member the session belongs to. Websites with Author names on show it, with the picture. */
+export async function setOwnBio(
+  deps: AuthDeps,
+  session: Pick<GuardSession, "member">,
+  ip: string | null,
+  value: unknown,
+): Promise<{ ok: true; bio: string } | { ok: false; status: 400; code: "invalid_bio"; message: string }> {
+  const clean = cleanBio(value);
+  if (!clean.ok)
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_bio",
+      message: clean.reason === "address" ? profileMessages.bioAddress : profileMessages.bio,
+    };
+  const { bio } = clean;
+  if (bio !== (await ownBio(deps, session))) {
+    await deps.db
+      .update(members)
+      .set({ bio, updatedAt: clock(deps) })
+      .where(eq(members.id, session.member.id));
+    await record(deps.db, { action: "member.bio_changed", ...who(session, ip) });
+  }
+  return { ok: true, bio };
 }
 
 const hashChangeCode = (secret: string, memberId: string, sessionId: string, email: string, code: string) =>

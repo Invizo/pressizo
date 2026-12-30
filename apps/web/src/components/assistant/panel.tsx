@@ -165,7 +165,7 @@ export function AssistantPanel({ assistant }: { assistant: Assistant }) {
           }}
         />
       ) : !connected ? (
-        <NoKey />
+        <NoKey mayConnect={ai.mayConnect} />
       ) : (
         <>
           <Thread
@@ -222,20 +222,24 @@ function Start({
       </h3>
       <Suggestions assistant={assistant} field={field} labelledBy={headingId} />
       {ai.provider && ai.model ? (
-        <p className="max-w-[60ch] text-xs text-text-2">{t.sees(AI_PROVIDERS[ai.provider].name)}</p>
+        <p className="max-w-[60ch] text-xs text-text-2">{t.sees(AI_PROVIDERS[ai.provider].name, ai.team)}</p>
       ) : null}
     </div>
   );
 }
 
-function NoKey() {
+function NoKey({ mayConnect }: { mayConnect: boolean }) {
   return (
     <div className="m-auto grid max-w-sm justify-items-start gap-3 p-6">
-      <h3 className="font-display text-lg font-strong tracking-tight">{t.noKeyTitle}</h3>
-      <p className="text-sm text-text-2">{t.noKeyBody}</p>
-      <Link href="/settings#ai" className={buttonClasses("primary")}>
-        {t.noKeyAction}
-      </Link>
+      <h3 className="font-display text-lg font-strong tracking-tight">
+        {mayConnect ? t.noKeyTitle : t.askTitle}
+      </h3>
+      <p className="text-sm text-text-2">{mayConnect ? t.noKeyBody : t.askBody}</p>
+      {mayConnect ? (
+        <Link href="/settings#ai" className={buttonClasses("primary")}>
+          {t.noKeyAction}
+        </Link>
+      ) : null}
     </div>
   );
 }

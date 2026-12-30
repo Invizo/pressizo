@@ -51,9 +51,7 @@ export default async function ComposePage({ searchParams }: { searchParams: Sear
   const deps = await publishDeps();
   const csrfToken = csrfTokenFor(session.session.csrfSecret);
   const canSchedule = effectivePermissions(session).includes("social.schedule");
-  const ai = effectivePermissions(session).includes("ai.use")
-    ? await aiUse(aiDeps(), session.member.id)
-    : null;
+  const ai = effectivePermissions(session).includes("ai.use") ? await aiUse(aiDeps(), session) : null;
   const zone = await timeZone();
 
   {

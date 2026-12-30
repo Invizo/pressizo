@@ -20,7 +20,15 @@ const listed = {
   title: text("The title."),
   description: text("One or two sentences about the post. May be empty."),
   date: { type: "string", format: "date", description: "The day the post carries." },
-  updatedAt: { type: "string", format: "date-time", description: "When the post was last changed." },
+  updatedOn: orNull(
+    { type: "string", format: "date" },
+    'The day of the last update for readers, for "Updated on". Null when there was none after date. Minor edits do not count.',
+  ),
+  updatedAt: {
+    type: "string",
+    format: "date-time",
+    description: "When anything about the post was last changed, tags and minor edits included.",
+  },
   cover: orNull(
     object({
       url: text("The full address of the picture. It needs no key."),
@@ -33,6 +41,18 @@ const listed = {
   author: orNull(
     { type: "string" },
     "Who wrote it. Null while Author names is off for your website on Integrations, or when no name is known.",
+  ),
+  authorBio: orNull(
+    { type: "string" },
+    "What the author says about themselves, as plain text. Null like author, and while they have not written a bio.",
+  ),
+  authorPicture: orNull(
+    object({
+      url: text("The full address of the picture, a square WebP. It needs no key."),
+      width: { type: "integer", description: "In pixels." },
+      height: { type: "integer", description: "In pixels." },
+    }),
+    "Null when there is no authorBio, or the author has no picture.",
   ),
   category: orNull({ type: "string" }, "The post's category on your website, null when it has none there."),
   tags: { type: "array", items: { type: "string" }, description: "The post's tags. May be empty." },
@@ -103,6 +123,11 @@ const keyedAnswers = {
     `Website access is paused, or ${PLACES} requests are being answered already. Show your copy and ask later.`,
     wait,
   ),
+};
+
+const pictureRefused = {
+  "429": failed(`More than ${PICTURES_A_MINUTE} pictures a minute for this network address.`, wait),
+  "503": failed("Website access is paused, or too many pictures are being sent already.", wait),
 };
 
 export const websiteOpenApi = (appUrl: string) => ({
@@ -215,8 +240,22 @@ export const websiteOpenApi = (appUrl: string) => ({
           },
           "304": keyedAnswers["304"],
           "404": failed("No visible post shows this picture."),
-          "429": failed(`More than ${PICTURES_A_MINUTE} pictures a minute for this network address.`, wait),
-          "503": failed("Website access is paused, or too many pictures are being sent already.", wait),
+          ...pictureRefused,
+        },
+      },
+    },
+    "/{app}/authors/{file}": {
+      get: {
+        operationId: "getAuthorPicture",
+        summary: "The picture of the author of a visible post",
+        description: "The address in authorPicture. Visitors' browsers load it, so it needs no key.",
+        security: [],
+        parameters: [app, { name: "file", in: "path", required: true, schema: { type: "string" } }, mark],
+        responses: {
+          "200": { description: "The picture.", headers: etag, content: { "image/webp": {} } },
+          "304": keyedAnswers["304"],
+          "404": failed("No visible post of your website names an author with this picture."),
+          ...pictureRefused,
         },
       },
     },

@@ -149,6 +149,14 @@ describe("a member's own settings, for the assistant", () => {
     expect((await viewer.ok("get_my_account")).calendar).toEqual({ tableRows: false, tasks: true });
     expect((await writer.ok("get_my_account")).calendar).toEqual({ tableRows: true, tasks: false });
     expect((await viewer.ok("set_my_name", { name: "Vera" })).message).toBe("Your name is Vera.");
+
+    expect(await viewer.card("set_my_bio", { bio: "Runs the shop." })).toMatchObject({
+      fields: [{ label: "About you", before: "", after: "Runs the shop." }],
+    });
+    await viewer.ok("set_my_bio", { bio: "Runs the shop." });
+    expect((await viewer.ok("get_my_account")).bio).toBe("Runs the shop.");
+    expect((await writer.ok("get_my_account")).bio).toBe("");
+    expect((await refusal(viewer, "set_my_bio", { bio: "vera@example.com" })).status).toBe(400);
   });
 
   it("sign the person out elsewhere and never where they are", async () => {
@@ -191,10 +199,10 @@ describe("a member's own settings, for the assistant", () => {
     expect((await owner.ok("list_my_notices")).unread).toBe(1);
   });
 
-  it("name the page where a key is needed first", async () => {
+  it("say that somebody without a key of their own has none to choose", async () => {
     expect(await refusal(writer, "choose_my_ai", { service: "openai" })).toEqual({
       status: 409,
-      message: expect.stringContaining("Settings page"),
+      message: expect.stringContaining("no key of your own"),
     });
     expect((await refusal(writer, "remove_my_ai_key", { service: "openai" })).status).toBe(404);
   });

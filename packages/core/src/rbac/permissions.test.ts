@@ -35,6 +35,7 @@ const W = {
   activity: "workspace.activity",
   analytics: "workspace.analytics",
   ai: "ai.use",
+  connectAi: "ai.connect",
   tools: "workspace.tools",
   setup: "workspace.setup",
 } as const;

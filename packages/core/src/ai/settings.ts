@@ -9,7 +9,7 @@ import {
   isModelId,
   type ImageProviderId,
 } from "./catalogue";
-import type { Actor, OwnKeys } from "./connection";
+import type { Actor, UsableKeys } from "./connection";
 
 /**
  * The model that makes cover pictures, one per provider, picked by an Owner for everyone. The model for writing is each
@@ -36,11 +36,14 @@ export async function readImageModels(db: Pick<Db, "select">): Promise<ImageMode
 export type CoverProvider = { provider: ImageProviderId; hasModel: boolean };
 
 /**
- * The provider a person's cover pictures come from: of those they have a key for, the one used last that has a picture
+ * The provider a person's cover pictures come from: of those they can use, the one used last that has a picture
  * model, else the one used last. Null when none of their providers makes pictures.
  */
-export function coverProvider(own: OwnKeys, models: ImageModelSettings): CoverProvider | null {
-  const able = own.connected.flatMap(({ provider }) =>
+export function coverProvider(
+  keys: Pick<UsableKeys, "connected">,
+  models: ImageModelSettings,
+): CoverProvider | null {
+  const able = keys.connected.flatMap(({ provider }) =>
     isImageProviderId(provider) ? [{ provider, hasModel: models[provider] !== null }] : [],
   );
   return able.find((p) => p.hasModel) ?? able[0] ?? null;

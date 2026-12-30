@@ -165,7 +165,7 @@ export function DraftWithAi({ idea, targets, context, busy, save, keepOutline, o
     if (saved) onSaved(saved);
   }
 
-  if (!provider) return <NotConnected onClose={onClose} />;
+  if (!provider) return <NotConnected mayConnect={context.ai.mayConnect} onClose={onClose} />;
 
   const title = {
     review: t.heading,
@@ -264,7 +264,7 @@ export function DraftWithAi({ idea, targets, context, busy, save, keepOutline, o
             </div>
           </Choices>
           {settings}
-          <WhatIsSent provider={provider} shown={requestFrom("review").shown} />
+          <WhatIsSent provider={provider} team={context.ai.team} shown={requestFrom("review").shown} />
           <SendRow
             ai={context.ai}
             label={t.send}
@@ -280,7 +280,7 @@ export function DraftWithAi({ idea, targets, context, busy, save, keepOutline, o
           <p className="max-w-[75ch] text-sm text-text-2">{t.outlineIntro}</p>
           <OutlineEditor points={points} onChange={changePoints} />
           <div className="grid gap-4 border-t border-border pt-4">{settings}</div>
-          <WhatIsSent provider={provider} shown={requestFrom("outline").shown} />
+          <WhatIsSent provider={provider} team={context.ai.team} shown={requestFrom("outline").shown} />
           {refusal ? (
             <p role="alert" className="text-sm font-medium text-crit">
               {refusal}

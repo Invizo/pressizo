@@ -174,11 +174,12 @@ export const draftText = {
   accountsLegend: "Post to",
   accountsHelp:
     "The draft is written to fit the shortest limit of these. Scheduling needs at least one account.",
-  noAccounts: "No social account is connected yet. The draft can be saved without one.",
+  noAccounts: "There is no social account you can post to yet. The draft can be saved without one.",
   reconnect: "Reconnect it first",
   instructionLabel: "Anything to include? (optional)",
   instructionHelp: "For this draft only.",
-  sentHeading: (provider: string) => `This is sent to ${provider} with your own key, and nothing else:`,
+  sentHeading: (provider: string, team: boolean) =>
+    `This is sent to ${provider} with ${team ? "the key of your team" : "your own key"}, and nothing else:`,
   sentInstruction: "Instruction",
   sentText: "Text",
   send: "Send and draft",
@@ -271,7 +272,9 @@ export const autopilotText = {
   back: "Back to the plan",
   link: "Autopilot",
   noApp: "Ideas without an app",
-  keyNeeded: "Autopilot writes with your own AI key. Connect one first.",
+  keyNeeded: "Autopilot writes with AI. Connect an AI provider first.",
+  keyAsk:
+    "Autopilot writes with AI, and no AI provider is connected yet. Ask an Owner to connect one for the team.",
   openSettings: "Open Settings",
   aiForbidden: "Your role does not include AI, so you can switch Autopilot off here but not set it up.",
   on: "On",
@@ -294,13 +297,13 @@ export const autopilotText = {
   sumDirect: "Posts go out without approval.",
   sumSkill: (name: string) => `Follows the skill ${name}.`,
   sumKey: (member: string | null, provider: string) =>
-    member ? `Uses the ${provider} key of ${member}.` : `Uses your ${provider} key.`,
+    member ? `${member} set it up to write with ${provider}.` : `Writes with ${provider}, set up by you.`,
   formerMember: "a member who is no longer here",
 
   formFor: (name: string) => `Autopilot settings for ${name}`,
   accountsLabel: "Post to",
   accountsNeeded: "Choose at least one account to post to.",
-  noAccounts: "No social account is connected yet.",
+  noAccounts: "There is no social account you can post to yet.",
   needsMedia: "Needs a picture or video, so Autopilot cannot post here",
   reconnect: "Must be reconnected first",
   ideasLabel: "Which ideas",
@@ -321,9 +324,10 @@ export const autopilotText = {
   skillHelp: "A skill chosen on the idea is used instead.",
   noSkill: "No skill",
   keyLabel: "Write with",
-  keyHelp: (app: string | null) =>
-    `Everyone who plans ideas ${app ? `for ${app}` : "without an app"} can then have posts written with your key, and your provider bills you.`,
-  yourKey: (provider: string) => `Your ${provider} key`,
+  keyHelp: (app: string | null, team: boolean) =>
+    `Everyone who plans ideas ${app ? `for ${app}` : "without an app"} can then have posts written with ${team ? "the key of your team, and the person who shared it pays for them" : "your key, and your provider bills you"}.`,
+  yourKey: (provider: string, team: boolean) =>
+    team ? `${provider}, key of the team` : `Your ${provider} key`,
 
   heading: "Autopilot",
   writing: "Autopilot is writing the post now.",

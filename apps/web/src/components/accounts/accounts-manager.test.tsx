@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@studio/ui";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accountsText as t } from "../../lib/accounts-text";
 import { AccountsManager, type AccountItem, type PendingItem } from "./accounts-manager";
 import { writeProgress } from "./setup-progress";
 import { networkView as network, setupView } from "./testing";
@@ -35,6 +37,7 @@ const account = (over: Partial<AccountItem> = {}): AccountItem => ({
   picture: null,
   status: "connected",
   company: false,
+  manageable: true,
   apps: ["gridora"],
   connectedByName: "Sam",
   paused: 0,
@@ -596,5 +599,32 @@ describe("accounts found by a sign-in", () => {
         true,
       );
     });
+  });
+});
+
+describe("an account of the whole company, for a member who works on some apps", () => {
+  const company = (over: Partial<AccountItem> = {}) =>
+    account({ company: true, manageable: false, apps: [], ...over });
+
+  it("is listed with what it posts for, and offers a post but no change", async () => {
+    show({ accounts: [company()], canCompany: false });
+    expect(screen.getByTestId("account-row").textContent).toContain(t.company);
+    expect(screen.getByText(t.companyOnly)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /posts for .+ Change$/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: t.moreFor("Example", "X") }));
+    expect(await screen.findByRole("menuitem", { name: t.writePost })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: t.disconnect })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: t.signInAgain })).toBeNull();
+  });
+
+  it("says who can sign in again when the network refuses it", () => {
+    show({ accounts: [company({ status: "reconnect_needed" })], canCompany: false });
+    expect(screen.getByText(t.companyLost("X"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t.reconnectButton("Example") })).toBeNull();
+  });
+
+  it("does not claim that nothing is connected when there is only nothing for their apps", () => {
+    show({ accounts: [], canCompany: false });
+    expect(screen.getByTestId("accounts-lead").textContent).toBe(t.leadReadyScoped);
   });
 });

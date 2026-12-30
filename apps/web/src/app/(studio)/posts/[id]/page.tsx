@@ -10,7 +10,7 @@ import { formatInZone } from "@studio/core/blog/time";
 import { db } from "@studio/core/db/client";
 import { mediaView } from "@studio/core/media/http";
 import { listMedia } from "@studio/core/media/service";
-import { aiUse, ownKeys } from "@studio/core/ai/connection";
+import { aiUse, mayConnectAi, usableKeys } from "@studio/core/ai/connection";
 import { coverProvider, readImageModels } from "@studio/core/ai/settings";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { postUrl, viewOf } from "@studio/core/site/profile";
@@ -69,12 +69,15 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const locked = lockedForReview(session, post.status);
   const canWrite = mayWrite && !locked;
   const mayUseAi = perms.includes("ai.use");
-  const ai = mayUseAi ? await aiUse(aiDeps(), session.member.id) : null;
+  const ai = mayUseAi ? await aiUse(aiDeps(), session) : null;
   // Taking a made cover adds it to the files, so it needs that permission too.
-  const coverAi =
-    mayUseAi && perms.includes("blog.upload")
-      ? { from: coverProvider(await ownKeys(aiDeps(), session.member.id), await readImageModels(db())) }
-      : null;
+  const coverKeys =
+    mayUseAi && perms.includes("blog.upload") ? await usableKeys(aiDeps(), session.member.id) : null;
+  const coverAi = coverKeys && {
+    from: coverProvider(coverKeys, await readImageModels(db())),
+    team: coverKeys.team,
+    mayConnect: mayConnectAi(session),
+  };
   const liveLocked =
     (post.status === "visible" || post.status === "scheduled") && !perms.includes("blog.publish");
   const reachable = canWrite ? await listBlogApps(db(), session.member.appScope) : [];

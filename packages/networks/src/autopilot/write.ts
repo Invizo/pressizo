@@ -1,7 +1,7 @@
 import { record } from "@studio/core/activity/record";
 import { shortLabel } from "@studio/core/activity/short-label";
 import { AI_PROVIDERS, isAiProviderId } from "@studio/core/ai/catalogue";
-import { ownKeys, readKey, type AiDeps } from "@studio/core/ai/connection";
+import { usableKey, type AiDeps } from "@studio/core/ai/connection";
 import { composeRequest } from "@studio/core/ai/instructions";
 import { AiError } from "@studio/core/ai/provider";
 import { formatInZone, todayIn } from "@studio/core/blog/time";
@@ -145,10 +145,9 @@ async function prepare(deps: AutopilotDeps, { idea, rule }: Claim): Promise<Read
   if (!isAiProviderId(rule.provider)) throw new Stop(M.keyGone(rule.provider));
   const provider = rule.provider;
   const { name } = AI_PROVIDERS[provider];
-  const key = await readKey(deps.ai, session.member.id, provider);
+  const key = await usableKey(deps.ai, session.member.id, provider);
   if (!key.ok) throw new Stop(M.keyGone(name));
-  const { connected } = await ownKeys(deps.ai, session.member.id);
-  const model = connected.find((c) => c.provider === provider)?.model;
+  const { model } = key;
   if (!model) throw new Stop(M.modelGone(name));
 
   const skillId = idea.skillId ?? rule.skillId;

@@ -1,6 +1,6 @@
 # AI writing help
 
-Each person connects their own API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter. Apart from Autopilot (below), the Studio sends text only when the person presses Send in the writing help, "Send and draft" or "Write the text from this outline" on an idea in the plan, "Find ideas" on the plan, "Make picture" for a cover, or a message to the assistant. Except in the assistant, which reads what it needs by itself (below), it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. Outside Autopilot, an answer is never saved, scheduled or posted by itself.
+Somebody whose role may connect AI providers connects an API key for Claude (Anthropic), ChatGPT (OpenAI), DeepSeek, GLM (Z.ai), Command Code or OpenRouter, for the team or only for themselves (see "Whose key"). Apart from Autopilot (below), the Studio sends text only when the person presses Send in the writing help, "Send and draft" or "Write the text from this outline" on an idea in the plan, "Find ideas" on the plan, "Make picture" for a cover, or a message to the assistant. Except in the assistant, which reads what it needs by itself (below), it shows the exact text and instruction first. A writing skill chosen on the idea is part of that instruction. Outside Autopilot, an answer is never saved, scheduled or posted by itself.
 
 ## Provider calls (confirmed against the official reference, task 6.1)
 
@@ -34,7 +34,7 @@ With `stream: true` the answer has status 200 and one JSON object per line: `{"t
 
 ## The assistant (read from their documentation, 2026-12-28)
 
-The assistant answers questions about the Studio and prepares changes in it, with the member's own key. Code: `packages/api/src/assistant/` (the turn, the card, the routes), `packages/core/src/assistant/` (what is stored), `converse` in `packages/core/src/ai/`, and `apps/web/src/components/assistant/`.
+The assistant answers questions about the Studio and prepares changes in it, with the key the member writes with (see "Whose key"). Code: `packages/api/src/assistant/` (the turn, the card, the routes), `packages/core/src/assistant/` (what is stored), `converse` in `packages/core/src/ai/`, and `apps/web/src/components/assistant/`.
 
 - The provider gets the instruction, the operations the member may use, this chat, the address of the open page, and everything the assistant reads in the Studio to answer. The menu of the models and an empty chat say so and name the provider. That can be a doc the member keeps for themselves and, for somebody who manages the team, names and email addresses of members.
 - It can do what the member can do with a button on the pages, with the member's permissions: posts, plan, files and docs, and also the member's own settings, the team and roles, the settings of the workspace, connected programs, GitHub, backups and Autopilot. Connected tools have only the first four (`only: "assistant"` in `packages/api/src/operations/`).
@@ -60,7 +60,7 @@ In the mock a model with "blind" in its name refuses pictures, and the message d
 
 ## Ideas and outlines on the plan
 
-Three actions of the same `POST /api/ai/suggest`, with the same permission, limits and own key. Instructions: `packages/core/src/ai/instructions.ts`. Reading the answers: `packages/core/src/plan/outline.ts`.
+Three actions of the same `POST /api/ai/suggest`, with the same permission, limits and key. Instructions: `packages/core/src/ai/instructions.ts`. Reading the answers: `packages/core/src/plan/outline.ts`.
 
 | Action           | Asked from                                      | The answer becomes                                      |
 | ---------------- | ----------------------------------------------- | ------------------------------------------------------- |
@@ -104,6 +104,15 @@ Whatever size comes back is cut to 1600 by 900 and saved as a JPEG under 1 MB. A
 
 OpenAI may ask an account to verify its organisation before it can use picture models; the Studio then says that the provider does not allow this for the key. Not verified with real keys.
 
+## Whose key
+
+Code: `packages/core/src/ai/connection.ts` (`usableKeys`, `aiUse`, `mayConnectAi`).
+
+1. A person with a key of their own writes with it.
+2. Everybody else writes with one that is shared (`ai_keys.shared`), when its person is active and their role has `ai.connect`. An Owner's comes first, then the one chosen last.
+
+The two are never mixed: with a key of your own you do not see the providers of the team. `ai.use` is for using, `ai.connect` for connecting, sharing and choosing the model. Somebody whose role lost `ai.connect` keeps the key they had and can remove it. Sharing is `POST /api/ai/connection/share` with `{ provider, shared }`, for one's own keys only. Nobody but its person sees any part of a key.
+
 ## Settings
 
 | Setting          | Where                                    | Default                     |
@@ -111,7 +120,7 @@ OpenAI may ask an account to verify its organisation before it can use picture m
 | `OPENAI_API_URL` | environment                              | `https://api.openai.com/v1` |
 | `AI_MODEL`       | environment, OpenAI's model for everyone | none                        |
 
-The model for writing is each person's own choice. It stands in `ai_keys.model` next to their key and is changed with `POST /api/ai/model`; `GET /api/ai/model?provider=` lists the models of that provider with the person's own key. The settings `ai.model` and `ai.model.<provider>` are from the time an Owner chose it for everyone. Migration 0019 copied them to each person's keys, and nothing reads them any more.
+The model for writing is chosen by the person the key belongs to. It stands in `ai_keys.model` next to the key and is changed with `POST /api/ai/model`; `GET /api/ai/model?provider=` lists the models of that provider with the person's own key. Whoever writes with the team's key gets the stored model and has no menu. The settings `ai.model` and `ai.model.<provider>` are from the time an Owner chose it for everyone. Migration 0019 copied them to each person's keys, and nothing reads them any more.
 
 The models for cover pictures are the settings `ai.image_model.openai` and `ai.image_model.openrouter`, chosen by an Owner on the Settings page through `/api/ai/picture-model`. `AI_MODEL` does not touch them.
 

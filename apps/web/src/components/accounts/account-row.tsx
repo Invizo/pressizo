@@ -69,7 +69,8 @@ export function AccountRow({
   };
   const { shown, toggle, error, setError, lastOne, forgetLastOne } = useAccountLinks({
     accountId: account.id,
-    links: { apps: account.apps, company: account.company },
+    // Someone who may not choose the company does not send it either: the server keeps it as it is.
+    links: { apps: account.apps, company: canCompany && account.company },
     csrfToken,
     onSaved: (changed, now, undo) => {
       const only = changed.length === 1 ? columns.find((c) => c.key === changed[0]) : undefined;
@@ -138,55 +139,71 @@ export function AccountRow({
           {account.handle ? `, ${account.handle}` : ""}
         </p>
       </div>
-      <PostsFor
-        id={account.id}
-        account={account.name}
-        network={account.networkName}
-        columns={columns}
-        links={shown}
-        canCompany={canCompany}
-        lastOne={lastOne}
-        error={error}
-        onToggle={(key) => toggle([key])}
-        onClose={forgetLastOne}
-        className="col-span-2 col-start-2 row-start-2 justify-self-start @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @xl:w-full"
-      />
+      {account.manageable ? (
+        <PostsFor
+          id={account.id}
+          account={account.name}
+          network={account.networkName}
+          columns={columns}
+          links={shown}
+          canCompany={canCompany}
+          lastOne={lastOne}
+          error={error}
+          onToggle={(key) => toggle([key])}
+          onClose={forgetLastOne}
+          className="col-span-2 col-start-2 row-start-2 justify-self-start @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @xl:w-full"
+        />
+      ) : (
+        <p className="col-span-2 col-start-2 row-start-2 text-sm @xl:col-span-1 @xl:col-start-3 @xl:row-start-1">
+          <span className="text-text-2 @xl:sr-only">{t.postsForColumn} </span>
+          {t.company}
+          <span className="block text-xs text-text-2">{t.companyOnly}</span>
+        </p>
+      )}
       <div className="col-start-3 row-start-1 @xl:col-start-4">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={more}
-              variant="plain"
-              size="icon"
-              className="text-text-2 hover:bg-hover hover:text-text"
-              aria-label={t.moreFor(account.name, account.networkName)}
+        {account.manageable || account.connectedByName || (canWrite && !lost) ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={more}
+                variant="plain"
+                size="icon"
+                className="text-text-2 hover:bg-hover hover:text-text"
+                aria-label={t.moreFor(account.name, account.networkName)}
+              >
+                <MoreIcon size={18} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              // The popup opens once the menu is closed: two of them at once would both hold on to the focus.
+              onCloseAutoFocus={() => {
+                if (chosen.current) setPopup(chosen.current);
+                chosen.current = null;
+              }}
             >
-              <MoreIcon size={18} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            // The popup opens once the menu is closed: two of them at once would both hold on to the focus.
-            onCloseAutoFocus={() => {
-              if (chosen.current) setPopup(chosen.current);
-              chosen.current = null;
-            }}
-          >
-            {account.connectedByName ? (
-              <DropdownMenuLabel>{t.connectedBy(account.connectedByName)}</DropdownMenuLabel>
-            ) : null}
-            {canWrite && !lost ? (
-              <DropdownMenuItem asChild>
-                <Link href={`/compose?account=${account.id}`} className="no-underline">
-                  {t.writePost}
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem onSelect={() => (chosen.current = "sign-in")}>{t.signInAgain}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => (chosen.current = "disconnect")}>
-              {t.disconnect}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {account.connectedByName ? (
+                <DropdownMenuLabel>{t.connectedBy(account.connectedByName)}</DropdownMenuLabel>
+              ) : null}
+              {canWrite && !lost ? (
+                <DropdownMenuItem asChild>
+                  <Link href={`/compose?account=${account.id}`} className="no-underline">
+                    {t.writePost}
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {account.manageable ? (
+                <>
+                  <DropdownMenuItem onSelect={() => (chosen.current = "sign-in")}>
+                    {t.signInAgain}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => (chosen.current = "disconnect")}>
+                    {t.disconnect}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         <ConnectDialog
           network={network}
           csrfToken={csrfToken}
@@ -214,16 +231,22 @@ export function AccountRow({
       </div>
       {lost ? (
         <div className="col-span-full flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md bg-crit-bg px-3 py-2.5 text-xs text-crit">
-          <p className="max-w-[60ch]">{t.reconnectBody(account.networkName, account.paused)}</p>
-          <Button
-            id={reconnectId(account.id)}
-            variant="primary"
-            onClick={reconnect}
-            disabled={busy}
-            aria-label={t.reconnectButton(account.name)}
-          >
-            {busy ? t.redirecting : t.reconnect}
-          </Button>
+          <p className="max-w-[60ch]">
+            {account.manageable
+              ? t.reconnectBody(account.networkName, account.paused)
+              : t.companyLost(account.networkName)}
+          </p>
+          {account.manageable ? (
+            <Button
+              id={reconnectId(account.id)}
+              variant="primary"
+              onClick={reconnect}
+              disabled={busy}
+              aria-label={t.reconnectButton(account.name)}
+            >
+              {busy ? t.redirecting : t.reconnect}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </li>

@@ -1,7 +1,7 @@
 import { AI_PROVIDER_IDS, AI_PROVIDERS, isModelId } from "@studio/core/ai/catalogue";
 import { readJsonBodyLarge } from "@studio/core/ai/body";
-import { fixedModel, readKey, type AiDeps } from "@studio/core/ai/connection";
-import { AiError, type AiErrorKind } from "@studio/core/ai/provider";
+import { mayConnectAi, modelFor, usableKey, type AiDeps } from "@studio/core/ai/connection";
+import { AiError, failureText, type AiErrorKind } from "@studio/core/ai/provider";
 import { keyRefusal, NO_STORE, refused } from "@studio/core/ai/replies";
 import {
   addMessages,
@@ -57,6 +57,8 @@ export const ASSISTANT_MESSAGES = {
   textTooLong: `Your message is too long: keep it under ${ASSISTANT_LIMITS.textChars.toLocaleString("en-US")} characters.`,
   filesTooLong: `The attached texts are too long: keep them under ${ASSISTANT_LIMITS.fileChars.toLocaleString("en-US")} characters together.`,
   fileGone: "An attached file is no longer in Files. Remove it from the message and try again.",
+  noModel:
+    "No model has been chosen yet. Ask the person who connected the AI provider for the team to choose one.",
   failed: "Something went wrong. Try again.",
   goOn: "Go on where you stopped.",
 } as const;
@@ -127,8 +129,10 @@ export async function handleMessage(
   const said = input.text !== undefined || files.length > 0;
   const { db, now } = studio;
   const memberId = session.member.id;
-  const key = await readKey(ai, memberId, input.provider);
-  if (!key.ok) return keyRefusal(input.provider, key.code);
+  const key = await usableKey(ai, memberId, input.provider);
+  if (!key.ok) return keyRefusal(input.provider, key, mayConnectAi(session));
+  const model = modelFor(ai, input.provider, key, input.model);
+  if (!model) return refused(409, "no_model", ASSISTANT_MESSAGES.noModel);
 
   let chat: ChatRow;
   if (input.chat) {
@@ -164,7 +168,6 @@ export async function handleMessage(
   }
 
   setVia(caller.via);
-  const model = fixedModel(ai, input.provider) ?? input.model;
   const changes = await changesOf(db, chat.id);
   return streamed(
     (signal, line) => {
@@ -186,7 +189,10 @@ export async function handleMessage(
       left: request.signal,
       alive: () => stillBusy(db, chat.id, now()),
       end: () => releaseChat(db, chat.id),
-      providerName: AI_PROVIDERS[input.provider].name,
+      said: ({ kind }) => {
+        const { name } = AI_PROVIDERS[input.provider];
+        return failureText(kind, name, key.team, PROVIDER_MESSAGES[kind]?.(name));
+      },
       base: { event: "assistant.answer", memberId, provider: input.provider, chat: chat.id },
     },
   );
@@ -235,13 +241,14 @@ type StreamEnds = {
   left: AbortSignal;
   alive: () => Promise<unknown>;
   end: () => Promise<unknown>;
-  providerName: string;
+  /** What the person reads when the provider fails. */
+  said: (error: AiError) => string;
   base: Record<string, unknown>;
 };
 
 function streamed(
   start: (signal: AbortSignal, line: (line: AnswerLine) => void) => ReturnType<typeof answer>,
-  { left, alive, end, providerName, base }: StreamEnds,
+  { left, alive, end, said, base }: StreamEnds,
 ): Response {
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, left]);
@@ -266,7 +273,7 @@ function streamed(
         else if (error instanceof AiError) {
           last = {
             error: error.kind,
-            message: PROVIDER_MESSAGES[error.kind]?.(providerName) ?? error.message,
+            message: said(error),
           };
           logger().warn({ ...base, ok: false, kind: error.kind }, "assistant failed");
         } else {

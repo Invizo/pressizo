@@ -2,15 +2,15 @@ import { jsonResponse } from "../auth/http";
 import type { ResolvedSession } from "../auth/sessions";
 import { readJsonBody } from "../rbac/roles-http";
 import { AI_PROVIDERS, isImageProviderId } from "./catalogue";
-import { type AiDeps, readKey } from "./connection";
+import { type AiDeps, usableKey } from "./connection";
 import { actorOf, unknownProvider } from "./http";
 import { AiError } from "./provider";
 import { NO_STORE, refused } from "./replies";
 import { readImageModels, setImageModel } from "./settings";
 
 /**
- * The picture model of the provider in `?provider=` and the models to choose from, listed with the Owner's own key when
- * they have connected one. Otherwise they type an id.
+ * The picture model of the provider in `?provider=` and the models to choose from, listed with the key the Owner writes
+ * with, their own or the team's. Without one they type an id.
  */
 export async function handlePictureModel(
   deps: AiDeps,
@@ -21,11 +21,11 @@ export async function handlePictureModel(
   if (!isImageProviderId(provider)) return unknownProvider();
   const { name } = AI_PROVIDERS[provider];
   const api = deps.providers[provider].images;
-  const key = api ? await readKey(deps, session.member.id, provider) : null;
+  const key = api ? await usableKey(deps, session.member.id, provider) : null;
   let available: string[] | null = null;
   let availableNote: string | null = null;
   if (!api || !key?.ok) {
-    availableNote = `Connect your own key for ${name} to list the models it can use, or type a model id.`;
+    availableNote = `Connect a key for ${name} to list the models it can use, or type a model id.`;
   } else {
     try {
       available = await api.listModels(key.key);

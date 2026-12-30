@@ -34,6 +34,8 @@ type Account = {
 };
 type Shared = {
   providers: AiProviderId[];
+  /** The providers are those of the team. */
+  team: boolean;
   leadDays: { min: number; max: number; standard: number };
   accounts: Account[];
   skills: { id: string; name: string; appSlug: string | null }[];
@@ -47,9 +49,10 @@ const accountName = (a: Account) => `${a.name} (${NETWORK_NAMES[a.network]})`;
 export function AutopilotManager({
   csrfToken,
   mayUseAi,
+  mayConnect,
   places,
   ...shared
-}: Shared & { csrfToken: string; mayUseAi: boolean; places: Place[] }) {
+}: Shared & { csrfToken: string; mayUseAi: boolean; mayConnect: boolean; places: Place[] }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,7 +118,9 @@ export function AutopilotManager({
       </p>
       {ready ? null : (
         <p className="rounded-md bg-warn-bg px-3 py-2 text-sm text-text">
-          {mayUseAi ? (
+          {!mayUseAi ? (
+            t.aiForbidden
+          ) : mayConnect ? (
             <>
               {t.keyNeeded}{" "}
               <a href="/settings#ai" className="text-link underline">
@@ -123,7 +128,7 @@ export function AutopilotManager({
               </a>
             </>
           ) : (
-            t.aiForbidden
+            t.keyAsk
           )}
         </p>
       )}
@@ -211,6 +216,7 @@ function RuleForm({
   place,
   busy,
   providers,
+  team,
   leadDays,
   accounts,
   skills,
@@ -357,7 +363,7 @@ function RuleForm({
             ))}
           </select>
         </Field>
-        <Field id={`${uid}-key`} label={t.keyLabel} help={t.keyHelp(place.slug ? place.name : null)}>
+        <Field id={`${uid}-key`} label={t.keyLabel} help={t.keyHelp(place.slug ? place.name : null, team)}>
           <select
             className={selectClass}
             value={values.provider}
@@ -365,7 +371,7 @@ function RuleForm({
           >
             {providers.map((p) => (
               <option key={p} value={p}>
-                {t.yourKey(providerName(p))}
+                {t.yourKey(providerName(p), team)}
               </option>
             ))}
           </select>

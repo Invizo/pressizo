@@ -79,8 +79,7 @@ export async function findShellContext(): Promise<ShellContext | null> {
     canUpload: !session.preview && permissions.includes("blog.upload"),
     canPreview: session.role.permissions.includes("workspace.roles"),
     // A preview only reads, and every message is stored.
-    assistant:
-      !session.preview && permissions.includes("ai.use") ? await aiUse(aiDeps(), session.member.id) : null,
+    assistant: !session.preview && permissions.includes("ai.use") ? await aiUse(aiDeps(), session) : null,
   };
 }
 

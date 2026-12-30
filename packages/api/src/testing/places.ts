@@ -149,6 +149,7 @@ export const SAME_AS: Record<string, string> = {
   share_doc_with_team: "PATCH /api/marketing/docs/[id]",
   get_my_account: "/settings",
   set_my_name: "POST /api/account/profile",
+  set_my_bio: "POST /api/account/bio",
   set_my_theme: "POST /api/account/theme",
   set_my_calendar: "PUT /api/calendar/shown",
   remove_my_picture: "POST /api/account/picture/remove",
@@ -244,6 +245,8 @@ export const PERSON_ONLY: Record<string, string> = {
   "PUT /api/accounts/setup/[network]": KEYS,
   "DELETE /api/accounts/setup/[network]": KEYS,
   "POST /api/ai/connection": KEYS,
+  "POST /api/ai/connection/share":
+    "Its person pays for what the team writes with it, so they turn it on beside the key.",
   "POST /api/ai/cover": "Every picture costs money and is chosen by eye, beside the post.",
   "POST /api/ai/suggest": "The assistant writes the text itself.",
   "POST /api/assistant/messages": ITSELF,

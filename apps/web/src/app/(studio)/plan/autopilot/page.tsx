@@ -36,7 +36,7 @@ export default async function AutopilotPage() {
     listAutopilotRules(db(), session),
     listAppOptions(db(), session.member.appScope),
     listSkills(db(), session),
-    mayUseAi ? aiUse(aiDeps(), session.member.id) : null,
+    mayUseAi ? aiUse(aiDeps(), session) : null,
     accountDeps().then((deps) => listAccounts(deps, session.member.appScope)),
   ]);
   const nameOf = await memberNames(
@@ -60,6 +60,8 @@ export default async function AutopilotPage() {
         csrfToken={csrfTokenFor(session.session.csrfSecret)}
         mayUseAi={mayUseAi}
         providers={ai?.connected ?? []}
+        team={ai?.team ?? false}
+        mayConnect={ai?.mayConnect ?? false}
         leadDays={LEAD_DAYS}
         places={[
           ...apps.map((a) => ({ slug: a.slug as string | null, name: a.name })),

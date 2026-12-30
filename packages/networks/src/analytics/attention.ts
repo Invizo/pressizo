@@ -165,7 +165,7 @@ export async function attentionList(
 
   // Accounts that need reconnecting, and queues somebody paused (only for members who manage accounts).
   if (perms.includes("social.accounts")) {
-    const accounts = await listAccounts(deps.accounts, session.member.appScope);
+    const accounts = (await listAccounts(deps.accounts, session.member.appScope)).filter((a) => a.manageable);
     for (const a of accounts)
       if (a.status === "reconnect_needed")
         items.push({

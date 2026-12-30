@@ -27,5 +27,6 @@ export function websiteDeps(): WebsiteDeps {
     secret: cfg.AUTH_SECRET,
     appUrl: cfg.APP_URL,
     trustProxy: proxyTrust(cfg),
+    startZone: cfg.WORKSPACE_TIME_ZONE,
   };
 }

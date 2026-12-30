@@ -66,7 +66,7 @@ const title = async () => {
 test("without a key the panel leads to Settings", async ({ page }) => {
   await page.goto("/posts");
   await closedField(page).click();
-  await expect(panel(page).getByRole("heading", { name: "Connect your own AI key first" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "Connect an AI provider first" })).toBeVisible();
   await expect(panel(page).getByRole("link", { name: "Open Settings" })).toHaveAttribute(
     "href",
     "/settings#ai",

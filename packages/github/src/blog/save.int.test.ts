@@ -293,3 +293,43 @@ describe("conflicts", () => {
     });
   });
 });
+
+describe("the updated date of a published post", () => {
+  const dates = async (id: string) => {
+    const [row] = await fx.deps.db.select().from(posts).where(eq(posts.id, id));
+    return { date: row!.date, updated: row!.contentUpdatedAt };
+  };
+  const edit = async (id: string, body: string, options: Parameters<typeof savePost>[4] = {}) => {
+    await saveDraft(fx.deps.db, EDITOR, id, { body, fields: {} });
+    expect(await savePost(deps, EDITOR, actor(), id, options)).toMatchObject({ ok: true });
+  };
+
+  it("comes with a changed text, stays for a minor edit and an unchanged save, and leaves the date alone", async () => {
+    const p = await newPost();
+    await edit(p.id, "Rewritten draft.\n");
+    await savePost(deps, EDITOR, actor(), p.id, { statusForFile: "visible", also: { status: "visible" } });
+    expect(await dates(p.id)).toEqual({ date: "2027-01-10", updated: null });
+
+    await edit(p.id, "Rewriten text.\n", { minorEdit: true });
+    await edit(p.id, "Rewriten text.\n");
+    expect((await dates(p.id)).updated).toBeNull();
+
+    await edit(p.id, "Rewritten text.\n");
+    const first = await dates(p.id);
+    expect(first).toEqual({ date: "2027-01-10", updated: expect.any(Date) });
+
+    await edit(p.id, "Rewritten text!\n", { minorEdit: true });
+    await savePost(deps, EDITOR, actor(), p.id, { statusForFile: "hidden", also: { status: "hidden" } });
+    expect(await dates(p.id)).toEqual(first);
+  });
+
+  it("comes with GitHub's version when that says something else", async () => {
+    const p = await newPost({ status: "visible" });
+    await savePost(deps, EDITOR, actor(), p.id);
+    await takeGithubVersion(deps, EDITOR, actor(), p.id);
+    expect((await dates(p.id)).updated).toBeNull();
+    await externalCommit({ files: { [PATH]: listFiles()[PATH]!.replace("Hello.", "Hello from GitHub.") } });
+    expect(await takeGithubVersion(deps, EDITOR, actor(), p.id)).toEqual({ ok: true });
+    expect((await dates(p.id)).updated).toBeInstanceOf(Date);
+  });
+});

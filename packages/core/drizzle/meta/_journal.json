@@ -288,6 +288,20 @@
       "when": 1798547971795,
       "tag": "0040_tasks_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798649795480,
+      "tag": "0041_post_updated_and_author_bio",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798654812388,
+      "tag": "0042_team_ai_key",
+      "breakpoints": true
     }
   ]
 }

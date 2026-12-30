@@ -56,7 +56,7 @@ const noSideways = (page: Page) =>
 test("an Owner picks the picture model, a cover is made, looked at, and only then kept", async ({ page }) => {
   await page.goto(`/posts/${postId}`);
   await page.getByRole("button", { name: "Make with AI" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Connect your own key for one of them");
+  await expect(page.getByRole("dialog")).toContainText("Connect a key for one of them");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Make with AI" })).toBeFocused();
 

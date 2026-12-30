@@ -2,14 +2,18 @@ import { jsonResponse } from "../auth/http";
 import type { ResolvedSession } from "../auth/sessions";
 import { readJsonBody } from "../rbac/roles-http";
 import { AI_PROVIDERS, isModelId, requestedProvider, type AiModelList } from "./catalogue";
-import { type AiDeps, chooseAi, fixedModel, readKey } from "./connection";
-import { ownKeysResponse, unknownProvider } from "./http";
+import { type AiDeps, chooseAi, fixedModel, mayConnectAi, usableKey } from "./connection";
+import { NOT_YOURS, ownKeysResponse, unknownProvider } from "./http";
 import { AiError } from "./provider";
-import { NO_STORE, refused } from "./replies";
+import { NO_STORE, noKeyText, refused } from "./replies";
 
 const FIXED = "The model is fixed by the AI_MODEL setting of this server.";
+const TEAM = "The person who connected the key for the team chooses the model.";
 
-/** The models the signed-in person can choose for the provider in `?provider=`, listed with their own key. */
+/**
+ * The models the signed-in person can choose for the provider in `?provider=`, listed with their own key. Somebody who
+ * writes with the team's key has nothing to choose.
+ */
 export async function handleModelList(
   deps: AiDeps,
   session: ResolvedSession,
@@ -22,14 +26,10 @@ export async function handleModelList(
   const { name } = AI_PROVIDERS[provider];
   const fixed = fixedModel(deps, provider);
   if (fixed) return answer({ models: [fixed], typed: false, note: FIXED });
-  const key = await readKey(deps, session.member.id, provider);
-  if (!key.ok) {
-    const note =
-      key.code === "not_connected"
-        ? `Connect your own key for ${name} on the Settings page first.`
-        : `Your stored key for ${name} could not be read. Connect it again on the Settings page.`;
-    return answer({ models: null, typed: false, note });
-  }
+  const key = await usableKey(deps, session.member.id, provider);
+  if (!key.ok)
+    return answer({ models: null, typed: false, note: noKeyText(provider, key, mayConnectAi(session)) });
+  if (key.team) return answer({ models: key.model ? [key.model] : null, typed: false, note: TEAM });
   const api = deps.providers[provider];
   if (!api.listModels) {
     const note = `${name} does not offer a list of its models. Type the id from its documentation.`;
@@ -62,6 +62,6 @@ export async function handleModelChoice(
   const fixed = fixedModel(deps, provider);
   if (fixed && model !== fixed) return refused(409, "model_fixed", FIXED);
   if (!(await chooseAi(deps, session.member.id, provider, fixed ? undefined : model)))
-    return refused(409, "not_connected", "Connect your own key for this provider first.");
+    return refused(409, "not_connected", NOT_YOURS);
   return ownKeysResponse(deps, session);
 }

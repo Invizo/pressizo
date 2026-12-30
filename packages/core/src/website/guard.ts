@@ -53,6 +53,8 @@ export type WebsiteDeps = {
   secret: string;
   appUrl: string;
   trustProxy: ProxyTrust;
+  /** The time zone the server starts with, for while nobody has chosen one in Settings. */
+  startZone?: string;
   state: WebsiteState;
   now?: () => Date;
   /** Only tests change it. */

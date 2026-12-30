@@ -59,11 +59,28 @@ In `markdown` it is a tag in the text, `<a href="https://example.com" target="_b
 Markdown has no sign for it. A website that renders the Markdown itself has to allow that tag, or the words stay without their
 link. `html` needs nothing. A link without options is `[text](https://example.com)` as always.
 
+### Published and updated
+
+`date` is the day the post carries, for "Published on". `updatedOn` is the day readers last got something new, in the Studio's
+time zone, for "Updated on". It is `null` when there is nothing to show: the post was never updated, or on the day of `date`. So a
+website shows it whenever it is there and compares nothing.
+
+It moves when the title, description, text, cover or description of the cover of a published post change. Tags, categories and
+search fields do not move it, and neither does a save with **Minor edit, don't change the date** ticked. `updatedAt` moves with
+every change, so use it for a cache and not for readers.
+
 ### Authors
 
-`author` is the name of who wrote the post. It is `null` until a member switches **Author names** on for the website, on
-Integrations. The author is chosen in the post editor, under Status. An email address is never sent, so a member without a
-name stays `null`.
+With `author` come `authorBio`, plain text, and `authorPicture` with the `url`, `width` and `height` of a square WebP. All three are
+`null` until a member switches **Author names** on for the website, on Integrations. The author is chosen in the post editor, under
+Status.
+
+- `author` is the name of the account now, so a new name shows on old posts too. For somebody who has left, it is the name they had.
+  An email address is never sent, so a member without a name stays `null`.
+- `authorBio` is what the author wrote about themselves in Settings, once for all their posts.
+- `authorPicture` is `null` until there is a bio. Pictures are for the team until somebody writes a text for readers.
+
+Each can be `null` by itself: show the name alone then. Escape the bio like any other text.
 
 ### Categories
 
@@ -97,8 +114,8 @@ curl -G -H "Authorization: Bearer $PRESSIZO_CONTENT_KEY" --data-urlencode "categ
 
 ## What is never sent
 
-Drafts, unsaved changes, hidden, scheduled and deleted posts (or that they exist), names and addresses of members, review
-notes, history and social posts. One file, `packages/core/src/website/read.ts`, reads the database for websites, with named
+Drafts, unsaved changes, hidden, scheduled and deleted posts (or that they exist), addresses of members, names, bios and pictures of
+members who wrote nothing visible or whose website has Author names off, review notes, history and social posts. One file, `packages/core/src/website/read.ts`, reads the database for websites, with named
 columns only.
 
 ## Limits and protection
@@ -119,7 +136,7 @@ Limits are counted in the memory of the web process. After a restart they begin 
 No program on your server can stop a flood that fills the server's line. Put a service such as Cloudflare in front:
 
 1. Send the Studio's address through the service, and let the server accept traffic from that service only.
-2. Let it keep pictures: everything under `/api/content/v1/*/images/`.
+2. Let it keep pictures: everything under `/api/content/v1/*/images/` and `/api/content/v1/*/authors/`.
 3. Do not let it keep answers that carry a key.
 4. Limit `/api/content/` to 1,000 requests a minute for each network address.
 5. Set `CLIENT_IP_HEADER` in the Studio to the header that names the visitor (`cf-connecting-ip` at Cloudflare), together
@@ -131,4 +148,4 @@ No program on your server can stop a flood that fills the server's line. Put a s
 Make the new key first, put it into the website, then end the old one. Both work in between. An ended key gets 401 from its
 next request on and cannot be turned on again. A backup from before that day does not bring it back.
 
-A picture can stay in a visitor's browser, or in a service in front, for up to a day after its post was hidden.
+A picture can stay in a visitor's browser, or in a service in front, for up to a day after its post was hidden, and that of an author for up to a day after they removed it.

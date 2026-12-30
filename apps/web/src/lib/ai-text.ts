@@ -1,3 +1,6 @@
+/** Whose key a text is written with. */
+const keyOf = (team: boolean) => (team ? "the key of your team" : "your own key");
+
 /** Words for AI writing help: the chat, its model menu and the card on Settings. */
 export const aiText = {
   appliesTo: (field: string) => `Works on ${field}.`,
@@ -23,8 +26,8 @@ export const aiText = {
   send: "Send",
   stop: "Stop",
   cancel: "Cancel",
-  goesTo: (provider: string) =>
-    `Send passes this chat to ${provider} with your own key. No other post, member or credential is included.`,
+  goesTo: (provider: string, team: boolean) =>
+    `Send passes this chat to ${provider} with ${keyOf(team)}. No other post, member or credential is included.`,
   enterSends: "Enter sends. Shift and Enter starts a new line.",
   sentSummary: "See exactly what is sent",
   sentInstruction: "Instruction",
@@ -53,6 +56,9 @@ export const aiText = {
   modelButton: (model: string) => `Model: ${model}`,
   modelInUse: "in use",
   modelNeeded: "Choose a model to send.",
+  teamModelNeeded:
+    "No model has been chosen for the team yet. Ask the person who connected the AI provider to choose one.",
+  teamModel: "chosen for the team",
   modelSearch: "Search or type a model id",
   modelsLoading: "Loading the models",
   modelsNone: "No model matches.",
@@ -60,15 +66,34 @@ export const aiText = {
   modelNotSaved: (reason: string) => `The model was not changed. ${reason}`,
   manageKeys: "Add or change keys in Settings",
 
-  notConnectedHeading: "Connect your own key first",
+  notConnectedHeading: "Connect an AI provider first",
   notConnectedBody:
-    "AI writing help uses your own key for the AI provider you choose. Nothing is sent until you connect one.",
+    "AI writing help needs a key for the AI provider you choose. You can share it with your team. Nothing is sent until one is connected.",
   notConnectedAction: "Open Settings",
+  askHeading: "No AI provider is connected yet",
+  askBody:
+    "Ask an Owner to connect one for the team on the Settings page. After that you can write with it here, without a key of your own.",
 
   // Settings: connect panel
   settingsHeading: "AI writing help",
   settingsIntro:
-    "Connect your own key from one of these providers to draft, rewrite and shorten text in the composer and the blog editor, and to ask the assistant. Each key is stored encrypted for you only. Nobody else, including Owners, can read it. Text is sent only when you press Send. To answer you, the assistant also sends what it reads in the Studio. Autopilot in the Content plan, once you switch it on, writes planned ideas with your key.",
+    "Connect a key from one of these providers to draft, rewrite and shorten text in the composer and the blog editor, and to ask the assistant. Share it, and the team writes with it too. Each key is stored encrypted, and nobody can read it, Owners included. Text is sent only when somebody presses Send. To answer, the assistant also sends what it reads in the Studio. Autopilot in the Content plan, once it is switched on, writes planned ideas by itself.",
+  teamIntro:
+    "Your team is connected to an AI provider, so you can draft, rewrite and shorten text and ask the assistant without a key of your own. Text is sent only when you press Send. To answer you, the assistant also sends what it reads in the Studio.",
+  teamUses: (name: string, model: string | null, by: string) =>
+    model
+      ? `You write with ${name} and the model ${model}. ${by} connected it for the team.`
+      : `${by} connected ${name} for the team, but has not chosen a model yet. Ask them to choose one in the model menu of the writing help.`,
+  teamInstead: (name: string, by: string) =>
+    `You write with ${name}, which ${by} connected for the team. If you connect a key here, you write with that one instead.`,
+  keptIntro:
+    "Your role does not connect AI providers. The key you connected before is still yours, and only you can remove it.",
+  keptThenTeam: "Without it you write with the provider of your team, when one is connected.",
+  shareLabel: "Share with the team",
+  shareHelp:
+    "Everybody whose role has AI writing help writes with this key and with the model you chose. Your account there pays for it. Nobody can read the key.",
+  sharedToast: (name: string) => `Your team can write with your ${name} key now.`,
+  unsharedToast: (name: string) => `Your ${name} key is only yours again.`,
   providerLabel: "Provider",
   optionInUse: (name: string) => `${name} (in use)`,
   optionConnected: (name: string) => `${name} (connected)`,
@@ -96,13 +121,14 @@ export const aiText = {
     `Your model is ${model}. Change it in the model menu of the writing help, in the composer or the blog editor.`,
   noModelNote:
     "You have not chosen a model yet. Choose one in the model menu of the writing help, in the composer or the blog editor.",
+  noModelShared: "Until then your team cannot write with this key.",
 } as const;
 
 /** Settings: the model that makes cover pictures. */
 export const aiPictureModelText = {
   modelHeading: "Picture model for covers",
   modelIntro:
-    "Makes the cover pictures in the blog editor, for everyone whose key is from that provider. Each picture is charged to that person's own account there. Pick a model that needs less than 90 seconds for a picture: the Studio does not wait longer.",
+    "Makes the cover pictures in the blog editor, for everyone who writes with that provider. Each picture is charged to the account the key belongs to. Pick a model that needs less than 90 seconds for a picture: the Studio does not wait longer.",
   modelProviderLabel: "Set the picture model for",
   modelLabel: "Picture model",
   modelNone: "No picture model chosen yet, so nobody can make covers with this provider.",
@@ -120,8 +146,8 @@ export const aiPictureModelText = {
 export const aiCoverText = {
   open: "Make with AI",
   title: "Make a cover with AI",
-  intro: (provider: string) =>
-    `Only the text below leaves the Studio, to ${provider} with your own key. Your account there is charged for each picture.`,
+  intro: (provider: string, team: boolean) =>
+    `Only the text below leaves the Studio, to ${provider} with ${keyOf(team)}. The account there is charged for each picture.`,
   wish: "What the picture should show",
   wishHelp: "Optional. For example the subject, the style or the colours. It is added to the text below.",
   wishNeeded: "The post has no title yet, so say here what the picture should show.",
@@ -135,8 +161,8 @@ export const aiCoverText = {
   another: "Make another",
   back: "Change and try again",
   saving: "Adding to your files...",
-  notConnected: (names: string[]) =>
-    `Covers can be made with ${names.join(" or ")}. Connect your own key for one of them on the Settings page first.`,
+  notConnected: (names: string[], mayConnect: boolean) =>
+    `Covers can be made with ${names.join(" or ")}. ${mayConnect ? "Connect a key for one of them on the Settings page first." : "Ask an Owner to connect one of them for the team."}`,
   noModel: (provider: string) =>
     `No picture model has been chosen for ${provider} yet. An Owner picks one on the Settings page.`,
 } as const;

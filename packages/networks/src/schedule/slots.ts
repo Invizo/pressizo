@@ -10,9 +10,8 @@ import {
 } from "@studio/core/schedule/slots";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { NetworkId } from "../media-limits";
-import { getAccountView, fail, type Failure } from "../accounts/accounts";
+import { getManagedAccount, fail, type Failure } from "../accounts/accounts";
 import { nowOf, type Scope } from "../accounts/context";
-import { ACCOUNT_MESSAGES } from "../accounts/messages";
 import type { AccountActor, AccountDeps } from "../accounts/types";
 
 export const DEFAULT_SLOTS_KEY = "schedule.default_slots";
@@ -38,7 +37,7 @@ export async function slotsForAccount(deps: Pick<AccountDeps, "db">, accountId: 
 
 /**
  * Saves an account's posting times (null goes back to the workspace default). Needs "social.accounts", checked
- * by the caller; the account must be one the member can see.
+ * by the caller; the account must be one the member may change.
  */
 export async function setAccountSlots(
   deps: AccountDeps,
@@ -47,8 +46,9 @@ export async function setAccountSlots(
   accountId: string,
   input: string[] | null,
 ): Promise<{ ok: true; slots: string[] | null } | Failure> {
-  const account = await getAccountView(deps, scope, accountId);
-  if (!account) return fail(404, "not_found", ACCOUNT_MESSAGES.notFound);
+  const found = await getManagedAccount(deps, scope, accountId);
+  if (!found.ok) return found;
+  const { account } = found;
   let slots: string[] | null = null;
   if (input !== null) {
     const clean = normalizeSlots(input);

@@ -4,7 +4,7 @@ import { socialAccounts, socialDeliveries, socialPosts } from "@studio/core/db/s
 import { notify } from "@studio/core/notifications/notify";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
 import { and, eq, inArray } from "drizzle-orm";
-import { getAccountView, listAccounts, type AccountView } from "../accounts/accounts";
+import { getManagedAccount, listAccounts, type AccountView } from "../accounts/accounts";
 import { nowOf, type Scope } from "../accounts/context";
 import { resumeAccountQueue } from "../accounts/connect";
 import { pauseAccountQueue } from "../accounts/keepalive";
@@ -49,7 +49,10 @@ export type QueueItem = {
 };
 
 export type QueueGroup = {
-  account: Pick<AccountView, "id" | "network" | "name" | "handle" | "status" | "queuePaused" | "slots">;
+  account: Pick<
+    AccountView,
+    "id" | "network" | "name" | "handle" | "status" | "queuePaused" | "slots" | "manageable"
+  >;
   /** The posting times in force for this account (its own, or the workspace's). */
   slots: string[];
   items: QueueItem[];
@@ -103,6 +106,7 @@ export async function listQueue(deps: PublishDeps, session: GuardSession): Promi
         status: account.status,
         queuePaused: account.queuePaused,
         slots: account.slots,
+        manageable: account.manageable,
       },
       slots: await slotsForAccount(deps.accounts, account.id),
       items,
@@ -114,7 +118,6 @@ export async function listQueue(deps: PublishDeps, session: GuardSession): Promi
 // Pause and resume
 
 export type PauseResult = { ok: true; paused: number } | Failure;
-const gone = (): Failure => failure(404, "not_found", ACCOUNT_MESSAGES.notFound);
 
 /** Stops an account's queue: queued posts wait, new ones start paused, other accounts carry on. Needs "social.accounts" (checked by the route). */
 export async function pauseQueue(
@@ -123,8 +126,9 @@ export async function pauseQueue(
   scope: Scope,
   accountId: string,
 ): Promise<PauseResult> {
-  const account = await getAccountView(deps, scope, accountId);
-  if (!account) return gone();
+  const found = await getManagedAccount(deps, scope, accountId);
+  if (!found.ok) return found;
+  const { account } = found;
   await deps.db
     .update(socialAccounts)
     .set({ queuePaused: true, updatedAt: nowOf(deps) })
@@ -153,8 +157,9 @@ export async function resumeQueue(
   scope: Scope,
   accountId: string,
 ): Promise<ResumeResult> {
-  const account = await getAccountView(deps, scope, accountId);
-  if (!account) return gone();
+  const found = await getManagedAccount(deps, scope, accountId);
+  if (!found.ok) return found;
+  const { account } = found;
   if (account.status !== "connected")
     return failure(409, "needs_reconnect", ACCOUNT_MESSAGES.resumeNeedsReconnect(account.name));
   const resumed = await resumeAccountQueue(deps, accountId);

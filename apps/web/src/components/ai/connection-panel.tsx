@@ -1,10 +1,11 @@
 "use client";
 
 import { AI_PROVIDER_IDS, AI_PROVIDERS, type AiProviderId } from "@studio/core/ai/catalogue";
-import { Badge, Button, Field, Input, selectClass, useToast } from "@studio/ui";
+import { Badge, Button, Field, Input, selectClass, Switch, useToast } from "@studio/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { aiText as t } from "../../lib/ai-text";
+import type { TeamAi } from "./team-ai-card";
 
 type Reply = { inUse?: AiProviderId | null; message?: string };
 
@@ -31,31 +32,62 @@ export type AiConnectionPanelProps = {
    * The providers with a stored key; `checkedAt` already formatted in the workspace time zone, `mask` the key with
    * everything but its end hidden, or null when it can no longer be read.
    */
-  connected: { provider: AiProviderId; checkedAt: string; model: string | null; mask: string | null }[];
-  /** False when the member's role lacks "use AI writing help": keys can then only be removed. */
+  connected: {
+    provider: AiProviderId;
+    checkedAt: string;
+    model: string | null;
+    mask: string | null;
+    shared: boolean;
+  }[];
+  /** What they write with while they have no key of their own. */
+  team: TeamAi | null;
+  /** False when the member's role lacks "Use AI writing help": the key is then of no use to them. */
   canUse: boolean;
+  /** False when it lacks "Connect AI providers": keys from before can then only be chosen and removed. */
+  canConnect: boolean;
 };
 
-export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse }: AiConnectionPanelProps) {
+type Act = "connect" | "use" | "remove" | "share" | "unshare";
+const PATHS: Record<Act, string> = {
+  connect: "/api/ai/connection",
+  use: "/api/ai/connection/use",
+  remove: "/api/ai/connection/remove",
+  share: "/api/ai/connection/share",
+  unshare: "/api/ai/connection/share",
+};
+
+export function AiConnectionPanel({
+  csrfToken,
+  startAt,
+  inUse,
+  connected,
+  team,
+  canUse,
+  canConnect,
+}: AiConnectionPanelProps) {
   const router = useRouter();
   const toast = useToast();
   const [provider, setProvider] = useState<AiProviderId>(startAt);
   const [key, setKey] = useState("");
-  const [busy, setBusy] = useState<null | "connect" | "use" | "remove">(null);
+  /** For a key that is about to be connected. A stored one is shared with its switch. */
+  const [share, setShare] = useState(true);
+  const [busy, setBusy] = useState<Act | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const info = AI_PROVIDERS[provider];
   const stored = connected.find((c) => c.provider === provider);
 
-  async function act(kind: "connect" | "use" | "remove") {
+  async function act(kind: Act) {
     setBusy(kind);
     setError(null);
-    const path = {
-      connect: "/api/ai/connection",
-      use: "/api/ai/connection/use",
-      remove: "/api/ai/connection/remove",
+    const body = {
+      connect: { provider, key, ...(stored ? {} : { shared: share }) },
+      use: { provider },
+      remove: { provider },
+      share: { provider, shared: true },
+      unshare: { provider, shared: false },
     }[kind];
-    const result = await post(path, csrfToken, kind === "connect" ? { provider, key } : { provider });
+    const result = await post(PATHS[kind], csrfToken, body);
     setBusy(null);
     if (!result.ok) {
       setError(result.data.message ?? t.noNetwork);
@@ -67,9 +99,13 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
         ? t.connectedToast
         : kind === "use"
           ? t.usingToast(info.name)
-          : next
-            ? t.removedNextToast(info.name, AI_PROVIDERS[next].name)
-            : t.removedToast(info.name);
+          : kind === "share"
+            ? t.sharedToast(info.name)
+            : kind === "unshare"
+              ? t.unsharedToast(info.name)
+              : next
+                ? t.removedNextToast(info.name, AI_PROVIDERS[next].name)
+                : t.removedToast(info.name);
     setKey("");
     toast.show({ title, tone: "success" });
     router.refresh();
@@ -93,6 +129,13 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
     </Button>
   ) : null;
 
+  const use =
+    canUse && stored && provider !== inUse ? (
+      <Button onClick={() => void act("use")} disabled={busy !== null}>
+        {t.use(info.name)}
+      </Button>
+    ) : null;
+
   return (
     <section
       id="ai"
@@ -105,7 +148,9 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
         </h2>
         <Badge tone={stored ? "ok" : "neutral"}>{stored ? t.statusConnected : t.statusNotConnected}</Badge>
       </div>
-      <p className="max-w-[70ch] text-text-2">{t.settingsIntro}</p>
+      <p className="max-w-[70ch] text-text-2">
+        {canConnect ? t.settingsIntro : `${t.keptIntro}${canUse ? ` ${t.keptThenTeam}` : ""}`}
+      </p>
       <div className="grid max-w-[40rem] gap-2">
         <Field id="ai-provider" label={t.providerLabel}>
           <select
@@ -127,12 +172,19 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
         </Field>
         <p className="text-sm text-text-2">
           {inUse ? `${t.inUseNote(AI_PROVIDERS[inUse].name)} ` : ""}
+          {team ? t.teamInstead(AI_PROVIDERS[team.provider].name, team.by) : ""}
           {stored
-            ? `${stored.model ? t.modelNote(stored.model) : t.noModelNote} ${t.checkedAt(stored.checkedAt)}`
+            ? [
+                stored.model ? t.modelNote(stored.model) : t.noModelNote,
+                stored.shared && !stored.model ? t.noModelShared : "",
+                t.checkedAt(stored.checkedAt),
+              ]
+                .filter(Boolean)
+                .join(" ")
             : ""}
         </p>
       </div>
-      {canUse ? (
+      {canConnect ? (
         <form onSubmit={connect} className="grid max-w-[40rem] gap-2" noValidate>
           <Field
             id="ai-key"
@@ -160,15 +212,39 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
           >
             {t.keyPageLink(info.name)}
           </a>
+          <label htmlFor="ai-share" className="flex min-h-7 items-start gap-2.5 py-1 touch:min-h-tap">
+            {stored ? (
+              <Switch
+                id="ai-share"
+                className="mt-0.5"
+                checked={busy === "share" || (stored.shared && busy !== "unshare")}
+                disabled={busy !== null}
+                aria-describedby="ai-share-help"
+                onChange={(e) => void act(e.target.checked ? "share" : "unshare")}
+              />
+            ) : (
+              <input
+                id="ai-share"
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0"
+                checked={share}
+                disabled={busy !== null}
+                aria-describedby="ai-share-help"
+                onChange={(e) => setShare(e.target.checked)}
+              />
+            )}
+            <span className="min-w-0">
+              {t.shareLabel}
+              <span id="ai-share-help" className="block max-w-[60ch] text-xs text-text-2">
+                {t.shareHelp}
+              </span>
+            </span>
+          </label>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" disabled={busy !== null}>
               {busy === "connect" ? t.checking : stored ? t.replace : t.connect}
             </Button>
-            {stored && provider !== inUse ? (
-              <Button onClick={() => void act("use")} disabled={busy !== null}>
-                {t.use(info.name)}
-              </Button>
-            ) : null}
+            {use}
             {remove}
           </div>
         </form>
@@ -179,7 +255,10 @@ export function AiConnectionPanel({ csrfToken, startAt, inUse, connected, canUse
               {error}
             </p>
           ) : null}
-          <div className="flex flex-wrap gap-2">{remove}</div>
+          <div className="flex flex-wrap gap-2">
+            {use}
+            {remove}
+          </div>
         </>
       )}
     </section>

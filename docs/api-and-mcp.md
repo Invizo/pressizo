@@ -374,6 +374,7 @@ Checks the draft against the site's rules and commits it, with its images, to th
 | --- | --- | --- |
 | `id` | string | The ID of the post. |
 | `revision` | string | The revision from the last read. A newer item is not overwritten. |
+| `minorEdit` (optional) | boolean | true: a published post keeps its updated date, as for a typo. Leave out for a change that readers should know of. |
 
 #### `restore_post_version`
 

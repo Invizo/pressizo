@@ -6,7 +6,13 @@ import { createAuthFixture, type AuthFixture } from "../testing/auth-fixture";
 import { SESSION_COOKIE } from "./cookie";
 import { csrfTokenFor } from "./csrf";
 import { MAIL_SUBJECT_EMAIL_CHANGED } from "./messages";
-import { handleCancelEmail, handleConfirmEmail, handleRequestEmail, handleSetName } from "./profile";
+import {
+  handleCancelEmail,
+  handleConfirmEmail,
+  handleRequestEmail,
+  handleSetBio,
+  handleSetName,
+} from "./profile";
 import { createSession, lookupSession } from "./sessions";
 import { requestCode, verifyCode } from "./signin";
 
@@ -86,6 +92,56 @@ describe("own profile", () => {
       const token = await signIn();
       expect((await call(handleSetName, token, { name: "x" }, { "x-csrf-token": "no" })).status).toBe(403);
       expect((await call(handleSetName, "gone", { name: "x" })).status).toBe(401);
+    });
+  });
+
+  describe("bio", () => {
+    it("is saved for the signed-in member only, and logged without its text", async () => {
+      const token = await signIn();
+      const saved = await call(handleSetBio, token, { bio: " Runs the shop.\nWrites about stock. " });
+      expect(saved).toEqual({ status: 200, data: { bio: "Runs the shop. Writes about stock." } });
+      expect((await owner()).bio).toBe("Runs the shop. Writes about stock.");
+      expect((await fx.db.select().from(members)).filter((m) => m.bio !== "")).toHaveLength(1);
+      expect(await lastLog()).toMatchObject({ action: "member.bio_changed", details: {} });
+      expect((await call(handleSetBio, token, { bio: "" })).status).toBe(200);
+      expect((await owner()).bio).toBe("");
+    });
+
+    it("refuses an email address and says why, and a forged or signed-out request", async () => {
+      const token = await signIn();
+      const refusal = await call(handleSetBio, token, { bio: "Write to olive@example.com" });
+      expect([refusal.status, refusal.data.message]).toEqual([
+        400,
+        "Leave the email address out. The bio is shown on public pages.",
+      ]);
+      expect((await call(handleSetBio, token, { bio: "x" }, { "x-csrf-token": "no" })).status).toBe(403);
+      expect((await call(handleSetBio, "gone", { bio: "x" })).status).toBe(401);
+      expect((await owner()).bio).toBe("");
+    });
+  });
+
+  describe("bio", () => {
+    it("is saved for the signed-in member only, and logged without its text", async () => {
+      const token = await signIn();
+      const saved = await call(handleSetBio, token, { bio: " Runs the shop.\nWrites about stock. " });
+      expect(saved).toEqual({ status: 200, data: { bio: "Runs the shop. Writes about stock." } });
+      expect((await owner()).bio).toBe("Runs the shop. Writes about stock.");
+      expect((await fx.db.select().from(members)).filter((m) => m.bio !== "")).toHaveLength(1);
+      expect(await lastLog()).toMatchObject({ action: "member.bio_changed", details: {} });
+      expect((await call(handleSetBio, token, { bio: "" })).status).toBe(200);
+      expect((await owner()).bio).toBe("");
+    });
+
+    it("refuses an email address and says why, and a forged or signed-out request", async () => {
+      const token = await signIn();
+      const refusal = await call(handleSetBio, token, { bio: "Write to olive@example.com" });
+      expect([refusal.status, refusal.data.message]).toEqual([
+        400,
+        "Leave the email address out. The bio is shown on public pages.",
+      ]);
+      expect((await call(handleSetBio, token, { bio: "x" }, { "x-csrf-token": "no" })).status).toBe(403);
+      expect((await call(handleSetBio, "gone", { bio: "x" })).status).toBe(401);
+      expect((await owner()).bio).toBe("");
     });
   });
 

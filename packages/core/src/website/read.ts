@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client";
-import { apps, media, posts, postSites } from "../db/schema";
+import { avatarKey } from "../auth/avatar";
+import { apps, media, members, posts, postSites } from "../db/schema";
 import { extractImages } from "../blog/checks";
 import { dateThere, isOnSite, onSite, slugThere } from "../blog/sites";
 import { blogFileName } from "../media/names";
@@ -8,9 +10,9 @@ import { imageUrl, matchImageUrl, SLUG_PATTERN, type SiteProfile } from "../site
 
 /**
  * The only code that reads posts for websites. Every query names its columns and asks for visible posts of one website, so
- * a draft, a note or a member cannot get into an answer by a mistake further up. The author's name goes out only where a
- * member switched that on. ESLint keeps the routes from reading
- * the database themselves.
+ * a draft, a note or a member cannot get into an answer by a mistake further up. The author's name, bio and picture go out
+ * only where a member switched that on, and the picture only of who wrote a bio for readers. ESLint keeps the routes from
+ * reading the database themselves.
  */
 
 type Read = Pick<Db, "select" | "selectDistinct">;
@@ -21,12 +23,28 @@ const categoryThere = sql<
   string | null
 >`case when ${postSites.id} is null then ${posts.category} else ${postSites.category} end`;
 
-/** Only when this website may have it. A name that is an email address, as of a member without a name, never leaves. */
-const authorThere = (app: string) =>
-  sql<string | null>`case
-    when exists (select 1 from ${apps} where ${apps.slug} = ${app} and ${apps.showAuthors})
-      and ${posts.authorName} not like '%@%'
-    then nullif(trim(${posts.authorName}), '') end`;
+/** A name that is an email address, as of a member without a name, never leaves. */
+const nameIn = (column: AnyPgColumn) =>
+  sql`case when ${column} not like '%@%' then nullif(trim(${column}), '') end`;
+const active = eq(members.status, "active");
+const hasBio = sql`trim(${members.bio}) <> ''`;
+const showsAuthors = (app: string) =>
+  sql`exists (select 1 from ${apps} where ${apps.slug} = ${app} and ${apps.showAuthors})`;
+
+/**
+ * Only when this website may have it. The name is the one of the account now; the copy on the post is for somebody who has
+ * left. Goes with a left join of the members on `byAuthor`.
+ */
+const authorThere = (app: string) => ({
+  author: sql<string | null>`case when ${showsAuthors(app)}
+    then case when ${active} then ${nameIn(members.name)} else ${nameIn(posts.authorName)} end end`,
+  authorBio: sql<string | null>`case when ${showsAuthors(app)} and ${active}
+    then nullif(trim(${members.bio}), '') end`,
+  /** The storage key, which holds the member's ID. Never part of an answer. */
+  authorImage: sql<string | null>`case when ${showsAuthors(app)} and ${active} and ${hasBio}
+    then ${members.image} end`,
+});
+const byAuthor = eq(members.id, posts.authorId);
 
 const inList = {
   id: posts.id,
@@ -37,6 +55,7 @@ const inList = {
   description: posts.description,
   date: sql<string>`${dateThere}::text`,
   updatedAt: posts.updatedAt,
+  contentUpdatedAt: posts.contentUpdatedAt,
   cover: posts.cover,
   coverAlt: posts.coverAlt,
   category: categoryThere,
@@ -59,9 +78,10 @@ export function readVisiblePosts(
   category: string | null = null,
 ) {
   return db
-    .select({ ...inList, author: authorThere(app) })
+    .select({ ...inList, ...authorThere(app) })
     .from(posts)
     .leftJoin(postSites, onSite(app))
+    .leftJoin(members, byAuthor)
     .where(
       and(
         visible(app),
@@ -91,9 +111,10 @@ export function readVisibleCategories(db: Read, app: string): Promise<{ name: st
 export async function readVisiblePost(db: Read, app: string, slug: string) {
   if (!SLUG_PATTERN.test(slug)) return null;
   const [row] = await db
-    .select({ ...inList, author: authorThere(app), body: posts.body })
+    .select({ ...inList, ...authorThere(app), body: posts.body })
     .from(posts)
     .leftJoin(postSites, onSite(app))
+    .leftJoin(members, byAuthor)
     .where(and(visible(app), eq(slugThere, slug)))
     .orderBy(sql`${posts.appSlug} = ${app} desc`)
     .limit(1);
@@ -172,7 +193,13 @@ export async function picturesOf(
   );
 }
 
-export type StoredPicture = { file: string; storageKey: string; mimeType: string; sizeBytes: number };
+export type StoredPicture = {
+  file: string;
+  storageKey: string;
+  mimeType: string;
+  /** Null for the picture of an author, whose size is not kept. */
+  sizeBytes: number | null;
+};
 
 /** A picture by its name, but only while a visible post of the app shows it. */
 export async function readVisiblePicture(
@@ -209,4 +236,28 @@ export async function readVisiblePicture(
     .where(and(visible(app), or(...shownBy)))
     .limit(1);
   return used ? { file, storageKey: row.storageKey, mimeType: row.mimeType, sizeBytes: row.sizeBytes } : null;
+}
+
+const AUTHOR_FILE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.webp$/;
+
+/** The picture of a member by its own name, but only while a visible post of the app is by them and may say so. */
+export async function readAuthorPicture(db: Read, app: string, file: string): Promise<StoredPicture | null> {
+  const name = AUTHOR_FILE.exec(file)?.[1];
+  if (!name || !SLUG_PATTERN.test(app)) return null;
+  const [row] = await db
+    .selectDistinct({ id: members.id })
+    .from(posts)
+    .leftJoin(postSites, onSite(app))
+    .innerJoin(members, byAuthor)
+    .where(
+      and(
+        visible(app),
+        isNotNull(authorThere(app).author),
+        active,
+        hasBio,
+        eq(members.image, sql`'avatars/' || ${members.id}::text || '/' || ${file}::text`),
+      ),
+    )
+    .limit(1);
+  return row ? { file, storageKey: avatarKey(row.id, name), mimeType: "image/webp", sizeBytes: null } : null;
 }

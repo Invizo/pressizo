@@ -48,6 +48,8 @@ const NO_PERMISSION_NEEDED: Record<string, string> = {
     "website key: the categories that visible posts of its app have",
   "app/api/content/v1/[app]/images/[file]/route.ts":
     "public: only pictures that a visible post shows, for the browsers of a website's visitors",
+  "app/api/content/v1/[app]/authors/[file]/route.ts":
+    "public: only the picture of who wrote a visible post and a bio, where the website may name authors",
   "app/api/content/v1/openapi.json/route.ts":
     "public: the description of that API, without data of this Studio",
   "app/api/content/v1/[...path]/route.ts": "public: 404 for every other address of that API",
@@ -59,6 +61,7 @@ const NO_PERMISSION_NEEDED: Record<string, string> = {
     "self-service: removes the caller's own stored AI key; needs no permission so a person who lost AI writing help can still delete it",
   "app/api/account/theme/route.ts": "self-service: the caller's own theme",
   "app/api/account/profile/route.ts": "self-service: the caller's own name",
+  "app/api/account/bio/route.ts": "self-service: what the caller says about themselves",
   "app/api/account/picture/route.ts": "self-service: the caller's own picture",
   "app/api/account/picture/remove/route.ts": "self-service: the caller's own picture",
   "app/api/account/password/route.ts":

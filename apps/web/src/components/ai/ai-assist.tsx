@@ -179,14 +179,14 @@ export function AiAssist({
           onClose={close}
         />
       ) : (
-        <NotConnected onClose={close} />
+        <NotConnected mayConnect={ai.mayConnect} onClose={close} />
       )}
     </div>
   );
 }
 
-/** Shown instead of a chat while the member has no key of their own. */
-export function NotConnected({ onClose }: { onClose: () => void }) {
+/** Shown instead of a chat while there is no key to write with: where to connect one, or whom to ask. */
+export function NotConnected({ mayConnect, onClose }: { mayConnect: boolean; onClose: () => void }) {
   return (
     <section
       aria-labelledby="ai-not-connected"
@@ -194,16 +194,18 @@ export function NotConnected({ onClose }: { onClose: () => void }) {
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <h3 id="ai-not-connected" className="text-sm font-strong">
-        {t.notConnectedHeading}
+        {mayConnect ? t.notConnectedHeading : t.askHeading}
       </h3>
-      <p className="text-sm text-text-2">{t.notConnectedBody}</p>
+      <p className="text-sm text-text-2">{mayConnect ? t.notConnectedBody : t.askBody}</p>
       <div className="flex flex-wrap gap-2">
-        <a
-          className="inline-flex min-h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-on-primary touch:min-h-tap"
-          href="/settings#ai"
-        >
-          {t.notConnectedAction}
-        </a>
+        {mayConnect ? (
+          <a
+            className="inline-flex min-h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-on-primary touch:min-h-tap"
+            href="/settings#ai"
+          >
+            {t.notConnectedAction}
+          </a>
+        ) : null}
         <Button onClick={onClose}>{t.cancel}</Button>
       </div>
     </section>

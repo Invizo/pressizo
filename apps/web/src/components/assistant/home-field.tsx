@@ -22,11 +22,13 @@ export function HomeAssistant() {
       >
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="font-display text-md font-strong">{t.homeLabel}</h2>
-          <p className="max-w-[65ch] text-sm text-text-2">{t.noKeyBody}</p>
+          <p className="max-w-[65ch] text-sm text-text-2">{ai.mayConnect ? t.noKeyBody : t.askBody}</p>
         </div>
-        <Link href="/settings#ai" className={buttonClasses()}>
-          {t.noKeyAction}
-        </Link>
+        {ai.mayConnect ? (
+          <Link href="/settings#ai" className={buttonClasses()}>
+            {t.noKeyAction}
+          </Link>
+        ) : null}
       </section>
     );
   return (

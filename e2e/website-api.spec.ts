@@ -304,3 +304,45 @@ for (const theme of THEMES)
     await expect(page.getByText("Too many requests").first()).toBeVisible();
     await check("home");
   });
+
+test("a published post says when it was updated, but not for a minor edit", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const id = await addPost();
+  await withDb((sql) => sql`update posts set status = 'visible', date = '2026-01-10' where id = ${id}`);
+  const key = await makeKey(page, "Paper Boat website");
+  const website = await playwright.request.newContext({
+    baseURL: baseURL!,
+    storageState: { cookies: [], origins: [] },
+  });
+  // The first save takes the link from the title; from then on a published post keeps it.
+  const post = async () =>
+    ((await (await reader(website, key)("/posts/first-posts")).json()) as { post: Record<string, unknown> })
+      .post;
+  const change = async (title: string, minor: boolean) => {
+    await page.goto(`/posts/${id}`);
+    await page.waitForLoadState("networkidle");
+    await page.locator("#post-title:visible").fill(title);
+    const option = page.getByRole("checkbox", { name: "Minor edit, don't change the date" });
+    if (minor) await option.check();
+    await shot(page, `minor-edit-${minor}`);
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await fits(page)).toBe(true);
+    // "Saved" also stands there after an autosave, so the answer to the button is waited for.
+    const saved = page.waitForResponse((r) => r.url().endsWith(`/api/posts/${id}/save`));
+    await page.getByRole("button", { name: "Save post" }).click();
+    expect((await saved).ok()).toBe(true);
+    await expect(option).not.toBeChecked();
+  };
+
+  await change("First posts", true);
+  expect(await post()).toMatchObject({ title: "First posts", date: "2026-01-10", updatedOn: null });
+  await change("First post, now longer", false);
+  const now = await post();
+  expect(now).toMatchObject({ title: "First post, now longer", date: "2026-01-10" });
+  expect(now.updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await website.dispose();
+});

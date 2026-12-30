@@ -63,6 +63,7 @@ export const LABELS: Record<string, string> = {
   kind: "Kind",
   link: "Link",
   locked: "Locked",
+  minorEdit: "Minor edit, the date stays",
   name: "Name",
   nextFreeSlot: "Time",
   note: "Note",
@@ -89,7 +90,7 @@ export const LABELS: Record<string, string> = {
   writingSkillId: "Writing skill",
 };
 /** Said as "Yes" and "No"; the other switches are "On" and "Off". */
-const YES_OR_NO = new Set(["locked", "pinned", "settled", "share", ...STUDIO_YES_OR_NO]);
+const YES_OR_NO = new Set(["locked", "minorEdit", "pinned", "settled", "share", ...STUDIO_YES_OR_NO]);
 const labelOf = (field: string) => LABELS[field] ?? field;
 
 const accountName = (a: Data) => `${a.name as string} (${NETWORK_NAMES[a.network as NetworkId]})`;

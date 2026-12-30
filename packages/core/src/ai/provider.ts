@@ -38,6 +38,21 @@ export const AI_ERROR_MESSAGES: Record<AiErrorKind, (provider: string) => string
   empty: (p) => `${p} sent back no text. Your text is unchanged. Try again.`,
 };
 
+/** The same for somebody who writes with the team's key, where the words above would send them to a key they do not have. */
+const AI_TEAM_MESSAGES: Partial<Record<AiErrorKind, (provider: string) => string>> = {
+  invalid_key: (p) =>
+    `${p} did not accept the key of the team. Ask an Owner to check it on the Settings page.`,
+  no_credit: (p) =>
+    `The team's ${p} account has no credit left or has reached its spending limit. Tell an Owner.`,
+  not_allowed: (p) => `${p} does not allow this for the key of the team. Tell an Owner.`,
+  model_unavailable: (p) =>
+    `The model chosen for ${p} does not exist there or is not available for the key of the team. Ask an Owner to choose another one.`,
+};
+
+/** What a person reads when a call with this key failed. `own` are the caller's words where the general ones do not fit. */
+export const failureText = (kind: AiErrorKind, provider: string, team: boolean, own?: string): string =>
+  (team ? AI_TEAM_MESSAGES[kind]?.(provider) : undefined) ?? own ?? AI_ERROR_MESSAGES[kind](provider);
+
 /** What a person reads when their key could not be saved, where the words above would not fit. */
 export const AI_KEY_MESSAGES: Partial<Record<AiErrorKind, (provider: string) => string>> = {
   invalid_key: (p) => `The key was not accepted. Check that it is complete, still active and made for ${p}.`,
@@ -53,7 +68,7 @@ export const AI_IMAGE_MESSAGES: Partial<Record<AiErrorKind, (provider: string) =
     `${p} did not send a picture in time. It may still charge for it. Try again, or ask an Owner to pick a faster picture model.`,
   unreachable: (p) => `${p} could not be reached or is not working at the moment. Try again.`,
   model_unavailable: (p) =>
-    `The picture model chosen for ${p} does not exist there or is not available for your key. Ask an Owner to pick another one.`,
+    `The picture model chosen for ${p} does not exist there or is not available for this key. Ask an Owner to pick another one.`,
   rejected: (p) =>
     `${p} refused to make this picture. Describe it in other words. If that does not help, ask an Owner to pick another picture model.`,
   empty: (p) => `${p} sent back no picture the Studio can use. Try again.`,

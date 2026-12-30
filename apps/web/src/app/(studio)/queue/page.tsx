@@ -57,6 +57,7 @@ export default async function QueuePage() {
     handle: g.account.handle,
     status: g.account.status,
     paused: g.account.queuePaused,
+    manageable: g.account.manageable,
     slots: g.slots,
     ownSlots: g.account.slots !== null && g.account.slots.length > 0,
     items: g.items.map((i) => ({

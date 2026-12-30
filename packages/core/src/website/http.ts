@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
+import { AVATAR_SIZE, avatarFile } from "../auth/avatar";
 import { hmac, safeEqual } from "../auth/hash";
 import { FIELD_LIMITS } from "../blog/limits";
 import { renderForWebsite } from "../blog/markdown";
+import { dayIn } from "../schedule/slots";
 import { getSiteProfile } from "../site/store";
+import { readTimeZone } from "../workspace/time-zone";
 import {
   notFound,
   refusal,
@@ -14,6 +17,7 @@ import {
 } from "./guard";
 import {
   picturesOf,
+  readAuthorPicture,
   readVisibleCategories,
   readVisiblePicture,
   readVisiblePost,
@@ -21,6 +25,7 @@ import {
   type ListedPost,
   type Place,
   type PostPicture,
+  type StoredPicture,
 } from "./read";
 
 /** What a website asks for, answered. The routes under /api/content/v1 only call these. */
@@ -30,6 +35,8 @@ export const MOST_ON_A_PAGE = 100;
 /** How long a browser may take for one picture before the rest is dropped. */
 const SENDING_MS = 30_000;
 const DAY_SECONDS = 86_400;
+/** What the picture of an author takes at most while it is sent: a small WebP. */
+const AUTHOR_PICTURE_BYTES = 256 * 1024;
 
 export const LIMIT_MESSAGE = `"limit" has to be a whole number from 1 to ${MOST_ON_A_PAGE}.`;
 const CATEGORY_MESSAGE = `"category" has to be the "category" of a post: 1 to ${FIELD_LIMITS.tag} characters on one line.`;
@@ -67,10 +74,42 @@ function readCursor(secret: string, app: string, value: string): Place | null {
   return rest.length === 0 && safeEqual(tag, cursorTag(secret, app, `${date}|${id}`)) ? { date, id } : null;
 }
 
+const apiAddress = (deps: WebsiteDeps, app: string) =>
+  `${deps.appUrl.replace(/\/+$/, "")}/api/content/v1/${app}`;
 const pictureAddress = (deps: WebsiteDeps, app: string, file: string) =>
-  `${deps.appUrl.replace(/\/+$/, "")}/api/content/v1/${app}/images/${file}`;
+  `${apiAddress(deps, app)}/images/${file}`;
 
-function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: ReadonlyMap<string, PostPicture>) {
+/** The day of the update as the team counts days. Null when there is none to show beside the post's own date. */
+function updatedOn({ contentUpdatedAt, date }: ListedPost, zone: string): string | null {
+  const day = contentUpdatedAt && dayIn(contentUpdatedAt, zone);
+  return day && day > date ? day : null;
+}
+
+/** Without a name there is nobody to say something about. */
+function authorOf(deps: WebsiteDeps, app: string, { author, authorBio, authorImage }: ListedPost) {
+  if (!author) return { author: null, authorBio: null, authorPicture: null };
+  return {
+    author,
+    authorBio,
+    authorPicture: authorImage
+      ? {
+          url: `${apiAddress(deps, app)}/authors/${avatarFile(authorImage)}.webp`,
+          width: AVATAR_SIZE,
+          height: AVATAR_SIZE,
+        }
+      : null,
+  };
+}
+
+const zoneOf = async (deps: WebsiteDeps) => (await readTimeZone(deps.db, deps.startZone)).zone;
+
+function listed(
+  deps: WebsiteDeps,
+  app: string,
+  row: ListedPost,
+  pictures: ReadonlyMap<string, PostPicture>,
+  zone: string,
+) {
   const cover = row.cover ? pictures.get(row.cover.trim()) : undefined;
   return {
     id: row.id,
@@ -78,6 +117,7 @@ function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: Reado
     title: row.title,
     description: row.description,
     date: row.date,
+    updatedOn: updatedOn(row, zone),
     updatedAt: row.updatedAt.toISOString(),
     cover: cover
       ? {
@@ -87,7 +127,7 @@ function listed(deps: WebsiteDeps, app: string, row: ListedPost, pictures: Reado
           height: cover.height,
         }
       : null,
-    author: row.author,
+    ...authorOf(deps, app, row),
     category: row.category,
     tags: row.tags,
     seoTitle: row.seoTitle,
@@ -124,8 +164,9 @@ export function answerPosts(deps: WebsiteDeps, request: Request, app: string): P
     const rows = await readVisiblePosts(deps.db, app, limit, after, category);
     const page = rows.slice(0, limit);
     const pictures = await picturesOf(deps.db, await getSiteProfile(deps.db), page);
+    const zone = await zoneOf(deps);
     return marked(request, {
-      posts: page.map((row) => listed(deps, app, row, pictures)),
+      posts: page.map((row) => listed(deps, app, row, pictures, zone)),
       nextCursor: rows.length > limit ? cursorFor(deps.secret, app, page.at(-1)!) : null,
     });
   });
@@ -157,7 +198,10 @@ export function answerPost(
         { src: pictureAddress(deps, app, p.file), width: p.width, height: p.height },
       ]),
     );
-    const post = { ...listed(deps, app, row, pictures), markdown: withAddresses(row.body, addresses) };
+    const post = {
+      ...listed(deps, app, row, pictures, await zoneOf(deps)),
+      markdown: withAddresses(row.body, addresses),
+    };
     const etag = tagOf(`${HTML_VERSION}${JSON.stringify(post)}`);
     if (hasIt(request, etag)) return sameAsBefore(keyed(etag));
     const html = renderForWebsite(row.body, addresses);
@@ -179,8 +223,28 @@ export function answerPicture(
   app: string,
   file: string,
 ): Promise<Response> {
+  return sendPicture(deps, request, async () =>
+    readVisiblePicture(deps.db, await getSiteProfile(deps.db), app, file),
+  );
+}
+
+/** The picture of who wrote a visible post, for a website that may name them. */
+export function answerAuthorPicture(
+  deps: WebsiteDeps,
+  request: Request,
+  app: string,
+  file: string,
+): Promise<Response> {
+  return sendPicture(deps, request, () => readAuthorPicture(deps.db, app, file));
+}
+
+function sendPicture(
+  deps: WebsiteDeps,
+  request: Request,
+  find: () => Promise<StoredPicture | null>,
+): Promise<Response> {
   return withoutKey(deps, request, async (signal, network) => {
-    const picture = await readVisiblePicture(deps.db, await getSiteProfile(deps.db), app, file);
+    const picture = await find();
     if (!picture) return notFound();
     // The name holds the file's ID, and a file never changes.
     const etag = `"${picture.file}"`;
@@ -189,11 +253,11 @@ export function answerPicture(
     const about = {
       ...headers,
       "content-type": picture.mimeType,
-      "content-length": String(picture.sizeBytes),
+      ...(picture.sizeBytes === null ? {} : { "content-length": String(picture.sizeBytes) }),
       "x-content-type-options": "nosniff",
     };
     if (request.method === "HEAD") return new Response(null, { headers: about });
-    const release = deps.state.sending.take(picture.sizeBytes, network);
+    const release = deps.state.sending.take(picture.sizeBytes ?? AUTHOR_PICTURE_BYTES, network);
     if (!release) return unavailable("busy", WEBSITE_MESSAGES.busy, 2);
     try {
       const bytes = await deps.store.get(picture.storageKey, signal);

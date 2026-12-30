@@ -26,6 +26,7 @@ const PUBLIC_ONLY_SOMETIMES = [
   "undelete_post", // a version that was visible
   "queue_social_post", // waits for a person's approval without it
   "move_post_to_app", // a post that is on the site
+  "set_my_bio", // a website that shows authors
 ];
 
 /** What is missing or wrong in an operation, in words. An operation is ready when this is empty. */

@@ -1,6 +1,6 @@
 import { jsonResponse } from "../auth/http";
 import { AI_PROVIDERS, type AiProviderId } from "./catalogue";
-import type { KeyRead } from "./connection";
+import type { UsableKey } from "./connection";
 import type { AiError, AiErrorKind } from "./provider";
 
 /** The answers of the routes that call a provider for a person (suggest.ts, cover.ts). Never cached. */
@@ -22,17 +22,27 @@ const STATUS: Record<AiErrorKind, number> = {
 export const refused = (status: number, error: string, message: string): Response =>
   jsonResponse(status, { error, message }, NO_STORE);
 
-/** The person has no key for this provider, or it cannot be opened any more. */
-export function keyRefusal(provider: AiProviderId, code: Extract<KeyRead, { ok: false }>["code"]): Response {
+/** Why there is no key to work with, and who can change that. */
+export function noKeyText(
+  provider: AiProviderId,
+  { code, team }: Pick<Extract<UsableKey, { ok: false }>, "code" | "team">,
+  mayConnect: boolean,
+): string {
   const { name } = AI_PROVIDERS[provider];
-  return refused(
-    409,
-    code,
-    code === "not_connected"
-      ? `Connect your own key for ${name} on the Settings page first.`
-      : `Your stored key for ${name} could not be read. Connect it again on the Settings page.`,
-  );
+  if (code === "unreadable")
+    return team
+      ? `The key of the team for ${name} could not be read. Ask an Owner to connect it again on the Settings page.`
+      : `Your stored key for ${name} could not be read. Connect it again on the Settings page.`;
+  return mayConnect
+    ? `Connect a key for ${name} on the Settings page first.`
+    : `${name} is not connected for your team. Ask an Owner to connect it on the Settings page.`;
 }
+
+export const keyRefusal = (
+  provider: AiProviderId,
+  key: Extract<UsableKey, { ok: false }>,
+  mayConnect: boolean,
+): Response => refused(409, key.code, noKeyText(provider, key, mayConnect));
 
 /** What a failed call comes to, in the error's own words unless the caller has better ones. */
 export function failedCall(error: AiError, message = error.message): Response {

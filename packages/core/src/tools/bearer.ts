@@ -45,6 +45,7 @@ const NEVER: readonly Permission[] = [
   "workspace.github",
   "workspace.tools",
   "ai.use",
+  "ai.connect",
 ];
 /** Only with the publish scope, and only while the workspace allows publishing. */
 const PUBLISHING: readonly Permission[] = ["blog.publish", "social.schedule", "social.approve"];

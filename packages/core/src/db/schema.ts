@@ -60,6 +60,8 @@ export const members = pgTable(
     name: text("name").notNull().default(""),
     /** Storage key of the profile picture, or null for initials. */
     image: text("image"),
+    /** What the member says about themselves as an author. Websites with Author names on show it, with the picture. */
+    bio: text("bio").notNull().default(""),
     /** null only for a registration that waits, or was declined. */
     roleId: uuid("role_id").references(() => roles.id),
     /** null means all apps; otherwise the app slugs this member may work on. */
@@ -363,6 +365,8 @@ export const posts = pgTable(
     draftBody: text("draft_body"),
     draftFields: jsonb("draft_fields"),
     autosavedAt: at("autosaved_at"),
+    /** When readers of the published post last got something new (blog/updated.ts); null before the first time. */
+    contentUpdatedAt: at("content_updated_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: at("deleted_at"),
@@ -1126,7 +1130,7 @@ export const connectionCredentials = pgTable("connection_credentials", {
   updatedAt: updatedAt(),
 });
 
-/** One person's own key for one AI provider, sealed. Never shared, never returned to a browser. */
+/** One person's own key for one AI provider, sealed. Never returned to a browser. */
 export const aiKeys = pgTable(
   "ai_keys",
   {
@@ -1141,6 +1145,8 @@ export const aiKeys = pgTable(
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
     /** When the person last connected or picked this provider. The newest one is in use. */
     chosenAt: timestamp("chosen_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The team writes with it too, as long as its person may share one (ai/connection.ts). */
+    shared: boolean("shared").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

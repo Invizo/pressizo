@@ -4,7 +4,7 @@ import { guardRequest } from "../../../../lib/guard";
 
 export const dynamic = "force-dynamic";
 
-/** The models the signed-in member's own key can use, for the model menu in the editors. */
+/** The models the signed-in member can choose from, for the model menu in the editors. */
 export async function GET(request: Request): Promise<Response> {
   const guard = await guardRequest(request, "ai.use");
   if (!guard.ok) return guard.response;

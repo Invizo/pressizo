@@ -50,7 +50,7 @@ it("updates a Studio that is in use: OpenAI keys and the chosen model keep worki
   try {
     expect(await ownKeys(handle, owner)).toEqual({
       inUse: "openai",
-      connected: [{ provider: "openai", checkedAt: checked, model: "mock-model" }],
+      connected: [{ provider: "openai", checkedAt: checked, model: "mock-model", shared: true }],
     });
     expect(await readKey({ db: handle.db, box }, owner, "openai")).toEqual({
       ok: true,

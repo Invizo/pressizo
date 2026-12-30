@@ -148,7 +148,8 @@ export const integrationsText = {
   appBlogHelp: "Write and publish posts for this app.",
   appSocialHelp: "Post and schedule on its connected accounts.",
   appAuthors: "Author names",
-  appAuthorsHelp: "Tell the website who wrote each post.",
+  appAuthorsHelp:
+    "Tell the website who wrote each post: the name, and the text and picture from the author's Settings.",
   appsEmptySwitches: "Each one then gets three switches:",
   appGone: "No longer on the site",
   appSwitchedOn: (name: string, what: string) =>

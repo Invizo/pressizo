@@ -7,9 +7,9 @@ import { readJsonBodyLarge } from "./body";
 import { consume, LIMITS, rateLimitedResponse } from "../rate-limit/limiter";
 import { logger } from "../logging/logger";
 import { AI_PROVIDER_IDS, AI_PROVIDERS, isModelId } from "./catalogue";
-import { fixedModel, ownKeys, readKey, type AiDeps } from "./connection";
+import { mayConnectAi, modelFor, usableKey, type AiDeps } from "./connection";
 import { AI_ACTIONS, AI_LIMITS, composeRequest, PLAN_ACTIONS } from "./instructions";
-import { AiError } from "./provider";
+import { AiError, failureText } from "./provider";
 import { failedCall, keyRefusal, NO_STORE, refused } from "./replies";
 
 const bodySchema = z.object({
@@ -54,7 +54,7 @@ const INVALID: Record<string, string> = {
 
 /**
  * POST /api/ai/suggest, after the route's guard. Reads the action, the person's instruction and the text from
- * the request; adds only the fixed instruction; calls the provider with the signed-in member's own key.
+ * the request; adds only the fixed instruction; calls the provider with the signed-in member's own key, or the team's.
  * Nothing about the text is logged: only the action, the provider, the sizes and the outcome.
  * With `stream` the answer is one JSON object per line: `{text}` for each piece, then `{done}` or `{error, message}`.
  */
@@ -88,15 +88,20 @@ export async function handleSuggest(
   if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
 
   const { name } = AI_PROVIDERS[input.provider];
-  const chosenModel = async () =>
-    (await ownKeys(deps, session.member.id)).connected.find((c) => c.provider === input.provider)?.model;
-  const key = await readKey(deps, session.member.id, input.provider);
-  if (!key.ok) return keyRefusal(input.provider, key.code);
+  const key = await usableKey(deps, session.member.id, input.provider);
+  if (!key.ok) return keyRefusal(input.provider, key, mayConnectAi(session));
 
-  const model = fixedModel(deps, input.provider) ?? input.model ?? (await chosenModel());
+  const model = modelFor(deps, input.provider, key, input.model);
   if (!model) {
-    return refused(409, "no_model", `Choose a model for ${name} in the model menu first.`);
+    return refused(
+      409,
+      "no_model",
+      key.team
+        ? `No model has been chosen for ${name} yet. Ask the person who connected it for the team to choose one.`
+        : `Choose a model for ${name} in the model menu first.`,
+    );
   }
+  const said = (error: AiError) => failureText(error.kind, name, key.team);
 
   const sent = composeRequest(input);
   const base = {
@@ -109,7 +114,8 @@ export async function handleSuggest(
   };
   const call = { credential: key.key, model, instruction: sent.instruction, messages: sent.messages };
   const provider = deps.providers[input.provider];
-  if (input.stream) return streamed((signal) => provider.stream({ ...call, signal }), request.signal, base);
+  if (input.stream)
+    return streamed((signal) => provider.stream({ ...call, signal }), request.signal, base, said);
   try {
     const suggestion = await provider.complete(call);
     logger().info({ ...base, ok: true, resultChars: suggestion.length }, "ai suggestion made");
@@ -117,7 +123,7 @@ export async function handleSuggest(
   } catch (error) {
     if (!(error instanceof AiError)) throw error;
     logger().warn({ ...base, ok: false, kind: error.kind }, "ai suggestion failed");
-    return failedCall(error);
+    return failedCall(error, said(error));
   }
 }
 
@@ -129,6 +135,7 @@ function streamed(
   start: (signal: AbortSignal) => AsyncIterable<string>,
   left: AbortSignal,
   base: Record<string, unknown>,
+  said: (error: AiError) => string,
 ): Response {
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, left]);
@@ -153,7 +160,7 @@ function streamed(
           const known = error instanceof AiError ? error : null;
           line({
             error: known?.kind ?? "failed",
-            message: known?.message ?? "Something went wrong. Try again.",
+            message: known ? said(known) : "Something went wrong. Try again.",
           });
           const entry = { ...base, ok: false, resultChars };
           if (known) logger().warn({ ...entry, kind: known.kind }, "ai suggestion failed");

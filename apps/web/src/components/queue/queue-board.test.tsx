@@ -35,6 +35,7 @@ const group = (over: Partial<BoardGroup>): BoardGroup => ({
   handle: null,
   status: "connected",
   paused: false,
+  manageable: true,
   slots: ["09:00"],
   ownSlots: false,
   items: [],
@@ -56,6 +57,15 @@ describe("two accounts on one network", () => {
     show(true, [group({}), group({ id: "a2", name: "Example Blog" })]);
     await userEvent.click(screen.getByRole("button", { name: "Pause queue: Example Blog on Facebook" }));
     expect(await screen.findByText("Example Blog on Facebook is paused.")).toBeTruthy();
+  });
+});
+
+describe("an account of the whole company", () => {
+  it("shows its queue without the buttons to a member who works on some apps", () => {
+    show(true, [group({ manageable: false })]);
+    expect(screen.getByRole("heading", { name: /Example Shop/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause queue/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(t.changeTimes) })).toBeNull();
   });
 });
 

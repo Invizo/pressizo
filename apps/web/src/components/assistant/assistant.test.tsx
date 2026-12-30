@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { suggestionsFor } from "../../lib/assistant-text";
+import { assistantText as t, suggestionsFor } from "../../lib/assistant-text";
 import { onHandIn } from "../../lib/hand-in";
 import { AssistantField, AssistantPlace, AssistantProvider } from "./assistant";
 import { kindsOf } from "./change-card";
@@ -80,7 +80,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const USE: AiUse = { connected: ["openai"], provider: "openai", model: "a-model" };
+const USE: AiUse = {
+  connected: ["openai"],
+  provider: "openai",
+  model: "a-model",
+  team: false,
+  mayConnect: true,
+};
+const NOBODY: AiUse = { connected: [], provider: null, model: null, team: false, mayConnect: false };
 function show(use: AiUse | null = USE, canUpload = true) {
   return render(
     <TooltipProvider>
@@ -359,5 +366,27 @@ describe("the parts of the assistant", () => {
       "What needs my attention?",
       "Write a blog post about...",
     ]);
+  });
+});
+
+describe("whose AI provider it is", () => {
+  it("asks an Owner when nothing is connected and the role connects nothing", async () => {
+    const openPanel = () => user.click(document.querySelector("[data-assistant-open]")!);
+    show(NOBODY);
+    await openPanel();
+    expect(screen.getByText(t.askBody)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: t.noKeyAction })).toBeNull();
+    cleanup();
+    sessionStorage.clear();
+    show({ ...NOBODY, mayConnect: true });
+    await openPanel();
+    expect(screen.getByRole("link", { name: t.noKeyAction }).getAttribute("href")).toBe("/settings#ai");
+  });
+
+  it("names the model of the team and offers no other", async () => {
+    show({ ...USE, team: true, mayConnect: false });
+    await begin();
+    expect(screen.getByTestId("team-model").textContent).toContain("a-model");
+    expect(screen.queryByRole("button", { name: /^Model: / })).toBeNull();
   });
 });

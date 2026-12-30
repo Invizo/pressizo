@@ -17,7 +17,7 @@ import {
   linkApps,
   setLinks,
   validateLinks,
-  visibleTo,
+  linkedTo,
   type AccountView,
   type Failure,
   type LinkInput,
@@ -233,7 +233,7 @@ export async function getPending(
         const slugs = links.filter((l) => l.accountId === e.id).map((l) => l.appSlug);
         return [
           e.externalId,
-          visibleTo(scope, slugs)
+          linkedTo(scope, slugs)
             ? {
                 apps: scope === null ? slugs : slugs.filter((x) => scope.includes(x)),
                 company: scope === null && e.company,
@@ -320,7 +320,7 @@ export async function confirmPending(
       const current = (
         await deps.db.select().from(socialAccountApps).where(eq(socialAccountApps.accountId, existing.id))
       ).map((l) => l.appSlug);
-      if (!visibleTo(scope, current)) return fail(403, "no_access", ACCOUNT_MESSAGES.noAccess);
+      if (!linkedTo(scope, current)) return fail(403, "no_access", ACCOUNT_MESSAGES.noAccess);
     }
     ready.push({ target, links, existing });
   }

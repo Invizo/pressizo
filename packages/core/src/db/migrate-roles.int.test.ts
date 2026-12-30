@@ -46,7 +46,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       .permissions;
 
   // From further down: Owner and Admin get workspace.tools (0016), they and Editor blog.categories (0029), 0034 brings
-  // the docs and 0040 the tasks.
+  // the docs, 0040 the tasks and 0042 ai.connect for Owner and Admin.
   it("keeps the edits already made to each role and adds only the two permissions", async () => {
     expect(await permissionsOf("Editor")).toEqual([
       "blog.view",
@@ -80,6 +80,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "marketing.docs",
       "marketing.manage",
       "marketing.tasks",
+      "ai.connect",
     ]);
     expect(await permissionsOf("Owner")).toEqual([
       "blog.view",
@@ -91,6 +92,7 @@ describe("migration 0006: role scope and the two new permissions", () => {
       "marketing.docs",
       "marketing.manage",
       "marketing.tasks",
+      "ai.connect",
     ]);
   });
 
@@ -233,6 +235,38 @@ describe("migration 0040: tasks", () => {
     const hides = await temp.sql<{ calendar_hides: string[] }[]>`
       select calendar_hides from members order by email`;
     expect(hides.map((m) => m.calendar_hides)).toEqual([["rows", "tasks"], ["tasks"], ["tasks"]]);
+  });
+});
+
+/** Migration 0042 on a Studio in use, where several people have connected a key of their own. */
+describe("migration 0042: the AI provider of the team", () => {
+  let temp: TempDatabase;
+  beforeAll(async () => {
+    temp = await createTempDatabase();
+    await migrateUpTo(temp, 42);
+    await temp.sql.unsafe(`
+      insert into roles (built_in_key, name, permissions) values
+        ('owner', 'Owner', '{ai.use}'), ('admin', 'Admin', '{ai.use}'), ('editor', 'Editor', '{ai.use}')`);
+    await temp.sql.unsafe(`insert into roles (name, permissions) values ('Made by hand', '{ai.use}')`);
+    await temp.sql.unsafe(`
+      insert into members (email, role_id, status)
+      select v.email, r.id, v.status::member_status from roles r join (values
+        ('owner@example.com', 'Owner', 'active'), ('left@example.com', 'Owner', 'suspended'),
+        ('admin@example.com', 'Admin', 'active'), ('editor@example.com', 'Editor', 'active')
+      ) as v (email, role, status) on v.role = r.name`);
+    await temp.sql.unsafe(`
+      insert into ai_keys (member_id, provider, credential_enc, checked_at) select id, 'openai', 'sealed', now() from members`);
+    await runMigrations(temp.url);
+  });
+  afterAll(async () => temp?.drop());
+
+  it("lets Owner and Admin connect providers, and shares the keys of active Owners only", async () => {
+    const holders = await temp.sql<{ name: string }[]>`
+      select name from roles where 'ai.connect' = any(permissions) order by name`;
+    expect(holders.map((r) => r.name)).toEqual(["Admin", "Owner"]);
+    const shared = await temp.sql<{ email: string }[]>`
+      select email from ai_keys join members on members.id = member_id where shared`;
+    expect(shared.map((r) => r.email)).toEqual(["owner@example.com"]);
   });
 });
 

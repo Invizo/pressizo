@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { record } from "@studio/core/activity/record";
+import { updatedDate } from "@studio/core/blog/updated";
 import { apps, postRevisions, posts, settings } from "@studio/core/db/schema";
 import { postFolder, SLUG_PATTERN, type SiteProfile } from "@studio/core/site/profile";
 import { GithubError, type DirEntry, type GithubApi } from "./api";
@@ -177,9 +178,14 @@ async function importOne(
   } else {
     // A draft file never demotes a post waiting for review or a schedule; a published file always shows as visible.
     const keep = !p.draft ? false : ["in_review", "scheduled", "failed"].includes(existing.status);
+    const status = keep ? existing.status : p.draft ? "hidden" : "visible";
     await deps.db
       .update(posts)
-      .set({ ...fileFields, status: keep ? existing.status : p.draft ? "hidden" : "visible" })
+      .set({
+        ...fileFields,
+        status,
+        ...updatedDate(existing, { ...fileFields, status }, fileFields.updatedAt),
+      })
       .where(eq(posts.id, existing.id));
     postId = existing.id;
     counters.updated++;

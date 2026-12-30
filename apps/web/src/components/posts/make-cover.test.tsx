@@ -37,6 +37,8 @@ const show = (over: Partial<ComponentProps<typeof MakeCover>> = {}) =>
       description="What is new"
       slug="autumn-sale"
       from={{ provider: "openai", hasModel: true }}
+      team={false}
+      mayConnect
       onUse={onUse}
       {...over}
     />,
@@ -50,13 +52,13 @@ describe("Make with AI", () => {
     await userEvent.type(screen.getByLabelText(t.wish), "In watercolour");
     const input = { title: "Autumn sale", description: "What is new", instruction: "In watercolour" };
     expect(screen.getByTestId("cover-sent").textContent).toBe(composeCoverPrompt(input));
-    expect(screen.getByRole("dialog").textContent).toContain(t.intro("ChatGPT (OpenAI)"));
+    expect(screen.getByRole("dialog").textContent).toContain(t.intro("ChatGPT (OpenAI)", false));
     expect(calls).toEqual([]);
 
     await press(t.make);
     expect(await screen.findByTestId("cover-made")).toBeDefined();
     // It speaks of "the text below", which has gone.
-    expect(screen.getByRole("dialog").textContent).not.toContain(t.intro("ChatGPT (OpenAI)"));
+    expect(screen.getByRole("dialog").textContent).not.toContain(t.intro("ChatGPT (OpenAI)", false));
     expect(calls.map((c) => c.path)).toEqual(["/api/ai/cover"]);
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ ...input, app: "shop", provider: "openai" });
   });
@@ -138,6 +140,12 @@ describe("Make with AI", () => {
     show({ from: { provider: "openrouter", hasModel: false } });
     await press(t.open);
     expect(screen.getByRole("dialog").textContent).toContain(t.noModel("OpenRouter"));
+    cleanup();
+    // Settings has nothing for somebody who may not connect a provider.
+    show({ from: null, mayConnect: false });
+    await press(t.open);
+    expect(screen.getByRole("dialog").textContent).toContain("Ask an Owner");
+    expect(screen.queryByRole("link", { name: aiText.notConnectedAction })).toBeNull();
     expect(screen.queryByRole("button", { name: t.make })).toBeNull();
   });
 });

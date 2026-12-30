@@ -1,9 +1,11 @@
 import { AI_PROVIDER_IDS, AI_PROVIDERS, isModelId } from "@studio/core/ai/catalogue";
-import { chooseAi, disconnectAi, fixedModel, ownKeys } from "@studio/core/ai/connection";
+import { chooseAi, disconnectAi, fixedModel, usableKeys } from "@studio/core/ai/connection";
+import { NOT_YOURS } from "@studio/core/ai/http";
 import { describeDevice } from "@studio/core/auth/device";
+import { BIO_MAX } from "@studio/core/auth/bio";
 import { ownTheme, setOwnTheme, signOutOthers, signOutOwn, THEMES } from "@studio/core/auth/http";
 import { removeOwnPicture } from "@studio/core/auth/picture";
-import { setOwnName } from "@studio/core/auth/profile";
+import { ownBio, setOwnBio, setOwnName } from "@studio/core/auth/profile";
 import { listActiveSessions } from "@studio/core/auth/sessions";
 import { CALENDAR_PERMISSIONS } from "@studio/core/calendar/access";
 import { calendarHides, showInMyCalendar } from "@studio/core/calendar/extras";
@@ -44,7 +46,7 @@ export const myAccountOperations: readonly Operation[] = [
     name: "get_my_account",
     title: "Show my own settings",
     description:
-      "The person's name, address and theme, what their Calendar shows, where they are signed in, and the AI services they connected with the model each uses. The email address, the password, the picture and AI keys are changed on the Settings page.",
+      "The person's name, address, theme and what they say about themselves as an author, what their Calendar shows, where they are signed in, and the AI services they connected with the model each uses. The email address, the password, the picture and AI keys are changed on the Settings page.",
     scope: "read",
     http: { method: "GET", path: "/my-account" },
     marks: PLAIN,
@@ -52,6 +54,7 @@ export const myAccountOperations: readonly Operation[] = [
     output: z.object({
       name: z.string().describe("Their name."),
       email: z.string().describe("Their email address."),
+      bio: z.string().describe("What they say about themselves under their posts. Empty: nothing yet."),
       theme: z.string().describe("light, dark, or system for what their device uses."),
       signedIn: z.array(
         z.object({
@@ -66,6 +69,11 @@ export const myAccountOperations: readonly Operation[] = [
           service: z.string().describe("The AI service."),
           model: z.string().nullable().describe("The model it uses. null: none is chosen."),
           inUse: z.boolean().describe("true: suggestions come from it."),
+          team: z
+            .boolean()
+            .describe(
+              "true: a key somebody shared with the team. The person who connected it chooses the model.",
+            ),
         }),
       ),
       calendar: z.object({
@@ -74,15 +82,17 @@ export const myAccountOperations: readonly Operation[] = [
       }),
     }),
     async run({ studio, session, caller }) {
-      const [sessions, theme, ai, hides] = await Promise.all([
+      const [sessions, theme, ai, hides, bio] = await Promise.all([
         listActiveSessions(studio.auth, session.member.id),
         ownTheme(studio.auth, session),
-        ownKeys(studio.ai(), session.member.id),
+        usableKeys(studio.ai(), session.member.id),
         calendarHides(studio.db, session),
+        ownBio(studio.auth, session),
       ]);
       return {
         name: session.member.name,
         email: session.member.email,
+        bio,
         theme: theme ?? "system",
         signedIn: sessions.map((s) => ({
           id: s.id,
@@ -94,6 +104,7 @@ export const myAccountOperations: readonly Operation[] = [
           service: c.provider,
           model: c.model,
           inUse: c.provider === ai.inUse,
+          team: ai.team,
         })),
         calendar: { tableRows: !hides.includes("rows"), tasks: !hides.includes("tasks") },
       };
@@ -105,7 +116,7 @@ export const myAccountOperations: readonly Operation[] = [
     name: "set_my_name",
     title: "Change my name",
     description:
-      "Changes the person's own name in the Studio. Posts and activity from before keep the old one.",
+      "Changes the person's own name in the Studio and, on websites that show authors, under all their posts. Activity from before keeps the old one.",
     http: { method: "PUT", path: "/my-account/name" },
     marks: PLAIN,
     input: z.strictObject({ name: z.string().max(200).describe("The name. Empty: the address is shown.") }),
@@ -113,6 +124,29 @@ export const myAccountOperations: readonly Operation[] = [
     async run(ctx, input) {
       const { name } = unwrap(await setOwnName(ctx.studio.auth, ctx.session, ctx.actor.ip, input.name));
       return answer(ctx, name ? `Your name is ${name}.` : "Your address is shown instead of a name.");
+    },
+  }),
+
+  operation({
+    ...MINE,
+    name: "set_my_bio",
+    title: "Change what I say about myself",
+    description:
+      "Changes the short text about the person that websites showing authors put under every post they wrote, together with their picture. Only what the person said about themselves; nothing is made up.",
+    http: { method: "PUT", path: "/my-account/bio" },
+    marks: { destructive: false, public: true },
+    input: z.strictObject({
+      bio: z
+        .string()
+        .max(2000)
+        .describe(
+          `One paragraph of plain text, best 30 to 50 words, at most ${BIO_MAX} characters, without an email address. Empty: websites show only the name.`,
+        ),
+    }),
+    output: done,
+    async run(ctx, input) {
+      const { bio } = unwrap(await setOwnBio(ctx.studio.auth, ctx.session, ctx.actor.ip, input.bio));
+      return answer(ctx, bio ? "The text about you is saved." : "The text about you is removed.");
     },
   }),
 
@@ -279,7 +313,7 @@ export const myAccountOperations: readonly Operation[] = [
     name: "choose_my_ai",
     title: "Choose my AI service and model",
     description:
-      "Chooses which connected AI service and which of its models write suggestions for the person. In this chat the model is chosen in the box below the text field.",
+      "Chooses which AI service the person has connected with a key of their own, and which of its models, write suggestions for them. In this chat the model is chosen in the box below the text field.",
     permissions: ["ai.use"],
     http: { method: "PUT", path: "/my-account/ai" },
     marks: PLAIN,
@@ -301,11 +335,7 @@ export const myAccountOperations: readonly Operation[] = [
       if (fixed && model !== undefined && model !== fixed)
         throw new OperationError(409, "model_fixed", `This server always uses ${fixed} of ${name}.`);
       if (!(await chooseAi(ai, ctx.session.member.id, provider, fixed ? undefined : model)))
-        throw new OperationError(
-          409,
-          "not_connected",
-          `Connect your own key for ${name} on the Settings page first.`,
-        );
+        throw new OperationError(409, "not_connected", NOT_YOURS);
       return answer(
         ctx,
         model ? `${name} writes your suggestions with ${model}.` : `${name} writes your suggestions.`,
@@ -318,7 +348,7 @@ export const myAccountOperations: readonly Operation[] = [
     name: "remove_my_ai_key",
     title: "Remove my AI key",
     description:
-      "Deletes the person's own key for an AI service from the Studio. Without any key this assistant cannot answer them any more.",
+      "Deletes the person's own key for an AI service from the Studio. If they shared it, the team cannot write with it any more either. Without any key, their own or the team's, this assistant cannot answer them.",
     http: { method: "DELETE", path: "/my-account/ai" },
     marks: { destructive: true, public: false },
     input: z.strictObject({ service }),

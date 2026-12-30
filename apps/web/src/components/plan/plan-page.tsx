@@ -67,7 +67,7 @@ export async function PlanPage({ searchParams }: { searchParams: PlanSearch }) {
   const [filtered, skills, ai, accounts, rules] = await Promise.all([
     listIdeas(database, session, { app: app || null, topic: topic || null, kind }),
     listSkills(database, session),
-    may("ai.use") ? aiUse(aiDeps(), session.member.id) : null,
+    may("ai.use") ? aiUse(aiDeps(), session) : null,
     may("ai.use") && may("social.draft")
       ? publishDeps().then((deps) => listAccounts(deps.accounts, session.member.appScope))
       : [],

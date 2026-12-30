@@ -91,12 +91,16 @@ export const isModelId = (value: unknown): value is string =>
 
 /** What the signed-in member uses for suggestions, as the editors show it. */
 export type AiUse = {
-  /** Null while they have connected no key. */
+  /** Null while there is no key they can use, their own or the team's. */
   provider: AiProviderId | null;
-  /** Null until they choose one for this provider. */
+  /** Null until one is chosen for this provider. */
   model: string | null;
-  /** Every provider they have a key for. */
+  /** Every provider they can use. */
   connected: AiProviderId[];
+  /** They write with a key somebody shared with the team, so the model is not theirs to choose. */
+  team: boolean;
+  /** Their role may connect a provider. */
+  mayConnect: boolean;
 };
 
 /** The answer to "which models can my key use?" for one provider. */

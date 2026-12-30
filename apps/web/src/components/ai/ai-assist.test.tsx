@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiAssist, type AiField } from "./ai-assist";
 import { applySuggestion } from "./chat-model";
 import { AiConnectionPanel } from "./connection-panel";
+import { TeamAiCard } from "./team-ai-card";
 import { useAiChoice } from "./use-ai-choice";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {}, refresh: () => {} }) }));
@@ -78,7 +79,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const openai: AiUse = { provider: "openai", model: "gpt-a", connected: ["openai"] };
+const openai: AiUse = {
+  provider: "openai",
+  model: "gpt-a",
+  connected: ["openai"],
+  team: false,
+  mayConnect: true,
+};
 
 /** A field with a selection the test chooses, and the writing help under it. */
 function Host({
@@ -143,7 +150,7 @@ describe("AiAssist", () => {
   });
 
   it("asks for a key first when the person has none", async () => {
-    render(<Host use={{ provider: null, model: null, connected: [] }} />);
+    render(<Host use={{ provider: null, model: null, connected: [], team: false, mayConnect: true }} />);
     await userEvent.click(button("Draft"));
     expect(screen.getByRole("link", { name: "Open Settings" }).getAttribute("href")).toBe("/settings#ai");
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
@@ -312,7 +319,11 @@ describe("the model menu", () => {
   });
 
   it("holds Send back until a model is chosen, and takes a typed id", async () => {
-    render(<Host use={{ provider: "openai", model: null, connected: ["openai"] }} />);
+    render(
+      <Host
+        use={{ provider: "openai", model: null, connected: ["openai"], team: false, mayConnect: true }}
+      />,
+    );
     await userEvent.click(button("Rewrite"));
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Choose a model to send\./)).toBeTruthy();
@@ -350,11 +361,21 @@ describe("Settings panels", () => {
     checkedAt: "10 Jan 2027, 09:00",
     model: "mock-model",
     mask: "••••••••••••wxyz",
+    shared: false,
     ...over,
   });
   const connection = (over: Partial<Parameters<typeof AiConnectionPanel>[0]> = {}) =>
     renderToStaticMarkup(
-      <AiConnectionPanel csrfToken="t" startAt="openai" inUse={null} connected={[]} canUse {...over} />,
+      <AiConnectionPanel
+        csrfToken="t"
+        startAt="openai"
+        inUse={null}
+        connected={[]}
+        team={null}
+        canUse
+        canConnect
+        {...over}
+      />,
     );
 
   it("lists every provider and asks for that provider's key in a password field", () => {
@@ -396,11 +417,42 @@ describe("Settings panels", () => {
     expect(html).toContain("Suggestions come from ChatGPT (OpenAI).");
   });
 
-  it("lets a member without the permission only remove a stored key", () => {
-    const own = { inUse: "openai" as const, connected: [stored("openai")] };
-    expect(connection({ canUse: false, ...own })).not.toContain('type="password"');
-    expect(connection({ canUse: false, ...own })).toContain("Remove my key");
-    expect(connection({ canUse: false })).not.toContain("Check and connect key");
+  it("lets a member who may not connect providers only switch between stored keys and remove them", () => {
+    const own = { inUse: "openai" as const, connected: [stored("openai"), stored("anthropic")] };
+    const html = connection({ canConnect: false, startAt: "anthropic", ...own });
+    expect(html).not.toContain('type="password"');
+    expect(html).not.toContain("Share with the team");
+    expect(html).toContain("Remove my key");
+    expect(html).toContain("Use Claude (Anthropic)");
+    expect(connection({ canConnect: false, canUse: false, startAt: "anthropic", ...own })).not.toContain(
+      "Use Claude",
+    );
+  });
+
+  it("offers to share a new key, and shows whether a stored one is shared", () => {
+    const sharing = (html: string) =>
+      /<input [^>]*id="ai-share"[^>]*>/.exec(html)![0].replace(/class="[^"]*"/, "");
+    expect(sharing(connection())).toContain("checked");
+    const own = (shared: boolean) =>
+      connection({ inUse: "openai", connected: [stored("openai", { shared, model: null })] });
+    expect(sharing(own(true))).toContain("checked");
+    expect(own(true)).toContain("Until then your team cannot write with this key.");
+    expect(sharing(own(false))).not.toContain("checked");
+    expect(own(false)).not.toContain("Until then your team");
+  });
+
+  it("tells somebody without a key of their own what the team writes with", () => {
+    const inUse = { provider: "openai" as const, model: "gpt-a", by: "Ana" };
+    const html = renderToStaticMarkup(<TeamAiCard inUse={inUse} />);
+    expect(html).toContain(
+      "You write with ChatGPT (OpenAI) and the model gpt-a. Ana connected it for the team.",
+    );
+    expect(html).not.toContain("<input");
+    expect(renderToStaticMarkup(<TeamAiCard inUse={{ ...inUse, model: null }} />)).toContain(
+      "has not chosen a model yet",
+    );
+    expect(renderToStaticMarkup(<TeamAiCard inUse={null} />)).toContain("Ask an Owner");
+    expect(connection({ team: inUse })).toContain("which Ana connected for the team");
   });
 
   it("asks for the key again when the saved one can no longer be read, and says when no model is chosen", () => {

@@ -1,13 +1,14 @@
 import { describeDevice } from "@studio/core/auth/device";
 import { csrfTokenFor } from "@studio/core/auth/csrf";
+import { BIO_MAX } from "@studio/core/auth/bio";
 import { hasPassword } from "@studio/core/auth/passwords";
 import { ownPictureUrl } from "@studio/core/auth/picture";
-import { pendingEmail } from "@studio/core/auth/profile";
+import { ownBio, pendingEmail } from "@studio/core/auth/profile";
 import { listActiveSessions } from "@studio/core/auth/sessions";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AI_PROVIDER_IDS, IMAGE_PROVIDER_IDS } from "@studio/core/ai/catalogue";
-import { ownKeys, ownMasks } from "@studio/core/ai/connection";
+import { mayConnectAi, ownKeys, ownMasks, teamKeys, usableKeys } from "@studio/core/ai/connection";
 import { coverProvider, readImageModels } from "@studio/core/ai/settings";
 import { config } from "@studio/core/config";
 import { db } from "@studio/core/db/client";
@@ -16,10 +17,12 @@ import { listAppOptions } from "@studio/core/team/apps";
 import { readWorkspaceName, WORKSPACE_NAME_MAX } from "@studio/core/workspace/name";
 import { timeZoneGroups } from "@studio/core/workspace/time-zone";
 import { AiConnectionPanel } from "../../../components/ai/connection-panel";
+import { TeamAiCard } from "../../../components/ai/team-ai-card";
 import { AiPictureModelSetting } from "../../../components/ai/picture-model-setting";
 import { PageHeader } from "../../../components/page-header";
 import { AboutCard } from "../../../components/settings/about-card";
 import { AccessCard } from "../../../components/settings/access-card";
+import { BioForm } from "../../../components/settings/bio-form";
 import { PasswordForm } from "../../../components/settings/password-form";
 import { PictureForm } from "../../../components/settings/picture-form";
 import { ProfileForm } from "../../../components/settings/profile-form";
@@ -60,9 +63,12 @@ export default async function SettingsPage() {
   const canUseAi = permissions.includes("ai.use");
   const csrfToken = csrfTokenFor(session.session.csrfSecret);
   const isOwnerSetup = permissions.includes("workspace.setup");
-  const [own, masks, imageModels] = await Promise.all([
+  const canConnectAi = mayConnectAi(session);
+  const [own, masks, team, usable, imageModels] = await Promise.all([
     ownKeys(aiDeps(), session.member.id),
     ownMasks(aiDeps(), session.member.id),
+    canUseAi ? teamKeys(aiDeps()) : [],
+    usableKeys(aiDeps(), session.member.id),
     isOwnerSetup ? readImageModels(db()) : null,
   ]);
   return (
@@ -91,7 +97,9 @@ export default async function SettingsPage() {
               csrfToken={csrfToken}
               name={session.member.name}
               pending={await pendingEmail(authDeps(), session)}
-            />
+            >
+              <BioForm csrfToken={csrfToken} bio={await ownBio(authDeps(), session)} longest={BIO_MAX} />
+            </ProfileForm>
           )}
         </section>
         {isOwnerSetup && !readOnly ? (
@@ -128,7 +136,9 @@ export default async function SettingsPage() {
           apps={scope ? scope.map((slug) => apps.find((a) => a.slug === slug)?.name ?? slug) : null}
           permissions={permissions}
         />
-        {canUseAi || (own.inUse && !session.preview) ? (
+        {canUseAi && !canConnectAi && !own.inUse ? (
+          <TeamAiCard inUse={team[0] ?? null} />
+        ) : canConnectAi || (own.inUse && !session.preview) ? (
           <AiConnectionPanel
             csrfToken={csrfToken}
             startAt={own.inUse ?? AI_PROVIDER_IDS[0]}
@@ -138,16 +148,19 @@ export default async function SettingsPage() {
               checkedAt: format.format(c.checkedAt),
               model: c.model,
               mask: masks[c.provider] ?? null,
+              shared: c.shared,
             }))}
+            team={own.inUse ? null : (team[0] ?? null)}
             canUse={canUseAi}
+            canConnect={canConnectAi}
           />
         ) : null}
         {imageModels ? (
           <AiPictureModelSetting
             csrfToken={csrfToken}
-            startAt={coverProvider(own, imageModels)?.provider ?? IMAGE_PROVIDER_IDS[0]}
+            startAt={coverProvider(usable, imageModels)?.provider ?? IMAGE_PROVIDER_IDS[0]}
             models={imageModels}
-            keys={own.connected.map((c) => c.provider).join(" ")}
+            keys={usable.connected.map((c) => c.provider).join(" ")}
           />
         ) : null}
         <SessionsList sessions={rows} csrfToken={csrfToken} readOnly={readOnly} />

@@ -5,9 +5,14 @@ export const settingsText = {
   emailLabel: "Email address",
   nameLabel: "Your name",
   nameHelp: (max: number) =>
-    `Shown to other members and as the author of what you write from now on. Up to ${max} characters. Leave it empty to show your email address.`,
+    `Shown to other members, and as the author of your posts on websites that show authors. Up to ${max} characters. If you leave it empty, members see your email address and websites no name.`,
   saveName: "Save name",
   nameSaved: "Name saved.",
+  bioLabel: "About you",
+  bioHelp: (max: number) =>
+    `Two or three sentences for readers, 30 to 50 words, up to ${max} characters. Websites that show authors put them under every post you wrote, together with your picture. Leave it empty and they show only your name.`,
+  saveBio: "Save text",
+  bioSaved: "Text about you saved.",
   newEmailLabel: "New email address",
   newEmailHelp:
     "A code goes to the new address. You keep signing in with the present one until you enter it.",
@@ -20,7 +25,8 @@ export const settingsText = {
   emailChanged: "Email address changed. Your other sessions are signed out.",
   noNetwork: "Could not reach the Studio. Check your connection and try again.",
   pictureHeading: "Picture",
-  pictureHelp: "JPG, PNG or WebP, up to 5 MB. It is cut to a square.",
+  pictureHelp:
+    "JPG, PNG or WebP, up to 5 MB. It is cut to a square. Only your team sees it until you write something about you below.",
   pictureUpload: "Upload picture",
   pictureReplace: "Replace picture",
   pictureUploading: "Uploading",

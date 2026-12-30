@@ -138,6 +138,7 @@ export const editorText = {
   coverUse: "Use as cover",
   save: "Save to GitHub",
   saving2: "Saving to GitHub...",
+  minorEdit: "Minor edit, don't change the date",
   savedToGithub: (when: string) => `Saved to GitHub ${when}`,
   savedUnchanged: "Already up to date on GitHub",
   saveRefused: "GitHub did not accept the save.",

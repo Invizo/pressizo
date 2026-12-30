@@ -11,9 +11,9 @@ export async function GET(request: Request): Promise<Response> {
   return handleConnectionStatus(aiDeps(), guard.session);
 }
 
-/** Checks the key with the chosen provider and stores it, sealed, for the signed-in member only. */
+/** Checks the key with the chosen provider and stores it, sealed, for the signed-in member, and for the team when they share it. */
 export async function POST(request: Request): Promise<Response> {
-  const guard = await guardRequest(request, "ai.use");
+  const guard = await guardRequest(request, "ai.connect");
   if (!guard.ok) return guard.response;
   return handleConnect(aiDeps(), guard.session, request, requestIp(request));
 }

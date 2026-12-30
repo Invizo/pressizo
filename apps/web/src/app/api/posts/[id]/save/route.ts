@@ -13,7 +13,8 @@ type Context = { params: Promise<{ id: string }> };
  * Saves the post to GitHub as one commit. Body (all optional):
  * { overwrite: { theirsSha } } keeps the member's text over GitHub's version after a conflict;
  * { take: "github" } drops the member's draft and takes GitHub's version instead.
- * Both are scoped to the member's apps inside the service (404 outside them).
+ * { minorEdit: true } leaves the updated date of a published post alone.
+ * All are scoped to the member's apps inside the service (404 outside them).
  */
 export async function POST(request: Request, { params }: Context): Promise<Response> {
   const { id } = await params;
@@ -38,7 +39,10 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
               : null,
         }
       : undefined;
-  const result = await savePost(deps, guard.session, actor, id, { overwrite });
+  const result = await savePost(deps, guard.session, actor, id, {
+    overwrite,
+    minorEdit: body.minorEdit === true,
+  });
   if (result.ok) return jsonResponse(200, { commitSha: result.commitSha, unchanged: result.unchanged });
   return jsonResponse(result.status, {
     error: result.code,

@@ -107,7 +107,7 @@ describe("per-person AI connection", () => {
     expect(await readKey(deps, fx.ownerId, "openai")).toEqual({ ok: false, code: "not_connected" });
     expect(await ownKeys(deps, fx.ownerId)).toEqual({ inUse: null, connected: [] });
     const [shown] = (await ownKeys(deps, writerId)).connected;
-    expect(Object.keys(shown!).sort()).toEqual(["checkedAt", "model", "provider"]);
+    expect(Object.keys(shown!).sort()).toEqual(["checkedAt", "model", "provider", "shared"]);
   });
 
   it("reads the key back only for its own member, and reports an unreadable one", async () => {

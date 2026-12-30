@@ -34,8 +34,11 @@ type Props = {
   description: string;
   /** The end of the post's address, for the file's name. */
   slug: string;
-  /** Where pictures come from for this person, or null when none of their keys can make one. */
+  /** Where pictures come from for this person, or null when no key they can use makes one. */
   from: CoverProvider | null;
+  /** It is the team's key. */
+  team: boolean;
+  mayConnect: boolean;
   /** Called with the picture once it is a file in the library, and what it shows. */
   onUse: (image: MediaView, alt: string) => void;
 };
@@ -44,7 +47,17 @@ type Props = {
  * "Make with AI" beside the cover's other buttons. The person sees what is sent before it is sent, and the picture
  * before it is kept: it becomes a file, and the post's cover, only when they press Use as cover.
  */
-export function MakeCover({ csrfToken, app, title, description, slug, from, onUse }: Props) {
+export function MakeCover({
+  csrfToken,
+  app,
+  title,
+  description,
+  slug,
+  from,
+  team,
+  mayConnect,
+  onUse,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ at: "review" });
   const [wish, setWish] = useState("");
@@ -128,7 +141,7 @@ export function MakeCover({ csrfToken, app, title, description, slug, from, onUs
       </DialogTrigger>
       <DialogContent
         title={t.title}
-        description={ready && step.at === "review" ? t.intro(provider) : undefined}
+        description={ready && step.at === "review" ? t.intro(provider, team) : undefined}
         footer={
           <>
             {step.at === "result" ? (
@@ -141,9 +154,11 @@ export function MakeCover({ csrfToken, app, title, description, slug, from, onUs
               </DialogClose>
             )}
             {!ready ? (
-              <a href="/settings#ai" className={buttonClasses("primary")}>
-                {aiText.notConnectedAction}
-              </a>
+              !mayConnect ? null : (
+                <a href="/settings#ai" className={buttonClasses("primary")}>
+                  {aiText.notConnectedAction}
+                </a>
+              )
             ) : step.at === "review" ? (
               <Button type="submit" form="make-cover" variant="primary" disabled={!coverHasSubject(input)}>
                 {t.make}
@@ -166,7 +181,12 @@ export function MakeCover({ csrfToken, app, title, description, slug, from, onUs
         }
       >
         {!from ? (
-          <p>{t.notConnected(IMAGE_PROVIDER_IDS.map((id) => AI_PROVIDERS[id].name))}</p>
+          <p>
+            {t.notConnected(
+              IMAGE_PROVIDER_IDS.map((id) => AI_PROVIDERS[id].name),
+              mayConnect,
+            )}
+          </p>
         ) : !ready ? (
           <p>{t.noModel(provider)}</p>
         ) : step.at === "review" ? (

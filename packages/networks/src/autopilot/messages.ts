@@ -13,20 +13,21 @@ export const AUTOPILOT_MESSAGES = {
     `${NETWORK_NAMES[network]} takes no post without a picture or video, so Autopilot cannot post there.`,
   leadDays: "Choose between 1 and 14 days.",
   skillNotFound: "That writing skill does not fit. Choose another one.",
-  noKey: (provider: string) => `Connect your own key for ${provider} on the Settings page first.`,
-  noModel: (provider: string) => `Choose a model for ${provider} on the Settings page first.`,
+  noKey: (provider: string) =>
+    `There is no key for ${provider} that you can use. It is connected on the Settings page, by you or for the team.`,
+  noModel: (provider: string) =>
+    `No model has been chosen for ${provider} yet. The person who connected it chooses one in the writing help.`,
   notFound: "Autopilot is not set up here.",
 
-  memberGone:
-    "The member whose AI key Autopilot used cannot sign in any more. Save the Autopilot settings again.",
+  memberGone: "The member who set up Autopilot cannot sign in any more. Save the Autopilot settings again.",
   memberMayNot: "The member who set up Autopilot may no longer write social posts with AI for this app.",
   accountsGone:
     "The accounts chosen for Autopilot are no longer there. Choose others in the Autopilot settings.",
   reconnect: (names: string) => `${names} must be reconnected first.`,
   keyGone: (provider: string) =>
-    `There is no usable key for ${provider}. The member who set up Autopilot has to connect it again.`,
+    `There is no usable key for ${provider}. Connect it again on the Settings page, or choose another provider in the Autopilot settings.`,
   modelGone: (provider: string) =>
-    `No model is chosen for ${provider}. The member who set up Autopilot has to choose one.`,
+    `No model is chosen for ${provider}. The person who connected it chooses one in the writing help.`,
   noTime:
     "No posting time is left in the period it is planned for. Plan it for another day, or write the post yourself.",
   doesNotFit: (problems: string) => `The text the AI wrote does not fit: ${problems}`,
@@ -42,7 +43,8 @@ export const AUTOPILOT_MESSAGES = {
 } as const;
 
 export const AUTOPILOT_AI_REASONS: Record<AiErrorKind, (provider: string) => string> = {
-  invalid_key: (p) => `${p} did not accept the key. The member who set up Autopilot has to connect it again.`,
+  invalid_key: (p) =>
+    `${p} did not accept the key. The person who connected it has to check it on the Settings page.`,
   no_credit: (p) => `The ${p} account has no credit left or has reached its spending limit.`,
   not_allowed: (p) => `${p} does not allow this for the key.`,
   rate_limited: (p) => `${p} says too many requests were made.`,

@@ -122,7 +122,13 @@ export const PERMISSION_GROUPS = [
         key: "ai.use",
         label: "Use AI writing help",
         description:
-          "Connect their own AI access and ask for a draft, a rewrite or a shorter version of text they are writing, or for a cover picture for a post. Ask the assistant, which can do only what their role allows.",
+          "Ask for a draft, a rewrite or a shorter version of text they are writing, or for a cover picture for a post. Ask the assistant, which can do only what their role allows. It works with the AI provider that is connected for the team.",
+      },
+      {
+        key: "ai.connect",
+        label: "Connect AI providers",
+        description:
+          "Connect an AI provider with a key of their own, share it with the team and choose the model the team writes with.",
       },
       {
         key: "workspace.tools",

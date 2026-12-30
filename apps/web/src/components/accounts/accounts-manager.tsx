@@ -65,6 +65,8 @@ export type AccountItem = {
   picture: string | null;
   status: "connected" | "reconnect_needed";
   company: boolean;
+  /** False for one of the whole company, for a member who works on some apps only: they post with it. */
+  manageable: boolean;
   apps: string[];
   connectedByName: string | null;
   /** Queued posts that wait until the account is connected again. */
@@ -109,10 +111,10 @@ type Props = {
 };
 
 /** The page in one sentence: how many accounts, and whether all of them can post. */
-function Lead({ accounts, networks }: { accounts: AccountItem[]; networks: NetworkView[] }) {
+function Lead({ accounts, networks, canCompany }: Pick<Props, "accounts" | "networks" | "canCompany">) {
   if (accounts.length === 0) {
     const waiting = networks.filter((n) => !n.ready);
-    if (waiting.length < networks.length) return t.leadReady;
+    if (waiting.length < networks.length) return canCompany ? t.leadReady : t.leadReadyScoped;
     return waiting.some((n) => n.canSetup) ? t.leadSetup : t.leadAsk;
   }
   const lost = accounts.filter((a) => a.status === "reconnect_needed");
@@ -123,9 +125,13 @@ function Lead({ accounts, networks }: { accounts: AccountItem[]; networks: Netwo
       {lost.length === 0 && paused === 0 ? t.leadAllPost(accounts.length) : null}
       {lost.map((a) => (
         <span key={a.id}>
-          <a href={`#${reconnectId(a.id)}`} className="font-medium">
-            {t.needsSignIn(a.name, a.networkName)}
-          </a>
+          {a.manageable ? (
+            <a href={`#${reconnectId(a.id)}`} className="font-medium">
+              {t.needsSignIn(a.name, a.networkName)}
+            </a>
+          ) : (
+            t.needsSignIn(a.name, a.networkName)
+          )}
           .{" "}
         </span>
       ))}
@@ -168,7 +174,7 @@ export function AccountsManager({
         className="max-w-[68ch] text-md text-text-2 outline-none"
         data-testid="accounts-lead"
       >
-        <Lead accounts={accounts} networks={networks} />
+        <Lead accounts={accounts} networks={networks} canCompany={canCompany} />
       </p>
       {banner ? (
         <div

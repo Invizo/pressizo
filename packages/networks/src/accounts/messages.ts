@@ -26,6 +26,8 @@ export const ACCOUNT_MESSAGES = {
   linkOne: "Link the account to at least one app or to the company.",
   linkOutsideScope: "You can only link accounts to the apps you work on.",
   companyNeedsAll: "Only members who work on every app can link an account to the company.",
+  companyAccount:
+    "This account posts for the whole company. You can post with it, and somebody who works on every app can change it.",
   appNotFound: "One of the chosen apps does not exist.",
   refusedBluesky:
     "Bluesky did not accept that handle and app password. Create an app password in Bluesky under Settings, Privacy and security, App passwords.",

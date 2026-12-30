@@ -28,7 +28,7 @@ const rowOf = (provider: AiProviderId | null, model: string) => `${provider} ${m
 /** The same quiet tint as in every other menu. */
 const rowClass = "min-h-8! text-sm data-[selected=true]:bg-hover!";
 
-/** The model in use, and a menu of everything the person's own keys can use. */
+/** The model in use, and a menu of everything the person's own keys can use. The team's model is only named. */
 export function ModelPicker({
   ai,
   modal = false,
@@ -52,6 +52,21 @@ export function ModelPicker({
     setOpen(false);
   }
 
+  if (ai.team)
+    return (
+      <span
+        className={cn("min-w-0 truncate text-text-2", quiet ? "px-2.5 text-xs" : "text-sm")}
+        title={note}
+        data-testid="team-model"
+      >
+        {ai.model ? (
+          <>
+            {ai.model}
+            <span className="sr-only">, {t.teamModel}</span>
+          </>
+        ) : null}
+      </span>
+    );
   return (
     <Popover
       modal={modal}

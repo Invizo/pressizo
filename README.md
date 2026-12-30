@@ -51,7 +51,8 @@
   come again, and everybody has their own list: [docs/work.md](docs/work.md).
 - **Team**: invites and accounts you approve, sign-in with a password or an email code, roles you can edit, an
   activity log.
-- **Writing help and covers with AI**: optional, with each person's own key for the provider they choose.
+- **Writing help and covers with AI**: optional, with a key for the provider you choose. One person can connect it
+  for the whole team, and roles decide who may.
 - **API and MCP server**: the same actions for scripts and assistants, with the rights of the person who
   connected them: [docs/api-and-mcp.md](docs/api-and-mcp.md).
 - **Backups** on a schedule to S3 storage, and an import that brings everything back.

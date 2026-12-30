@@ -269,6 +269,27 @@ describe("when something is wrong", () => {
     expect(asked).toEqual([]);
   });
 
+  it("a member without a key writes with the one the Owner shared, until it is taken back", async () => {
+    const editor = await fx.memberWithRole("autopilot-team@example.com", "editor");
+    expect(await save({}, editor)).toMatchObject({ ok: false, code: "not_connected" });
+    const share = (shared: boolean) =>
+      fx.auth.db.update(aiKeys).set({ shared }).where(eq(aiKeys.memberId, fx.auth.ownerId));
+    await share(true);
+    try {
+      expect(await save({}, editor)).toEqual({ ok: true });
+      await writeIdeaPost(deps, await idea());
+      expect(asked[0]).toMatchObject({ credential: "test-key", model: "mock-model" });
+      await share(false);
+      expect(await writeIdeaPost(deps, await idea())).toMatchObject({
+        done: "failed",
+        reason: expect.stringMatching(/no usable key/),
+      });
+      expect(asked).toHaveLength(1);
+    } finally {
+      await share(false);
+    }
+  });
+
   it("a suspended member's key is not used", async () => {
     const editor = await fx.memberWithRole("autopilot-gone@example.com", "social_manager");
     await connectKey(editor.memberId);

@@ -344,3 +344,43 @@ describe("a post kept in the Studio", () => {
     expect(document.activeElement?.id).toBe("post-slug-blog");
   });
 });
+
+describe("a minor edit of a published post", () => {
+  let sent: unknown[];
+  beforeEach(() => {
+    sent = [];
+    const answers = fetch;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("/save")) sent.push(JSON.parse(init.body as string));
+      return answers(path, init);
+    });
+  });
+  const option = () => screen.queryByRole<HTMLInputElement>("checkbox", { name: t.minorEdit });
+
+  it("is said for one save and off again for the next", async () => {
+    show({ postStatus: "visible", onGithub: true });
+    expect(option()!.checked).toBe(false);
+    await userEvent.click(option()!);
+    await save();
+    await waitFor(() => expect(option()!.checked).toBe(false));
+    await save();
+    await waitFor(() => expect(sent).toEqual([{ minorEdit: true }, {}]));
+  });
+
+  it("stays chosen when the save is refused, so trying again does the same", async () => {
+    saveAnswer = { status: 502, body: { message: "GitHub did not answer." } };
+    show({ postStatus: "visible", onGithub: true });
+    await userEvent.click(option()!);
+    await save();
+    await waitFor(() => expect(note()).toBe("GitHub did not answer."));
+    expect(option()!.checked).toBe(true);
+  });
+
+  it("is not offered for a draft, nor to who may not change a published post", () => {
+    show();
+    expect(option()).toBeNull();
+    cleanup();
+    show({ postStatus: "visible", liveLocked: true });
+    expect(option()).toBeNull();
+  });
+});

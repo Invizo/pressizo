@@ -46,9 +46,9 @@ export const assistantText = {
   mentionTask: "Task",
   mentionNone: "Nothing matches.",
   mentionLoading: "Looking for what matches",
-  sees: (provider: string) =>
-    `${provider} gets this chat and what the assistant reads in the Studio, with your own key.`,
-  modelNeeded: "Choose a model first. It writes the answers, with your own key.",
+  sees: (provider: string, team: boolean) =>
+    `${provider} gets this chat and what the assistant reads in the Studio, with ${team ? "the key of your team" : "your own key"}.`,
+  modelNeeded: "Choose a model first. It writes the answers.",
   tooLong: (max: number) => `Keep your message under ${max.toLocaleString("en-US")} characters.`,
 
   you: "You",
@@ -117,9 +117,12 @@ export const assistantText = {
   cancel: "Cancel",
   listFailed: "Your chats could not be loaded.",
 
-  noKeyTitle: "Connect your own AI key first",
+  noKeyTitle: "Connect an AI provider first",
   noKeyBody:
-    "The assistant looks things up and prepares changes in the Studio for you. It uses your own key for the AI provider you choose. Nothing is sent until you connect one.",
+    "The assistant looks things up and prepares changes in the Studio for you. It needs a key for the AI provider you choose, which you can share with your team. Nothing is sent until one is connected.",
+  askTitle: "No AI provider is connected yet",
+  askBody:
+    "The assistant looks things up and prepares changes in the Studio for you. Ask an Owner to connect an AI provider for the team. You do not need a key of your own.",
   noKeyAction: "Open Settings",
 } as const;
 

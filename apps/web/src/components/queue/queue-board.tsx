@@ -33,6 +33,8 @@ export type BoardGroup = {
   handle: string | null;
   status: "connected" | "reconnect_needed";
   paused: boolean;
+  /** The member may pause it and change its times, when their role allows that. */
+  manageable: boolean;
   slots: string[];
   ownSlots: boolean;
   items: BoardItem[];
@@ -274,7 +276,7 @@ function WaitingCard({
 function GroupSection({
   group: g,
   canSchedule,
-  canAccounts,
+  canAccounts: mayAccounts,
   timeZone,
   csrfToken,
   canDraft,
@@ -283,6 +285,7 @@ function GroupSection({
 }: Props & { group: BoardGroup; busy: string | null; call: Call }) {
   const uid = useId();
   const [editing, setEditing] = useState(false);
+  const canAccounts = mayAccounts && g.manageable;
   const [times, setTimes] = useState(g.slots.join(", "));
   const reconnect = g.status === "reconnect_needed";
   const disabled = busy !== null;

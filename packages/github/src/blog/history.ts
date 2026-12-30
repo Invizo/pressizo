@@ -16,6 +16,7 @@ import {
   type ListedSites,
 } from "@studio/core/blog/sites";
 import { formatInZone } from "@studio/core/blog/time";
+import { updatedDate } from "@studio/core/blog/updated";
 import { apps, postRevisions, posts, postSites } from "@studio/core/db/schema";
 import { effectivePermissions, type GuardSession } from "@studio/core/rbac/authorize";
 import { scopeCondition } from "@studio/core/rbac/scope";
@@ -235,10 +236,11 @@ export async function restoreVersion(
   }
   const now = blogNow(deps);
   const status = live ? "visible" : wasLive ? "hidden" : post.status;
+  const restored = columnsOf(parsed);
   await deps.db
     .update(posts)
     .set({
-      ...columnsOf(parsed),
+      ...restored,
       status,
       scheduledAt: live ? null : post.scheduledAt,
       fileSha: gitBlobSha(version.text),
@@ -247,6 +249,7 @@ export async function restoreVersion(
       draftBody: null,
       draftFields: null,
       autosavedAt: null,
+      ...updatedDate(post, { ...restored, status }, now),
       updatedAt: now,
     })
     .where(eq(posts.id, post.id));

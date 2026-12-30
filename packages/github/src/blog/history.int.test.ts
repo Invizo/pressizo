@@ -156,6 +156,24 @@ describe("history, diff and restore", () => {
     });
   });
 
+  it("gives a published post an updated date when the older version says something else", async () => {
+    const id = await threeVersions();
+    const h = await loadHistory(deps, WRITER, id);
+    if (!h.ok) throw new Error("no history");
+    const made = await savePost(deps, EDITOR, actorOf(EDITOR), id, {
+      statusForFile: "visible",
+      also: { status: "visible" },
+    });
+    expect(made.ok).toBe(true);
+    const published = await loadHistory(deps, EDITOR, id);
+    if (!published.ok) throw new Error("no history");
+    await saveDraft(fx.deps.db, EDITOR, id, { body: "four\n", fields: {} });
+    await savePost(deps, EDITOR, actorOf(EDITOR), id, { minorEdit: true });
+    expect((await get(id)).contentUpdatedAt).toBeNull();
+    await restoreVersion(deps, EDITOR, actorOf(EDITOR), id, published.revisions[0]!.sha);
+    expect(await get(id)).toMatchObject({ body: "three\n", contentUpdatedAt: expect.any(Date) });
+  });
+
   it("a Writer cannot restore a version that changes what the site shows; an Editor can", async () => {
     const id = await threeVersions();
     const h = await loadHistory(deps, WRITER, id);
