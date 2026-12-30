@@ -115,6 +115,7 @@ test("an Owner sets the Studio up from its pages, makes a role, and the invited 
     await dialog.getByLabel(/View posts and files/).check();
     await dialog.getByLabel(/Write and save hidden posts/).check();
     await dialog.getByLabel(/Use AI writing help/).check();
+    await dialog.getByLabel(/^Connect AI providers/).check();
     await expect(dialog.getByLabel(/Set up connections/)).toBeDisabled();
     await dialog.getByRole("button", { name: "Create role" }).click();
     await expect(owner.getByText(`${ROLE} created.`, { exact: true })).toBeVisible();

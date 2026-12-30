@@ -20,7 +20,7 @@ type Row = { title: string; stage?: string; day?: string; cost?: number; paid?: 
 
 /** The day of this month with this number, so that a calendar opens on it. */
 export const dayOf = (n: number) =>
-  `${new Date().toLocaleDateString("sv", { timeZone: "Asia/Dhaka" }).slice(0, 7)}-${String(n).padStart(2, "0")}`;
+  `${new Date().toLocaleDateString("sv", { timeZone: "Europe/Berlin" }).slice(0, 7)}-${String(n).padStart(2, "0")}`;
 
 const EVENTS = (): Row[] => [
   { title: "Spring fair", stage: "doing00000", day: dayOf(14), cost: 1200, paid: true },

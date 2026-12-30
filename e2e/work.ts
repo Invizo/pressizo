@@ -12,9 +12,9 @@ export const cleanWork = () =>
     await sql`update members set calendar_hides = '{tasks}'`;
   });
 
-/** A day as the Studio counts them, so many days from today. */
+/** A day as the Studio under test counts them (WORKSPACE_TIME_ZONE in compose.test.yaml), so many days from today. */
 export const day = (from: number) =>
-  new Date(Date.now() + from * 864e5).toLocaleDateString("sv", { timeZone: "Asia/Dhaka" });
+  new Date(Date.now() + from * 864e5).toLocaleDateString("sv", { timeZone: "Europe/Berlin" });
 
 type Seed = {
   name: string;
