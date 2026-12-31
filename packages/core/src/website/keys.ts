@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { record } from "../activity/record";
 import { lockApp } from "../apps/lock";
 import { hmac, randomToken, safeEqual } from "../auth/hash";
@@ -181,6 +181,16 @@ export async function countWorkingKeys(db: Pick<Db, "$count">, now: Date, app?: 
     websiteKeys,
     and(keyWorks(now), app === undefined ? undefined : eq(websiteKeys.appSlug, app)),
   );
+}
+
+/** How many working keys each app has. An app without one is not in the answer. */
+export async function workingKeysByApp(db: Pick<Db, "select">, now: Date): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ app: websiteKeys.appSlug, keys: count() })
+    .from(websiteKeys)
+    .where(keyWorks(now))
+    .groupBy(websiteKeys.appSlug);
+  return new Map(rows.map((r) => [r.app, r.keys]));
 }
 
 /** Ends a key for good, from its next request on. */

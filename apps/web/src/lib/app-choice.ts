@@ -9,8 +9,10 @@ const FOLLOW = new Set([
   "/calendar",
   "/plan",
   "/tasks/projects",
-  "/api-and-mcp",
-  "/api-and-mcp/website",
+  "/integrations",
+  "/developers/api",
+  "/developers/api/scripts",
+  "/developers/mcp",
 ]);
 export const followsApp = (pathname: string) => FOLLOW.has(pathname);
 

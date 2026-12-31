@@ -30,6 +30,7 @@ const base: Props = {
   appsError: null,
   appsCheckedAt: null,
   apps: [],
+  only: null,
   skipped: [],
   canSetup: true,
   setup: { source: "none", slug: null, updatedAt: null, webhookActive: null },
@@ -93,19 +94,14 @@ describe("where to store post data", () => {
     expect(screen.getByRole("textbox", { name: t.addAppLabel })).toBeTruthy();
   });
 
-  it("explains sites and products, and asks for one before the website", () => {
-    const own = {
+  it("explains sites and products, and asks for one before a website can be connected", () => {
+    show({
       storage: { ...base.storage, chosen: "studio" as const },
-      website: { keys: 0, canManage: true },
-    };
-    show(own);
+      website: { paused: false, canManage: true },
+    });
     expect(screen.getByText(integrationsText.appsIntro)).toBeTruthy();
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.indexOf(integrationsText.appsHeading)).toBeLessThan(
-      headings.indexOf(websiteText.heading),
-    );
-    expect(headings).toContain(websiteText.heading);
-    expect(screen.queryByRole("link", { name: websiteText.connect })).toBeNull();
+    expect(screen.getByText(t.noApps)).toBeTruthy();
+    expect(screen.queryByText(websiteText.row)).toBeNull();
   });
 
   it("saves the choice only when its button is pressed", async () => {

@@ -26,7 +26,9 @@ import { send } from "./send";
 import { AddApp } from "./add-app";
 import { PostStorageChoice, type PostStorageView } from "./post-storage";
 import { storageText } from "../../lib/storage-text";
-import { YourWebsite, type WebsiteView } from "./your-website";
+import type { WebsiteView } from "./website-row";
+import { OnlyApp } from "../tools/only-app";
+import { useAppChoice } from "../shell/app-choice";
 import { SiteSetup, type SiteSetupView } from "./site-setup";
 
 export type { AccountView, AppView };
@@ -55,7 +57,10 @@ type Props = {
   outcome: { tone: "ok" | "crit"; text: string } | null;
   appsError: string | null;
   appsCheckedAt: string | null;
+  /** With an app chosen in the sidebar, that one alone. */
   apps: AppView[];
+  /** The app that is chosen, and how many others are not shown. Null for every app. */
+  only: { name: string; others: number } | null;
   skipped: { path: string; reason: string }[];
   canSetup: boolean;
   setup: AppSetupView;
@@ -66,7 +71,7 @@ type Props = {
   /** How the site keeps its blog. Null without a repository, or for a member who may not change it. */
   site: SiteSetupView | null;
   storage: PostStorageView;
-  /** How many websites may read the posts. Null while posts are not kept in the Studio. */
+  /** Whether websites get posts and who connects them. Null while posts are not kept in the Studio. */
   website: WebsiteView | null;
   /** The member may add apps by hand, which is possible while posts are kept in the Studio. */
   canAddApps: boolean;
@@ -469,7 +474,8 @@ function GitHubSection(props: Props) {
 }
 
 export function IntegrationsManager(props: Props) {
-  const { canGithub, canApps, canTerms, csrfToken } = props;
+  const { canGithub, canApps, canTerms, csrfToken, only } = props;
+  const { choose } = useAppChoice();
   const inStudio = props.storage.chosen === "studio";
   return (
     <div className="grid gap-4">
@@ -497,6 +503,9 @@ export function IntegrationsManager(props: Props) {
           ) : null}
         </div>
         <p className="max-w-[80ch] text-text-2">{t.appsIntro}</p>
+        {only && only.others > 0 ? (
+          <OnlyApp text={t.onlyApp(only.name)} hidden={t.hiddenApps(only.others)} href="/integrations" />
+        ) : null}
         {props.appsError ? <Alert>{t.appsError(props.appsError)}</Alert> : null}
         {props.apps.length === 0 ? (
           inStudio && props.canAddApps ? (
@@ -515,22 +524,35 @@ export function IntegrationsManager(props: Props) {
         ) : (
           <>
             <p className="text-text-2">
-              {!canApps ? t.appsReadOnly : inStudio ? storageText.appsHelp : t.appsHelp}
+              {!canApps
+                ? t.appsReadOnly
+                : only
+                  ? t.appHelp(only.name)
+                  : inStudio
+                    ? storageText.appsHelp
+                    : t.appsHelp}
             </p>
             <ul
-              className="m-0 grid list-none items-start gap-3 p-0 desktop:grid-cols-2"
+              className={cn("m-0 grid list-none items-start gap-3 p-0", !only && "desktop:grid-cols-2")}
               data-testid="app-list"
             >
               {props.apps.map((a) => (
-                <AppCard key={a.slug} app={a} canApps={canApps} canTerms={canTerms} csrfToken={csrfToken} />
+                <AppCard
+                  key={a.slug}
+                  app={a}
+                  canApps={canApps}
+                  canTerms={canTerms}
+                  website={props.website}
+                  csrfToken={csrfToken}
+                />
               ))}
             </ul>
           </>
         )}
-        {inStudio && props.canAddApps ? <AddApp csrfToken={csrfToken} /> : null}
+        {inStudio && props.canAddApps ? (
+          <AddApp csrfToken={csrfToken} onAdded={(slug) => choose(slug)} />
+        ) : null}
       </section>
-
-      {props.website ? <YourWebsite {...props.website} ready={props.apps.some((a) => a.blog)} /> : null}
 
       {props.skipped.length > 0 ? (
         <section aria-labelledby="skip-heading" className={panel}>

@@ -133,7 +133,7 @@ export async function attentionList(
       });
 
     const { busy, ending } = await websiteAlerts(db, now);
-    const page = { href: "/api-and-mcp/website", at: null };
+    const page = { href: "/developers/api", at: null };
     // For the app of the key, or the page would show the website that is chosen in the sidebar.
     const pageOf = (k: { app: string }) => ({ ...page, href: `${page.href}?app=${k.app}` });
     for (const k of busy)

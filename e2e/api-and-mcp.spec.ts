@@ -6,7 +6,8 @@ import { THEMES, openInTheme, seriousViolations } from "./axe";
 import { withDb } from "./db";
 
 // The signed-in member is the Owner. Needs nothing but the web app and its database.
-const PATH = "/api-and-mcp";
+const PATH = "/developers/mcp";
+const SCRIPTS = "/developers/api/scripts";
 
 const PEOPLE = ["mcp-writer@example.com", "mcp-viewer@example.com"];
 
@@ -191,12 +192,30 @@ test("a connection for oneself, with the keyboard, then pause, change and end", 
   await expect(page.getByRole("region", { name: c.ownHeading })).toContainText(c.ownEmpty);
 });
 
+test("the old address leads to the two pages, and Scripts sends an Owner to the setting", async ({
+  page,
+}) => {
+  await page.goto("/api-and-mcp");
+  await expect(page).toHaveURL(/\/developers\/mcp$/);
+  await expect(page.locator("h1")).toHaveText(t.mcpTitle);
+  await page.goto("/api-and-mcp/website?app=paper-boat");
+  await expect(page).toHaveURL(/\/developers\/api\?app=paper-boat$/);
+  await expect(page.locator("h1")).toHaveText(t.apiTitle);
+  for (const theme of THEMES) {
+    await openInTheme(page, SCRIPTS, theme);
+    await expect(page.getByRole("heading", { name: t.tokensOffTitle })).toBeVisible();
+    await looksRight(page, `tokens off, ${theme}`);
+  }
+  await page.getByRole("link", { name: t.openMcp }).click();
+  await expect(page.getByRole("form", { name: t.settingsHeading })).toBeVisible();
+});
+
 test("a token is made with the keyboard, shown once, works, and stops when it is ended", async ({
   page,
   request,
 }) => {
   await allowEveryone();
-  await page.goto(PATH);
+  await page.goto(SCRIPTS);
   await page.getByRole("button", { name: t.create }).focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -240,7 +259,7 @@ test("a token is made with the keyboard, shown once, works, and stops when it is
 
 test("a failed request keeps what was typed", async ({ page }) => {
   await allowEveryone();
-  await page.goto(PATH);
+  await page.goto(SCRIPTS);
   await page.getByRole("button", { name: t.create }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(t.nameLabel).fill("Nightly report");

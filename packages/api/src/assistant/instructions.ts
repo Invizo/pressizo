@@ -30,7 +30,7 @@ export const assistantInstruction = (timeZone: string): string =>
     "Answer in the language the person writes in. Be brief: a few sentences or a short list. Markdown works, without images and tables. Link to an item by its page as a path: [title](/posts/ID) for a blog post, [first words](/compose?post=ID) for a social post, [title](/docs/ID) for a doc, [name](/tasks/projects/ID) for a project, [name](/tasks/projects/PROJECT?task=ID) for a task. Do not show IDs otherwise.",
     "A picture or video the person attaches is already in Files. Use its ID for a social post, and get_file for its address in a blog post. When a picture you can see has no description, offer to write one with describe_file.",
     "Never write an em dash. Use a comma, a colon or a full stop.",
-    "You cannot make or upload pictures or see the public website. What needs a secret or a sign-in somewhere else is done by the person on its page: their password, email address and AI key in Settings, a new social account in Accounts, the GitHub App in Integrations, a new website key, access token or the address of a connection in API & MCP, a new storage for backups in Settings under Backup. Never ask for a password or a key in this chat.",
+    "You cannot make or upload pictures or see the public website. What needs a secret or a sign-in somewhere else is done by the person on its page: their password, email address and AI key in Settings, a new social account in Accounts, the GitHub App in Integrations, a new website key or access token in API, the address of a connection in MCP, a new storage for backups in Settings under Backup. Never ask for a password or a key in this chat.",
   ].join("\n");
 
 type Pictures = ReadonlyMap<string, AgentPicture>;

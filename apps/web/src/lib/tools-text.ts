@@ -1,19 +1,25 @@
-/** Words on the API & MCP page and in its dialogs. */
+/** Words on the pages MCP and API, Scripts, and in their dialogs. */
 export const toolsText = {
-  title: "API & MCP",
-  intro:
-    "Use the Studio from Claude, ChatGPT, another tool or a script. A tool acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
+  mcpTitle: "MCP",
+  mcpIntro:
+    "Use the Studio from Claude, ChatGPT or another AI tool. A tool acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
+  apiTitle: "API",
+  scriptsTitle: "Scripts",
+  scriptsIntro:
+    "Use the Studio from a script or another service. It acts as you: it sees and changes what your role lets you see and change, and every call is in the activity log.",
 
   onlyApp: (name: string) =>
-    `Only connections and tokens that reach ${name} are shown. Who may create them is the same for every app.`,
+    `Only connections that reach ${name} are shown. Who may create them is the same for every app.`,
   hiddenTools: (n: number) =>
-    n === 1
-      ? "1 connection or token for other apps is not shown."
-      : `${n} connections and tokens for other apps are not shown.`,
+    n === 1 ? "1 connection for other apps is not shown." : `${n} connections for other apps are not shown.`,
+  onlyAppTokens: (name: string) => `Only access tokens that reach ${name} are shown.`,
+  hiddenTokens: (n: number) =>
+    n === 1 ? "1 token for other apps is not shown." : `${n} tokens for other apps are not shown.`,
 
   // Workspace settings (Owner)
   settingsHeading: "Who may create their own connection",
   settingsOff: "Connected tools are off. Choose who may create a connection, then save.",
+  settingsTokens: "The same people may create access tokens for scripts.",
   accessOff: "Nobody",
   accessOffHelp:
     "No call from outside is answered. Tools that were connected before stop until you turn this on again.",
@@ -41,15 +47,19 @@ export const toolsText = {
 
   // The state, for everyone who cannot change it
   offTitle: "Connected tools are off",
-  offBody: "Nothing outside the Studio can read or change it. An Owner can turn tools on, on this page.",
+  offBody: "Nothing outside the Studio can read or change it. An Owner can turn tools on, on the MCP page.",
   notYouTitle: "You cannot create your own connection",
   notYouBody:
-    "Someone with the permission Manage connections can make one for you. An Owner decides on this page who may create their own.",
+    "Someone with the permission Manage connections can make one for you. An Owner decides on the MCP page who may create their own.",
   notYouManager:
-    "You can create them for others and manage those. An Owner decides on this page who may create their own.",
-  readOnlyNote: "Tools can only read in this Studio now. An Owner can change that on this page.",
+    "You can create them for others and manage those. An Owner decides on the MCP page who may create their own.",
+  tokensOffTitle: "Access tokens are off",
+  notYouTokenTitle: "You cannot create an access token",
+  notYouTokenBody: "An Owner decides on the MCP page who may create access tokens and connections.",
+  openMcp: "Open MCP",
+  readOnlyNote: "Tools can only read in this Studio now. An Owner can change that on the MCP page.",
   publishingNote:
-    "Tools cannot publish in this Studio now. A social post from a tool waits for approval. An Owner can change that on this page.",
+    "Tools cannot publish in this Studio now. A social post from a tool waits for approval. An Owner can change that on the MCP page.",
 
   // How to connect: where the Studio's address cannot be reached
   localNote: (host: string, tool: string) =>
@@ -59,7 +69,8 @@ export const toolsText = {
   localOther: (host: string) =>
     `This Studio runs at ${host}, which only this computer can reach. A tool that runs on this computer can connect. A tool that connects from its maker's servers cannot.`,
   scriptsHeading: "Scripts and other services",
-  scriptsBody: "They use the REST API with an access token. AI tools do not need one: they use a connection.",
+  scriptsBody:
+    "They use the REST API with an access token. AI tools do not need one: connect them under MCP.",
   description: "Description of the API (OpenAPI)",
   baseLabel: "Address of the REST API",
 
@@ -75,7 +86,8 @@ export const toolsText = {
   olderHeading: "Apps connected without a code",
   olderIntro:
     "They were connected before connections had codes and work as before. To limit one, end it here and create a connection for it.",
-  othersHeading: "Access tokens and older apps of other members",
+  othersTokensHeading: "Access tokens of other members",
+  othersAppsHeading: "Older apps of other members",
   othersIntro: "You manage these and can end them.",
   ownersEnd: "Only an Owner can end this",
   paused: "These do not work while you cannot create your own.",
@@ -111,7 +123,7 @@ export const toolsText = {
   nameLabel: "Name",
   nameHelp: "It appears in the activity log, so name the script or service.",
   scopesLegend: "What it may do",
-  publishingOff: "Has no effect until an Owner allows publishing on this page.",
+  publishingOff: "Has no effect until an Owner allows publishing on the MCP page.",
   writingOff: "Has no effect while tools may only read.",
   daysLabel: "Works until",
   days: (n: number, date: string) => (n === 365 ? `${date} (one year)` : `${date} (${n} days)`),

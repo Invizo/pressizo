@@ -15,8 +15,12 @@ const config: NextConfig = {
   // The build starts one worker per processor to prepare pages, each with the whole app in memory. Three static pages
   // do not need seven of them, and on a small server or a 4 GB Docker they end in swap.
   experimental: { cpus: 2 },
-  // Roles moved into Team. Old links and bookmarks keep working.
-  redirects: async () => [{ source: "/roles", destination: "/team/roles", permanent: true }],
+  // Roles moved into Team, and API & MCP became two pages. Old links and bookmarks keep working.
+  redirects: async () => [
+    { source: "/roles", destination: "/team/roles", permanent: true },
+    { source: "/api-and-mcp", destination: "/developers/mcp", permanent: true },
+    { source: "/api-and-mcp/website", destination: "/developers/api", permanent: true },
+  ],
   // These answer programs only and do not pass proxy.ts, which says why.
   headers: async () =>
     ["/api/media", "/api/v1/media", "/api/backup/import/file"].map((source) => ({

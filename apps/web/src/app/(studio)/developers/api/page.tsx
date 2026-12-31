@@ -26,7 +26,7 @@ import { toolsText } from "../../../../lib/tools-text";
 import { websiteReference } from "../../../../lib/website-reference";
 import { websiteText as t } from "../../../../lib/website-text";
 
-export const metadata: Metadata = { title: t.heading };
+export const metadata: Metadata = { title: toolsText.apiTitle };
 export const dynamic = "force-dynamic";
 
 /**
@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
  * website chosen in the sidebar the page is about that one, and the keys of the others are not sent.
  */
 export default async function YourWebsitePage({ searchParams }: { searchParams: Promise<{ app?: string }> }) {
-  const { session } = await guardPage(undefined, "/api-and-mcp");
+  const { session } = await guardPage(undefined, "/developers/api");
   const isOwner = effectivePermissions(session).includes("workspace.setup");
   const scope = session.member.appScope;
   const reachable = (await db().select().from(appsTable))
@@ -54,15 +54,15 @@ export default async function YourWebsitePage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title={toolsText.title} />
-      <ApiParts current="/api-and-mcp/website" />
+      <PageHeader title={toolsText.apiTitle} />
+      <ApiParts current="/developers/api" />
       <div data-wide className="@container grid gap-4">
         <p className="max-w-[80ch] text-text-2">{t.intro}</p>
         {only ? (
           <OnlyApp
             text={t.onlyApp(only.name)}
             hidden={hidden > 0 ? t.hiddenKeys(hidden) : null}
-            href="/api-and-mcp/website"
+            href="/developers/api"
           />
         ) : null}
         {isOwner ? (

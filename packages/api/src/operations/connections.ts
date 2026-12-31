@@ -38,8 +38,8 @@ import {
 const message = z.string().describe("What happened, in words for people.");
 const link = z.string().describe("The page in the Studio.");
 const done = z.object({ link, message });
-const answer = (ctx: OperationContext, text: string) => ({
-  link: new URL("/api-and-mcp", ctx.studio.appUrl).href,
+const answer = (ctx: OperationContext, text: string, page = "/developers/mcp") => ({
+  link: new URL(page, ctx.studio.appUrl).href,
   message: text,
 });
 const tokensOf = ({ studio }: OperationContext): TokenDeps => ({
@@ -275,7 +275,7 @@ export const connectionsOperations: readonly Operation[] = [
     output: done,
     async run(ctx, { id }) {
       unwrap(await revokeAccessToken(tokensOf(ctx), ctx.actor, id, reachOf(ctx.session)));
-      return answer(ctx, "The token has ended.");
+      return answer(ctx, "The token has ended.", "/developers/api/scripts");
     },
   }),
 ];

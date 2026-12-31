@@ -280,7 +280,7 @@ export function openApi(appUrl: string, catalogue: readonly Operation[] = CATALO
         token: {
           type: "http",
           scheme: "bearer",
-          description: "An access token from the API & MCP page of the Studio.",
+          description: "An access token from the Studio, made on the page API under Scripts.",
         },
         app: {
           type: "oauth2",

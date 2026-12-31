@@ -158,7 +158,7 @@ export const SAME_AS: Record<string, string> = {
   mark_notices_read: "POST /api/notifications",
   choose_my_ai: "POST /api/ai/model",
   remove_my_ai_key: "POST /api/ai/connection/remove",
-  list_connections: "/api-and-mcp",
+  list_connections: "/developers/mcp",
   create_my_connection: "POST /api/tools/connections",
   create_member_connections: "POST /api/tools/connections/members",
   change_connection: "PATCH /api/tools/connections/[id]",

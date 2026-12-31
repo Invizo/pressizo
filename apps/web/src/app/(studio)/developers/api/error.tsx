@@ -8,8 +8,8 @@ import { toolsText } from "../../../../lib/tools-text";
 export default function YourWebsiteError({ reset }: { error: Error; reset: () => void }) {
   return (
     <>
-      <PageHeader title={toolsText.title} />
-      <ApiParts current="/api-and-mcp/website" />
+      <PageHeader title={toolsText.apiTitle} />
+      <ApiParts current="/developers/api" />
       <ErrorState
         what="website keys"
         reason="The Studio got no answer from its database. A website that keeps a copy of the posts goes on showing it."

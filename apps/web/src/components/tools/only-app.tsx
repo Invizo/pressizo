@@ -1,7 +1,7 @@
 import { websiteText as t } from "../../lib/website-text";
 import { AppLink } from "../shell/app-choice";
 
-/** Says that a page of API & MCP is about the chosen app, what it leaves out, and leads back to every app. */
+/** Says that a page is about the chosen app, what it leaves out, and leads back to every app. */
 export function OnlyApp({
   text,
   hidden,

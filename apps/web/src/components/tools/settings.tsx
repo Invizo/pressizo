@@ -1,7 +1,8 @@
 "use client";
 
 import type { ToolAccess, ToolSettings } from "@studio/core/tools/access";
-import { Button, useToast } from "@studio/ui";
+import { Button, buttonClasses, useToast } from "@studio/ui";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { toolsText as t } from "../../lib/tools-text";
@@ -112,7 +113,7 @@ export function ToolSettingsForm({
         <h2 id="tools-settings" className="text-md font-strong">
           {t.settingsHeading}
         </h2>
-        {kept.access === "off" ? <p className="text-text-2">{t.settingsOff}</p> : null}
+        <p className="max-w-[70ch] text-text-2">{kept.access === "off" ? t.settingsOff : t.settingsTokens}</p>
       </div>
       <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <legend className="sr-only">{t.settingsHeading}</legend>
@@ -205,11 +206,17 @@ export function ToolsState({
   settings,
   mayConnect,
   manages = false,
+  forTokens = false,
+  mayChange = false,
 }: {
   settings: ToolSettings;
   mayConnect: boolean;
   /** Creates connections for others, whatever the setting says about their own. */
   manages?: boolean;
+  /** On the page of access tokens, which nobody can make for somebody else. */
+  forTokens?: boolean;
+  /** An Owner: the way to the setting, which is on another page. */
+  mayChange?: boolean;
 }) {
   const off = settings.access === "off";
   const note = off
@@ -219,14 +226,25 @@ export function ToolsState({
       : settings.publishing
         ? null
         : t.publishingNote;
+  const title = off
+    ? forTokens
+      ? t.tokensOffTitle
+      : t.offTitle
+    : forTokens
+      ? t.notYouTokenTitle
+      : t.notYouTitle;
+  const body = off ? t.offBody : forTokens ? t.notYouTokenBody : manages ? t.notYouManager : t.notYouBody;
   return (
     <>
       {mayConnect ? null : (
-        <section className="grid gap-1 rounded-lg bg-surface p-4 shadow-card">
-          <h2 className="text-md font-strong">{off ? t.offTitle : t.notYouTitle}</h2>
-          <p className="max-w-[70ch] text-text-2">
-            {off ? t.offBody : manages ? t.notYouManager : t.notYouBody}
-          </p>
+        <section className="grid justify-items-start gap-1 rounded-lg bg-surface p-4 shadow-card">
+          <h2 className="text-md font-strong">{title}</h2>
+          <p className="max-w-[70ch] text-text-2">{body}</p>
+          {mayChange ? (
+            <Link href="/developers/mcp" className={buttonClasses("primary", "mt-2 min-h-9 px-4")}>
+              {t.openMcp}
+            </Link>
+          ) : null}
         </section>
       )}
       {note ? <p className="max-w-[80ch] rounded-md bg-info-bg p-3 text-info">{note}</p> : null}

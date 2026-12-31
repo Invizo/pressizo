@@ -79,12 +79,15 @@ describe("the choice of app", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it.each(["/api-and-mcp", "/api-and-mcp/website"])("counts on %s", (path) => {
-    show(`${path}?app=paper-boat`, "tin-kite");
-    expect(shown()).toBe("paper-boat");
-    press("Tin Kite");
-    expect(router.push).toHaveBeenCalledWith(path, { scroll: false });
-  });
+  it.each(["/developers/mcp", "/developers/api", "/developers/api/scripts", "/integrations"])(
+    "counts on %s",
+    (path) => {
+      show(`${path}?app=paper-boat`, "tin-kite");
+      expect(shown()).toBe("paper-boat");
+      press("Tin Kite");
+      expect(router.push).toHaveBeenCalledWith(path, { scroll: false });
+    },
+  );
 
   it("opens another page at its top", () => {
     show("/posts");

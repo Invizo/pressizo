@@ -18,6 +18,7 @@ export type NavIcon =
   | "plan"
   | "accounts"
   | "integrations"
+  | "api"
   | "tools"
   | "team"
   | "activity"
@@ -151,10 +152,16 @@ export const NAV_GROUPS: NavGroup[] = [
         builtIn: "10.6",
       },
       {
-        href: "/api-and-mcp",
-        label: "API & MCP",
+        href: "/developers/api",
+        label: "API",
+        icon: "api",
+        summary: "Keys for your website and access tokens for scripts, and how to use them.",
+      },
+      {
+        href: "/developers/mcp",
+        label: "MCP",
         icon: "tools",
-        summary: "Connect your website, AI tools and scripts to the Studio, and end their access.",
+        summary: "Connect Claude, ChatGPT and other AI tools to the Studio, and end their access.",
       },
       {
         href: "/team",

@@ -72,9 +72,9 @@ function howToAllow({ credential }: ToolCaller, notAllowed: readonly ToolScope[]
   if (notAllowed.length === 0) return null;
   const boxes = notAllowed.map((scope) => `"${SCOPE_TEXT[scope].label}"`).join(" or ");
   if (credential.kind === "token")
-    return `An access token cannot get more. In the Studio, open API & MCP, create a new one with ${boxes}, and use it here.`;
+    return `An access token cannot get more. In the Studio, open API, Scripts, create a new one with ${boxes}, and use it here.`;
   return credential.connection
-    ? `In the Studio, open API & MCP, press Change next to the connection, choose ${boxes} and save. Then start a new chat here.`
+    ? `In the Studio, open MCP, press Change next to the connection, choose ${boxes} and save. Then start a new chat here.`
     : `Sign in to the Studio again from this program and choose ${boxes} on the page that asks. Then start a new chat here.`;
 }
 

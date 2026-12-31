@@ -3,10 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { ToastProvider } from "@studio/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { integrationsText as t } from "../../lib/integrations-text";
+import { storageText } from "../../lib/storage-text";
+import { websiteText } from "../../lib/website-text";
 import { IntegrationsManager } from "./integrations-manager";
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const choose = vi.fn();
+vi.mock("../shell/app-choice", async (original) => ({
+  ...(await original<typeof import("../shell/app-choice")>()),
+  useAppChoice: () => ({ app: "", choose }),
+}));
 
 beforeEach(() => {
   // jsdom has no layout; the repository list asks for this.
@@ -40,6 +47,7 @@ const base: Props = {
   appsError: null,
   appsCheckedAt: null,
   apps: [],
+  only: null,
   skipped: [],
   canSetup: true,
   setup: { source: "none", slug: null, updatedAt: null, webhookActive: null },
@@ -98,6 +106,7 @@ const gridora = {
   inSite: true,
   holds: null,
   terms: [],
+  keys: 0,
 };
 
 describe("the connection map", () => {
@@ -150,6 +159,67 @@ describe("no apps yet", () => {
     expect(view.container.textContent).not.toContain(t.connectGithub);
     view.unmount();
     expect(show().container.textContent).toContain(t.appsEmptyBody);
+  });
+});
+
+describe("with an app chosen in the sidebar", () => {
+  const studio = { storage: { ...base.storage, chosen: "studio" as const } };
+
+  it("says which one is shown and how many are not, and leads back to all of them", () => {
+    show({ ...studio, apps: [gridora], only: { name: "Gridora", others: 3 } });
+    expect(screen.getByText(`${t.onlyApp("Gridora")} ${t.hiddenApps(3)}`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: websiteText.showAllApps }).getAttribute("href")).toBe(
+      "/integrations",
+    );
+    cleanup();
+    show({ ...studio, apps: [gridora], only: { name: "Gridora", others: 0 } });
+    expect(screen.queryByRole("link", { name: websiteText.showAllApps })).toBeNull();
+  });
+
+  it("chooses an app that was just added, or it would not be in the list", async () => {
+    answer(200, { slug: "tin-kite", name: "Tin Kite" });
+    show({ ...studio, apps: [gridora], only: { name: "Gridora", others: 0 } });
+    fireEvent.change(screen.getByRole("textbox", { name: storageText.addAppLabel }), {
+      target: { value: "Tin Kite" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: storageText.addApp }));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith("tin-kite"));
+  });
+});
+
+describe("the website of an app", () => {
+  const website = { paused: false, canManage: true };
+  const connect = () => screen.queryByRole("link", { name: websiteText.connectLabel("Gridora") });
+
+  it("offers to connect it as soon as its Blog is on", async () => {
+    answer(200, {});
+    show({ website, apps: [gridora] });
+    expect(connect()).toBeNull();
+    expect(screen.getByText(websiteText.blogFirst)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: t.appBlog }));
+    expect(connect()!.getAttribute("href")).toBe("/developers/api");
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  });
+
+  it("counts the keys, leads to them, and says when no website gets posts", () => {
+    show({ website: { ...website, paused: true }, apps: [{ ...gridora, keys: 2 }] });
+    expect(screen.getByText(websiteText.readers(2))).toBeTruthy();
+    expect(screen.getByText(websiteText.readersPaused)).toBeTruthy();
+    expect(connect()).toBeNull();
+    expect(screen.getByRole("link", { name: websiteText.manageLabel("Gridora") })).toBeTruthy();
+  });
+
+  it("tells everybody else who can do it, without a number", () => {
+    show({ website: { paused: true, canManage: false }, apps: [{ ...gridora, blog: true, keys: 2 }] });
+    expect(screen.getByText(websiteText.ownerConnects)).toBeTruthy();
+    expect(screen.queryByText(websiteText.readers(2))).toBeNull();
+    expect(screen.queryByText(websiteText.readersPaused)).toBeNull();
+    expect(connect()).toBeNull();
+  });
+
+  it("is not there while posts are on GitHub, where the website is built from the repository", () => {
+    show({ configured: true, setup: stored, connection, apps: [{ ...gridora, blog: true }] });
+    expect(screen.queryByText(websiteText.row)).toBeNull();
   });
 });
 

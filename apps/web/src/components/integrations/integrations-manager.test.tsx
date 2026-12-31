@@ -26,6 +26,7 @@ const render = (over: Over = {}) =>
         appsError={null}
         appsCheckedAt={null}
         apps={[]}
+        only={null}
         skipped={[]}
         canSetup
         setup={none}

@@ -38,7 +38,7 @@ async function sent(
 ): Promise<{ html: string; data: string }> {
   page.cookie = who.cookie;
   page.chosen = chosen;
-  const { default: Page } = await import("../../(studio)/api-and-mcp/website/page");
+  const { default: Page } = await import("../../(studio)/developers/api/page");
   const { ToastProvider } = await import("@studio/ui");
   const tree = await Page({ searchParams: Promise.resolve(app === undefined ? {} : { app }) });
   return { html: renderToStaticMarkup(createElement(ToastProvider, null, tree)), data: JSON.stringify(tree) };

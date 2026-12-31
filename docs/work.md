@@ -59,6 +59,6 @@ A task moves by dragging, with the "Move" menu, or in its panel. The message aft
 
 ## Connected tools and the assistant
 
-There is an operation for everything a button does here ([api-and-mcp.md](api-and-mcp.md), "Projects and tasks"). A tool needs the access "Read" to see projects and tasks and "Write drafts" to change them, and gets what its member may see. **Connections from before have these already,** so a tool that you allowed to read posts reads projects and tasks too, after the update. Limit it to some apps, or end it, on the page API & MCP.
+There is an operation for everything a button does here ([api-and-mcp.md](api-and-mcp.md), "Projects and tasks"). A tool needs the access "Read" to see projects and tasks and "Write drafts" to change them, and gets what its member may see. **Connections from before have these already,** so a tool that you allowed to read posts reads projects and tasks too, after the update. Limit it to some apps, or end it, on the page MCP.
 
 The assistant shows a card before it changes something, with everything that would come of it: the next task of one that comes again, the task that is still open, or how many tasks move because their state goes. Type "@" in its field to point at a project or a task.

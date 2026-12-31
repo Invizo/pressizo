@@ -18,6 +18,7 @@ import {
   listWebsiteKeys,
   pauseWebsiteAccess,
   websiteAccessPaused,
+  workingKeysByApp,
 } from "./keys";
 import { ask, createWebsiteFixture, type WebsiteFixture } from "./testing";
 import { cleanUpWebsiteCounts, keyNumbers, UsageMeter } from "./usage";
@@ -128,11 +129,13 @@ describe("ending and pausing", () => {
     const listed = await listWebsiteKeys({ db: fx.auth.db, now: () => later });
     expect(listed.find((k) => k.id === id)).toMatchObject({ expired: false, expiresAt: null });
     expect(await countWorkingKeys(fx.auth.db, later, "shop")).toBe(1);
+    expect(await workingKeysByApp(fx.auth.db, later)).toEqual(new Map([["shop", 1]]));
     const [made] = (await log()).filter((r) => r.targetId === id);
     expect(made!.details).toEqual({ perMinute: 120, endsAt: null });
     await endWebsiteKey(fx.auth.deps, fx.owner, id);
     expect(await find(key)).toBeNull();
     expect(await countWorkingKeys(fx.auth.db, later, "shop")).toBe(0);
+    expect(await workingKeysByApp(fx.auth.db, later)).toEqual(new Map());
   });
 
   it("pauses and resumes without touching keys, and logs each once", async () => {

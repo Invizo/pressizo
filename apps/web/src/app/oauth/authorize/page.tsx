@@ -47,7 +47,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
               <p className="text-text-2">{stopped.body}</p>
               <p>
                 {mayChange ? (
-                  <a className={buttonClasses("primary")} href="/api-and-mcp">
+                  <a className={buttonClasses("primary")} href="/developers/mcp">
                     {consentText.openSettings}
                   </a>
                 ) : (

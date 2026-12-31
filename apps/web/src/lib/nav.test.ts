@@ -25,6 +25,7 @@ describe("navigation", () => {
     expect(new Set(allPages().map((p) => p.href)).size).toBe(allPages().length);
     expect(new Set(allPages().map((p) => p.label)).size).toBe(allPages().length);
     expect(currentNavItem("/team/roles")?.label).toBe("Team");
+    expect(currentNavItem("/developers/api/scripts")?.label).toBe("API");
     expect(currentNavItem("/plan/skills")?.label).toBe("Content plan");
     expect(currentNavItem("/plan/blog")?.label).toBe("Content plan");
   });
@@ -56,7 +57,8 @@ describe("navigation", () => {
     "/queue",
     "/plan",
     "/compose",
-    "/api-and-mcp",
+    "/developers/api",
+    "/developers/mcp",
   ]);
 
   it("says, for every page not built yet, which task builds it", () => {
@@ -79,7 +81,8 @@ describe("navigation", () => {
       "/calendar",
       "/queue",
       "/plan",
-      "/api-and-mcp",
+      "/developers/api",
+      "/developers/mcp",
       "/settings",
       "/tasks/projects",
       "/plan/skills",
@@ -93,7 +96,15 @@ describe("navigation", () => {
   });
 
   it("shows a Viewer only what they can read", () => {
-    expect(navFor("viewer")).toEqual(["/", "/posts", "/files", "/calendar", "/api-and-mcp", "/settings"]);
+    expect(navFor("viewer")).toEqual([
+      "/",
+      "/posts",
+      "/files",
+      "/calendar",
+      "/developers/api",
+      "/developers/mcp",
+      "/settings",
+    ]);
   });
 
   it("shows the Owner every page, and an Admin every page but the backups", () => {
@@ -112,11 +123,18 @@ describe("navigation", () => {
   it("shows Team to someone who manages only roles, and only roles inside it", () => {
     expect(visibleHrefs(["workspace.roles"])).toEqual([
       "/",
-      "/api-and-mcp",
+      "/developers/api",
+      "/developers/mcp",
       "/team",
       "/settings",
       "/team/roles",
     ]);
-    expect(visibleHrefs(["workspace.members"])).toEqual(["/", "/api-and-mcp", "/team", "/settings"]);
+    expect(visibleHrefs(["workspace.members"])).toEqual([
+      "/",
+      "/developers/api",
+      "/developers/mcp",
+      "/team",
+      "/settings",
+    ]);
   });
 });

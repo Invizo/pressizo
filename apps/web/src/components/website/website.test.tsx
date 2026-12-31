@@ -6,8 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@studio/ui";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import YourWebsiteError from "../../app/(studio)/api-and-mcp/website/error";
-import YourWebsiteLoading from "../../app/(studio)/api-and-mcp/website/loading";
+import YourWebsiteError from "../../app/(studio)/developers/api/error";
+import YourWebsiteLoading from "../../app/(studio)/developers/api/loading";
 import { websiteReference } from "../../lib/website-reference";
 import { categoriesAnswer, listAnswer, postAnswer, websiteText as t } from "../../lib/website-text";
 import { OnlyApp } from "../tools/only-app";
@@ -393,13 +393,11 @@ describe("the guide", () => {
 
 describe("other states of the page", () => {
   it("names the one website that is shown and leads back to all of them", () => {
-    render(<OnlyApp text={t.onlyApp("Shop")} hidden={t.hiddenKeys(1)} href="/api-and-mcp/website" />);
+    render(<OnlyApp text={t.onlyApp("Shop")} hidden={t.hiddenKeys(1)} href="/developers/api" />);
     expect(screen.getByText(`${t.onlyApp("Shop")} ${t.hiddenKeys(1)}`)).toBeTruthy();
-    expect(screen.getByRole("link", { name: t.showAllApps }).getAttribute("href")).toBe(
-      "/api-and-mcp/website",
-    );
+    expect(screen.getByRole("link", { name: t.showAllApps }).getAttribute("href")).toBe("/developers/api");
     cleanup();
-    render(<OnlyApp text={t.onlyApp("Shop")} hidden={null} href="/api-and-mcp/website" />);
+    render(<OnlyApp text={t.onlyApp("Shop")} hidden={null} href="/developers/api" />);
     expect(screen.getByText(t.onlyApp("Shop"))).toBeTruthy();
   });
   it("tells a member who may not manage keys who can, and nothing else", () => {

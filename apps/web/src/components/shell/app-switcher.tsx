@@ -129,8 +129,7 @@ export function AppSwitcher({
           byName={addApp === "by-name"}
           csrfToken={csrfToken}
           onAdded={(slug) => {
-            if (apps.length > 0) return choose(slug);
-            // The first one: its categories, its Blog and its key are set up there.
+            // Its Blog, its website and its categories are set up there.
             choose(slug, "/integrations");
             onNavigate?.();
           }}

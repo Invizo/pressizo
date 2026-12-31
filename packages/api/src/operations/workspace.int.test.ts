@@ -63,7 +63,7 @@ describe("the settings of the workspace, for the assistant", () => {
     const card = await owner.card("set_tool_rules", rules);
     expect(card).toMatchObject({
       access: true,
-      link: "/api-and-mcp",
+      link: "/developers/mcp",
       fields: [
         { label: "May only read", before: "No", after: "Yes" },
         { label: "May change what the public sees", before: "Yes", after: "No" },

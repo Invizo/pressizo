@@ -3,6 +3,23 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.21
+
+- **Integrations shows the app you chose in the sidebar.** Choose an app and only its card is there. "Show all apps" brings the
+  others back.
+- **Connect a website from the card of its app.** The new row "Website" says whether a website reads the posts of the app.
+  "Connect" opens the page where you create its key, and "Manage" the keys it has. With posts in GitHub there is no such row: the
+  website reads the repository.
+- **A new app opens Integrations.** Wherever you add it, you get to its card, ready to set up. Until now only the first app did.
+- **API and MCP are two pages.** API holds the keys for your website and, under Scripts, the access tokens. MCP holds the
+  connections of your AI tools and who may connect them. Old bookmarks lead to the right page. The addresses that programs call
+  stay as they were, so nothing has to be connected again.
+- **Messages go away by themselves.** After one was closed with the mouse, every later one stayed until you closed it too. Now
+  "Saved" and the like close after half a second. Errors, and messages with more to read or a button such as Undo, stay for six
+  seconds, and longer while the mouse is on them.
+
+To update, deploy again. The database does not change.
+
 ## 0.1.20
 
 - **Connect an AI provider once for the whole team.** With "Share with the team" on, everybody whose role has "Use AI writing help"

@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolsText as t } from "../../lib/tools-text";
 import { reachOf } from "./connect";
-import { OthersTools, Scripts, type ToolRowView } from "./connected-apps";
+import { OlderApps, OthersTools, Scripts, type ToolRowView } from "./connected-apps";
 import type { Person } from "./people-picker";
 import { ToolSettingsForm, ToolsState } from "./settings";
 
@@ -170,6 +170,13 @@ describe("workspace settings", () => {
     cleanup();
     show(<ToolsState settings={{ access: "everyone", readOnly: true, publishing: true }} mayConnect />);
     expect(screen.getByText(t.readOnlyNote)).toBeTruthy();
+    cleanup();
+    show(<ToolsState settings={OFF} mayConnect={false} forTokens />);
+    expect(screen.getByRole("heading", { name: t.tokensOffTitle })).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    show(<ToolsState settings={OFF} mayConnect={false} forTokens mayChange />);
+    expect(screen.getByRole("link", { name: t.openMcp }).getAttribute("href")).toBe("/developers/mcp");
   });
 });
 
@@ -258,9 +265,17 @@ describe("own tokens and apps", () => {
   });
 
   it("ends an app and a token at their own addresses, and says when that failed", async () => {
-    show(own({ rows: [row(), row({ id: "app-1", kind: "app", name: "Claude", origin: null })] }));
+    show(
+      <>
+        {own({ rows: [row()] })}
+        <OlderApps
+          csrfToken="csrf"
+          rows={[row({ id: "app-1", kind: "app", name: "Claude", origin: null })]}
+        />
+      </>,
+    );
     await endAccess("Claude", t.endAppBody);
-    await waitFor(() => expect(document.activeElement?.id).toBe("own-tools"));
+    await waitFor(() => expect(document.activeElement?.id).toBe("older-apps"));
     await endAccess("Nightly report", t.endTokenBody);
     expect(calls.map((c) => [c.method, c.path])).toEqual([
       ["DELETE", "/api/tools/apps/app-1"],
@@ -308,8 +323,14 @@ describe("own tokens and apps", () => {
 
 describe("a manager's view of the others", () => {
   it("names the member on every row and ends their access", async () => {
-    show(<OthersTools csrfToken="csrf" rows={[row({ member: "Test writer" })]} />);
-    const item = within(screen.getByRole("list", { name: t.othersHeading })).getByRole("listitem");
+    show(
+      <OthersTools
+        heading={t.othersTokensHeading}
+        csrfToken="csrf"
+        rows={[row({ member: "Test writer" })]}
+      />,
+    );
+    const item = within(screen.getByRole("list", { name: t.othersTokensHeading })).getByRole("listitem");
     expect(item.textContent).toContain("Test writer");
     expect(item.textContent).toContain(t.kindToken);
     await endAccess("Nightly report", t.endTokenBody, "Test writer");
@@ -318,7 +339,13 @@ describe("a manager's view of the others", () => {
   });
 
   it("an Owner's cannot be ended by a manager who is no Owner", () => {
-    show(<OthersTools csrfToken="csrf" rows={[row({ member: "Test owner", mayEnd: false })]} />);
+    show(
+      <OthersTools
+        heading={t.othersTokensHeading}
+        csrfToken="csrf"
+        rows={[row({ member: "Test owner", mayEnd: false })]}
+      />,
+    );
     expect(screen.getByText(t.ownersEnd)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });

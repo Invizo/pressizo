@@ -56,19 +56,19 @@ const websiteKey: FindTarget = async (r, input) => {
   return key
     ? {
         item: `${key.name as string} (ends with ${key.lastFour as string})`,
-        link: "/api-and-mcp",
+        link: "/developers/api",
         before: {},
         revision: null,
       }
     : missing("That key");
 };
 
-const connection = (key: string, what: string) =>
+const connection = (key: string, what: string, page = "/developers/mcp") =>
   inList(
     "list_connections",
     key,
     what,
-    "/api-and-mcp",
+    page,
     (row) => `${row.name as string} (${row.member as string})`,
     (row) => ({ name: row.name, scopes: row.scopes, apps: row.apps, paused: row.state === "paused" }),
   );
@@ -96,8 +96,8 @@ export const STUDIO_TARGETS: readonly [string, FindTarget][] = [
   ],
   ["/roles/{id}", role],
   ["/workspace/website-keys/{id}", websiteKey],
-  ["/workspace/tools", settings("get_workspace", "/api-and-mcp", (w) => (w.tools as Data) ?? {})],
-  ["/workspace/websites", settings("get_workspace", "/api-and-mcp", (w) => (w.websites as Data) ?? {})],
+  ["/workspace/tools", settings("get_workspace", "/developers/mcp", (w) => (w.tools as Data) ?? {})],
+  ["/workspace/websites", settings("get_workspace", "/developers/api", (w) => (w.websites as Data) ?? {})],
   [
     "/workspace/picture-model",
     settings("get_workspace", "/settings", (w, { service }) => ({
@@ -107,7 +107,7 @@ export const STUDIO_TARGETS: readonly [string, FindTarget][] = [
   ["/workspace", settings("get_workspace", "/settings", ({ name, timeZone }) => ({ name, timeZone }))],
   ["/connections/{id}", connection("connections", "That connection")],
   ["/connected-apps/{id}", connection("connectedApps", "That app")],
-  ["/access-tokens/{id}", connection("accessTokens", "That token")],
+  ["/access-tokens/{id}", connection("accessTokens", "That token", "/developers/api/scripts")],
   ["/backups/settings", settings("get_backups", "/settings/backup")],
   [
     "/backups/{id}",

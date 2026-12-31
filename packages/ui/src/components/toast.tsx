@@ -1,7 +1,7 @@
 "use client";
 
 import * as RadixToast from "@radix-ui/react-toast";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "./cn";
 
 export type ToastTone = "success" | "error" | "info";
@@ -33,9 +33,65 @@ const tones: Record<ToastTone, string> = {
 
 const linkButton = "text-left text-xs text-link hover:underline touch:min-h-tap touch:min-w-tap";
 
+/** How long a message stays that only says that something worked. */
+export const SEEN_MS = 500;
+/** How long every other message stays: an error, or one with a description or a button such as Undo. */
+export const READ_MS = 6000;
+
 let counter = 0;
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+/**
+ * Each message has its own timer. The one of Radix is shared: a message that is dismissed with the pointer on it leaves
+ * it paused, and every message after that stays until somebody dismisses it.
+ */
+function ToastItem({ item, remove, slow }: { item: Item; remove: (id: number) => void; slow: boolean }) {
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const lasting = item.tone !== "success" || Boolean(item.action || item.description);
+  const held = focused || (lasting && pointed);
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => remove(item.id), lasting || slow ? READ_MS : SEEN_MS);
+    return () => clearTimeout(timer);
+  }, [held, lasting, slow, item.id, remove]);
+  return (
+    <RadixToast.Root
+      type={item.tone === "error" ? "foreground" : "background"}
+      duration={Infinity}
+      onOpenChange={(open) => {
+        if (!open) remove(item.id);
+      }}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      className={cn(
+        "grid gap-0.5 rounded-lg border-l-4 bg-surface p-3 text-text shadow-pop",
+        tones[item.tone ?? "info"],
+      )}
+    >
+      <RadixToast.Title className="text-sm font-strong">{item.title}</RadixToast.Title>
+      {item.description ? (
+        <RadixToast.Description className="text-text-2">{item.description}</RadixToast.Description>
+      ) : null}
+      <div className="mt-1 flex gap-4">
+        {item.action ? (
+          <RadixToast.Action
+            altText={item.action.altText}
+            onClick={item.action.onSelect}
+            className={cn(linkButton, "font-strong")}
+          >
+            {item.action.label}
+          </RadixToast.Action>
+        ) : null}
+        <RadixToast.Close className={cn(linkButton, "font-medium")}>Dismiss</RadixToast.Close>
+      </div>
+    </RadixToast.Root>
+  );
+}
+
+/** `slow` is for the browser tests: they look at a page a few times a second and would miss the short messages. */
+export function ToastProvider({ children, slow = false }: { children: ReactNode; slow?: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
   const show = useCallback(
     (toast: ToastInput) =>
@@ -45,40 +101,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ]),
     [],
   );
+  const remove = useCallback((id: number) => setItems((list) => list.filter((i) => i.id !== id)), []);
   const value = useMemo(() => ({ show }), [show]);
   return (
     <ToastContext.Provider value={value}>
-      <RadixToast.Provider label="Notification" duration={6000}>
+      <RadixToast.Provider label="Notification">
         {children}
         {items.map((item) => (
-          <RadixToast.Root
-            key={item.id}
-            type={item.tone === "error" ? "foreground" : "background"}
-            onOpenChange={(open) => {
-              if (!open) setItems((list) => list.filter((i) => i.id !== item.id));
-            }}
-            className={cn(
-              "grid gap-0.5 rounded-lg border-l-4 bg-surface p-3 text-text shadow-pop",
-              tones[item.tone ?? "info"],
-            )}
-          >
-            <RadixToast.Title className="text-sm font-strong">{item.title}</RadixToast.Title>
-            {item.description ? (
-              <RadixToast.Description className="text-text-2">{item.description}</RadixToast.Description>
-            ) : null}
-            <div className="mt-1 flex gap-4">
-              {item.action ? (
-                <RadixToast.Action
-                  altText={item.action.altText}
-                  onClick={item.action.onSelect}
-                  className={cn(linkButton, "font-strong")}
-                >
-                  {item.action.label}
-                </RadixToast.Action>
-              ) : null}
-              <RadixToast.Close className={cn(linkButton, "font-medium")}>Dismiss</RadixToast.Close>
-            </div>
-          </RadixToast.Root>
+          <ToastItem key={item.id} item={item} remove={remove} slow={slow} />
         ))}
         <RadixToast.Viewport
           aria-label="Notifications"

@@ -6,8 +6,8 @@ import { toolsText } from "../../../../lib/tools-text";
 export default function YourWebsiteLoading() {
   return (
     <>
-      <PageHeader title={toolsText.title} />
-      <ApiParts current="/api-and-mcp/website" />
+      <PageHeader title={toolsText.apiTitle} />
+      <ApiParts current="/developers/api" />
       <LoadingState what="website keys" rows={3} />
     </>
   );

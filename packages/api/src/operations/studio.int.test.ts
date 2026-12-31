@@ -78,7 +78,7 @@ describe("studio_info", () => {
     expect(JSON.stringify(info)).not.toMatch(/stackly/i);
     expect((await fx.ok(viewer, "studio_info")).apps).toHaveLength(2);
     // The words for the member, because no tool can give itself more.
-    expect((info.tool as { howToAllow: string }).howToAllow).toMatch(/API & MCP.*"Publish" or "Docs"/);
+    expect((info.tool as { howToAllow: string }).howToAllow).toMatch(/API, Scripts.*"Publish" or "Docs"/);
     const all = await fx.token({ role: "editor", scopes: ["read", "write", "publish", "docs"] });
     expect((await fx.ok(all.token, "studio_info")).tool).toMatchObject({ notAllowed: [], howToAllow: null });
   });

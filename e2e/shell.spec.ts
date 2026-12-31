@@ -109,6 +109,8 @@ for (const { path, label, heading } of PAGES) {
           all.findIndex((tab) => tab.getAttribute("aria-selected") === "true"),
         );
         await tabs.nth(chosen).focus();
+        // Lists that follow each other (the languages of the examples on API) no longer stand on the tab that Tab reached.
+        await judge();
         for (let n = 1; n < count; n++) {
           await page.keyboard.press("ArrowRight");
           await expect(tabs.nth((chosen + n) % count)).toBeFocused();

@@ -7,7 +7,7 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
-const PAGE = "/api-and-mcp/website";
+const PAGE = "/developers/api";
 const clean = () =>
   withDb(async (sql) => {
     await sql`delete from website_keys`;
@@ -68,7 +68,7 @@ test("a website reads a visible post with its picture until the post is hidden o
   test.setTimeout(120_000);
   const id = await addPost();
   await page.goto("/integrations");
-  await page.getByRole("link", { name: "Connect your website" }).click();
+  await page.getByRole("link", { name: "Connect the website of Paper Boat" }).click();
   await page.waitForURL(`**${PAGE}`);
   const key = await makeKey(page, "Paper Boat website");
   await shot(page, "shown-once");
@@ -129,8 +129,8 @@ test("a website reads a visible post with its picture until the post is hidden o
   expect((await website.get(posts[0]!.cover.url)).status()).toBe(404);
 
   await page.goto(PAGE);
-  await page.getByRole("button", { name: "Pause website access" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Pause website access" }).click();
+  await page.getByRole("button", { name: "Pause all websites" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Pause all websites" }).click();
   await expect(page.getByRole("heading", { name: "Website access is paused" })).toBeVisible();
   expect((await ask("/posts")).status()).toBe(503);
   await shot(page, "paused");
@@ -145,7 +145,7 @@ test("a website reads a visible post with its picture until the post is hidden o
   await website.dispose();
 });
 
-test("API & MCP shows the website that is chosen in the sidebar, and only that one", async ({ page }) => {
+test("API and MCP show the website that is chosen in the sidebar, and only that one", async ({ page }) => {
   await makeKey(page, "Paper Boat website");
   await page.getByRole("button", { name: "I have copied it" }).click();
   const main = page.getByRole("main");
@@ -189,10 +189,18 @@ test("API & MCP shows the website that is chosen in the sidebar, and only that o
   await expect(main.getByRole("button", { name: "Pause all websites" })).toBeVisible();
   await look("chosen");
 
-  // The other tab follows too, and the reminder on Home opens the website it is about.
-  await page.getByRole("link", { name: "AI tools and scripts" }).click();
-  await expect(main).toContainText("Only connections and tokens that reach Empty Shelf are shown.");
-  await look("chosen-tools");
+  // The other tab and MCP follow too, and the reminder on Home opens the website it is about.
+  await page.getByRole("link", { name: "Scripts", exact: true }).click();
+  await expect(main).toContainText("Only access tokens that reach Empty Shelf are shown.");
+  await look("chosen-scripts");
+  await page.goto("/developers/mcp");
+  await expect(main).toContainText("Only connections that reach Empty Shelf are shown.");
+  await look("chosen-mcp");
+  // So does Integrations: its card alone, with the way to its keys.
+  await page.goto("/integrations");
+  await expect(page.getByTestId("app-list").getByRole("listitem")).toHaveCount(1);
+  await expect(main.getByRole("link", { name: "Manage the website access of Empty Shelf" })).toBeVisible();
+  await look("chosen-integrations");
   await withDb(
     (sql) => sql`insert into website_key_counts (key_id, at, answered, refused)
       select id, now() - interval '5 minutes', 10, 1840 from website_keys where name = 'Paper Boat website'`,
@@ -224,7 +232,7 @@ test("without a site the pages lead to adding one, and then to the key", async (
     await shot(page, "site-first");
     await page.getByRole("link", { name: "Open Integrations" }).last().click();
     await page.waitForURL("**/integrations#apps-heading");
-    await expect(page.getByRole("link", { name: "Connect your website" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Connect the website/ })).toHaveCount(0);
     const headerEnds = (await page.locator("header").first().boundingBox())!;
     const list = (await page.getByRole("heading", { name: "Your sites and products" }).boundingBox())!;
     expect(list.y).toBeGreaterThanOrEqual(headerEnds.y + headerEnds.height);
@@ -235,7 +243,7 @@ test("without a site the pages lead to adding one, and then to the key", async (
     await shot(page, "integrations-site-first");
     await page.getByLabel("Name of the site or product").fill("Paper Boat");
     await page.getByRole("button", { name: "Add site or product" }).click();
-    await page.getByRole("link", { name: "Connect your website" }).click();
+    await page.getByRole("link", { name: "Connect the website of Paper Boat" }).click();
     await expect(page.getByRole("button", { name: "Create a key" })).toBeVisible();
   } finally {
     for (const { slug } of others)

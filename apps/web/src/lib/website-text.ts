@@ -1,22 +1,25 @@
 const websites = (n: number) => (n === 1 ? "1 website has" : `${n} websites have`);
 const number = (n: number) => n.toLocaleString("en-GB");
 
-/** Words about websites that read posts: the page "Your website" and its row on Integrations. */
+/** Words about websites that read posts: the page "Your website" and its row on an app's card on Integrations. */
 export const websiteText = {
   heading: "Your website",
 
   // On Integrations
-  nobodyReads: "Nothing reads these posts yet. Give your website a key, and it can show the published ones.",
-  siteFirst: "Add your site or product above, with its Blog on. Then you can give your website a key here.",
+  row: "Website",
+  nobodyReads: "Not connected yet. With a key, it shows the published posts.",
+  blogFirst: "Turn Blog on, then you can connect it.",
   readers: (n: number) => `${websites(n)} a key for the published posts.`,
   readersPaused: "Website access is paused, so no website gets posts right now.",
   ownerConnects: "An Owner connects a website to these posts.",
-  connect: "Connect your website",
-  manage: "Manage website access",
+  connect: "Connect",
+  connectLabel: (name: string) => `Connect the website of ${name}`,
+  manage: "Manage",
+  manageLabel: (name: string) => `Manage the website access of ${name}`,
 
   // The page
-  partsLabel: "Parts of API and MCP",
-  toolsPart: "AI tools and scripts",
+  partsLabel: "Parts of API",
+  scriptsPart: "Scripts",
   intro: "Let your website show the published posts of this Studio. It asks for them with a key of its own.",
 
   onlyApp: (name: string) => `Only ${name} is shown.`,

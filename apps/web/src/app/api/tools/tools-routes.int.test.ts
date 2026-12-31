@@ -42,7 +42,9 @@ let saveSettings: Handler;
 let create: Handler;
 let endToken: WithId;
 let endApp: WithId;
-let Page: (props: { searchParams: Promise<{ app?: string }> }) => Promise<React.ReactElement>;
+type PageOf = (props: { searchParams: Promise<{ app?: string }> }) => Promise<React.ReactElement>;
+let McpPage: PageOf;
+let ScriptsPage: PageOf;
 /** The log is append-only, so each test looks past the entries of the tests before it. */
 let before: Set<unknown>;
 
@@ -63,8 +65,11 @@ beforeAll(async () => {
   ({ POST: create } = await import("./tokens/route"));
   ({ DELETE: endToken } = await import("./tokens/[id]/route"));
   ({ DELETE: endApp } = await import("./apps/[id]/route"));
-  ({ default: Page } = (await import("../../(studio)/api-and-mcp/page")) as unknown as {
-    default: typeof Page;
+  ({ default: McpPage } = (await import("../../(studio)/developers/mcp/page")) as unknown as {
+    default: PageOf;
+  });
+  ({ default: ScriptsPage } = (await import("../../(studio)/developers/api/scripts/page")) as unknown as {
+    default: PageOf;
   });
 });
 afterAll(() => fx.close());
@@ -241,14 +246,18 @@ describe("ending access", () => {
   });
 });
 
-describe("what the page sends to each role", () => {
-  async function render(who: SignedIn, chosen = ""): Promise<string> {
+describe("what the pages send to each role", () => {
+  async function sent(Page: PageOf, who: SignedIn, chosen: string): Promise<string> {
     page.cookie = who.cookie;
     page.chosen = chosen;
     const { ToastProvider } = await import("@studio/ui");
     const tree = await Page({ searchParams: Promise.resolve({}) });
     return renderToStaticMarkup(createElement(ToastProvider, null, tree));
   }
+  /** The page MCP. */
+  const render = (who: SignedIn, chosen = "") => sent(McpPage, who, chosen);
+  /** The page API, Scripts. */
+  const scripts = (who: SignedIn, chosen = "") => sent(ScriptsPage, who, chosen);
   const SETTINGS = "Who may create their own connection";
   const CREATE = "Create a connection";
   const TOKEN = "Create an access token";
@@ -262,10 +271,15 @@ describe("what the page sends to each role", () => {
     expect(forOwner).not.toContain(CREATE);
     for (const who of [admin, writer]) {
       const html = await render(who);
-      expect(html).toContain("An Owner can turn tools on, on this page.");
+      expect(html).toContain("An Owner can turn tools on, on the MCP page.");
       expect(html).not.toContain(SETTINGS);
       expect(html).not.toContain(CREATE);
+    }
+    for (const who of [owner, admin, writer]) {
+      const html = await scripts(who);
+      expect(html).toContain(toolsText.tokensOffTitle);
       expect(html).not.toContain(TOKEN);
+      expect(html.includes('href="/developers/mcp"')).toBe(who === owner);
     }
   });
 
@@ -273,9 +287,13 @@ describe("what the page sends to each role", () => {
     for (const who of [owner, admin, writer]) {
       const html = await render(who);
       expect(html).toContain(CREATE);
-      expect(html).toContain("http://localhost:3000/api/v1");
-      expect(html).toContain('href="/api/v1/openapi.json"');
+      expect(html).not.toContain(TOKEN);
       expect(html.includes(OTHERS)).toBe(who !== writer);
+      const api = await scripts(who);
+      expect(api).toContain(TOKEN);
+      expect(api).toContain("http://localhost:3000/api/v1");
+      expect(api).toContain('href="/api/v1/openapi.json"');
+      expect(api).not.toContain(CREATE);
     }
   });
 
@@ -285,7 +303,9 @@ describe("what the page sends to each role", () => {
     const forAdmin = await render(admin);
     expect(forAdmin).toContain("You cannot create your own connection");
     expect(forAdmin).toContain(CREATE);
-    expect(forAdmin).not.toContain(TOKEN);
+    const tokensOfAdmin = await scripts(admin);
+    expect(tokensOfAdmin).toContain(toolsText.notYouTokenTitle);
+    expect(tokensOfAdmin).not.toContain(TOKEN);
     await allow({ access: "owners" });
     const forWriter = await render(writer);
     expect(forWriter).toContain("When somebody makes one for you, it appears here.");
@@ -317,41 +337,46 @@ describe("what the page sends to each role", () => {
     expect(await render(editor, "notes")).not.toContain(toolsText.hiddenTools(1));
   });
 
-  it("shows a member their own tools, who manages everyone's with names, and nobody a token", async () => {
+  it("shows a member their own tokens and apps, who manages everyone's with names, and nobody a token", async () => {
     const { token } = await made(writer, { ...VALID, name: "Writer script", apps: ["shop"] });
     await made(admin, { ...VALID, name: "Admin script" });
     await grantOf(writer);
-    const forWriter = await render(writer);
-    expect(forWriter).toContain("Writer script");
-    expect(forWriter).toContain(`ends in ${token.slice(-4)}`);
-    expect(forWriter).toContain("Only Shop");
-    expect(forWriter).toContain("Test client");
-    expect(forWriter).not.toContain("Admin script");
+    const forWriter = await scripts(writer);
+    for (const text of ["Writer script", `ends in ${token.slice(-4)}`, "Only Shop"])
+      expect(forWriter).toContain(text);
+    for (const text of ["Admin script", "Test client"]) expect(forWriter).not.toContain(text);
+    const appsOfWriter = await render(writer);
+    expect(appsOfWriter).toContain("Test client");
+    expect(appsOfWriter).not.toContain("Writer script");
     await made(owner, { ...VALID, name: "Owner script" });
-    const forAdmin = await render(admin);
+    const forAdmin = await scripts(admin);
     for (const text of ["Writer script", "Owner script", "Only an Owner can end this"])
       expect(forAdmin).toContain(text);
-    const forOwner = await render(owner);
+    const forOwner = await scripts(owner);
     expect(forOwner).not.toContain("Only an Owner can end this");
-    expect(forOwner).toContain("Access tokens and older apps of other members");
-    for (const text of ["Writer script", "Admin script", "Test writer", "Test admin"])
+    for (const text of [toolsText.othersTokensHeading, "Writer script", "Admin script", "Test writer"])
       expect(forOwner).toContain(text);
-    expect(forOwner + forWriter).not.toContain(token);
+    expect(forOwner + forWriter + forAdmin).not.toContain(token);
+    const appsForOwner = await render(owner);
+    for (const text of [toolsText.othersAppsHeading, "Test client", "Test writer"])
+      expect(appsForOwner).toContain(text);
     // With an app chosen: what reaches it, and how many do not.
-    const forNotes = await render(owner, "notes");
-    for (const text of ["Admin script", "Owner script", SETTINGS, toolsText.onlyApp("Notes")])
+    const forNotes = await scripts(owner, "notes");
+    for (const text of ["Admin script", "Owner script", toolsText.onlyAppTokens("Notes")])
       expect(forNotes).toContain(text);
+    expect(forNotes).not.toContain("Writer script");
+    expect(forNotes).toContain(toolsText.hiddenTokens(1));
     // The Writer works on Shop only, so what they connected without a limit does not reach Notes either.
-    for (const text of ["Writer script", "Test client"]) expect(forNotes).not.toContain(text);
-    expect(forNotes).toContain(toolsText.hiddenTools(2));
-    const forShop = await render(owner, "shop");
+    const appsForNotes = await render(owner, "notes");
+    for (const text of [SETTINGS, toolsText.onlyApp("Notes"), toolsText.hiddenTools(1)])
+      expect(appsForNotes).toContain(text);
+    expect(appsForNotes).not.toContain("Test client");
+    const forShop = await scripts(owner, "shop");
     expect(forShop).toContain("Writer script");
-    expect(forShop).toContain("Test client");
     expect(forShop).not.toContain("not shown");
     // Previewing a role shows what that role sees.
     await fx.preview(owner, "writer");
-    const previewing = await render(owner);
-    expect(previewing).not.toContain(SETTINGS);
-    expect(previewing).not.toContain("Writer script");
+    expect(await render(owner)).not.toContain(SETTINGS);
+    expect(await scripts(owner)).not.toContain("Writer script");
   });
 });

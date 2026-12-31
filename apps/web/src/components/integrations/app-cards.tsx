@@ -11,6 +11,7 @@ import { TermsRow } from "./terms-row";
 import { RemoveApp } from "./remove-app";
 import { RenameApp } from "./rename-app";
 import { send } from "./send";
+import { WebsiteRow, type WebsiteView } from "./website-row";
 
 export type AppView = {
   slug: string;
@@ -24,6 +25,8 @@ export type AppView = {
   holds: Holding[] | null;
   /** Its own categories and tags. */
   terms: AppTerm[];
+  /** How many keys of websites that read its posts work. */
+  keys: number;
 };
 
 type SwitchKey = "blog" | "social" | "authors";
@@ -37,12 +40,15 @@ export function AppCard({
   app,
   canApps,
   canTerms,
+  website,
   csrfToken,
 }: {
   app: AppView;
   canApps: boolean;
   /** The member may open the page with its categories and tags. */
   canTerms: boolean;
+  /** Null while posts are not kept in the Studio: then no website reads them from here. */
+  website: WebsiteView | null;
   csrfToken: string;
 }) {
   const router = useRouter();
@@ -130,6 +136,7 @@ export function AppCard({
           </div>
         );
       })}
+      {website && app.inSite ? <WebsiteRow app={app} blog={on.blog} {...website} /> : null}
       <TermsRow app={app} canOpen={canTerms} />
     </li>
   );

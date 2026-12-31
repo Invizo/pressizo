@@ -68,7 +68,7 @@ export function AppShell({ context, children }: { context: ShellContext; childre
   return (
     <ThemeProvider savedPreference={context.member.theme} csrfToken={context.csrfToken}>
       <TooltipProvider>
-        <ToastProvider>
+        <ToastProvider slow={context.slowMessages}>
           <AppChoiceProvider apps={context.apps} saved={context.chosenApp}>
             <a
               href="#main"

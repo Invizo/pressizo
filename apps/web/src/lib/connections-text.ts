@@ -1,4 +1,4 @@
-/** Words for connections on the API & MCP page: the steps that create one, the lists and the question who may. */
+/** Words for connections on the MCP page: the steps that create one, the lists and the question who may. */
 
 const people = (n: number): string => (n === 1 ? "1 person" : `${n} people`);
 const connections = (n: number): string => (n === 1 ? "1 connection" : `${n} connections`);
@@ -96,7 +96,7 @@ export const connectionsText = {
   readHelp:
     "See posts, the calendar, the plan, projects and tasks, files, numbers and activity, as far as the role allows.",
   writingOff: "Has no effect while tools may only read in this Studio.",
-  publishingOff: "Has no effect until an Owner allows publishing on this page.",
+  publishingOff: "Has no effect until an Owner allows publishing on the MCP page.",
   noEffectFor: (names: string) => `No effect for ${names}: their role does not allow it.`,
   appsLegend: "Which apps",
   appsAll: "All apps the person works on",
@@ -120,9 +120,9 @@ export const connectionsText = {
   codesHeading: (n: number) => (n === 1 ? "The connection is ready" : `${connections(n)} are ready`),
   codesOwn: "The code belongs to you: it works only after you sign in.",
   codesOther: (name: string) =>
-    `Send this to ${name}. The code works only after ${name} signs in to the Studio. They also find it on their own API & MCP page.`,
+    `Send this to ${name}. The code works only after ${name} signs in to the Studio. They also find it on their own MCP page.`,
   codesMany:
-    "Send each person their own line. A code works only after its person signs in to the Studio. They also find it on their own API & MCP page.",
+    "Send each person their own line. A code works only after its person signs in to the Studio. They also find it on their own MCP page.",
   commandFor: (name: string) => `Command for ${name}`,
   addressFor: (name: string) => `Address for ${name}`,
   messageFor: (name: string) => `Message for ${name}`,

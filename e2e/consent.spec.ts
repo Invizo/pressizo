@@ -235,7 +235,7 @@ test("docs for a tool that is signed in: one choice on the page, and its next li
     const info = await mcp("tools/call", { name: "studio_info", arguments: {} });
     expect(JSON.stringify(info.structuredContent)).toContain("press Change next to the connection");
 
-    await page.goto("/api-and-mcp");
+    await page.goto("/developers/mcp");
     await page.getByRole("button", { name: c.changeLabel("My laptop", null) }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("checkbox", { name: /^Docs/ }).check();
@@ -272,7 +272,7 @@ test("while tools are off the page says so and offers nothing to allow", async (
   await saveSettings({ access: "off", readOnly: false, publishing: false });
   await page.goto(link(baseURL!, newVerifier()));
   await expect(page.locator("h1")).toHaveText("Tools are off in this Studio");
-  await expect(page.getByRole("link", { name: "Open API & MCP" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open MCP" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
 });
 

@@ -292,7 +292,7 @@ export const CodeIcon = (p: IconProps) => (
     <path d="M7 6 3.5 10 7 14M13 6l3.5 4-3.5 4" />
   </Glyph>
 );
-/** The API & MCP page: a window with a prompt, where Claude Code and scripts live. */
+/** The MCP page: a window with a prompt, where Claude Code lives. */
 export const PromptIcon = (p: IconProps) => (
   <Glyph {...p}>
     <rect x="2.5" y="3.5" width="15" height="13" rx="2" />

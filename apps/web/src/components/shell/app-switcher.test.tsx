@@ -53,13 +53,14 @@ describe("choosing an app", () => {
 });
 
 describe("add new app in the app switcher", () => {
-  it("adds the app, chooses it, closes and gives the focus back", async () => {
+  it("adds the app, chooses it and opens Integrations, and closes the menu it stands in", async () => {
     const fetchMock = answer(200, { slug: "empty-shelf", name: "Empty Shelf" });
     openMenu();
     fireEvent.click(item()!);
     submit("Empty Shelf");
-    await waitFor(() => expect(choose).toHaveBeenCalledWith("empty-shelf"));
-    expect(onNavigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(choose).toHaveBeenCalledWith("empty-shelf", "/integrations"));
+    expect(choose).toHaveBeenCalledOnce();
+    expect(onNavigate).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/apps");
     expect(JSON.parse(String(init.body))).toEqual({ name: "Empty Shelf" });
@@ -70,7 +71,7 @@ describe("add new app in the app switcher", () => {
     );
   });
 
-  it("opens Integrations after the first app, and closes the menu it stands in", async () => {
+  it("does the same with the first app", async () => {
     answer(200, { slug: "empty-shelf", name: "Empty Shelf" });
     openMenu({ apps: [] });
     fireEvent.click(item()!);

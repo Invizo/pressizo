@@ -172,7 +172,7 @@ export const workspaceOperations: readonly Operation[] = [
       unwrap(
         await setToolSettings(ctx.studio.db, ctx.actor, { access, readOnly, publishing, roles, members }),
       );
-      return answer(ctx, "/api-and-mcp", "The rules for connected tools are saved.");
+      return answer(ctx, "/developers/mcp", "The rules for connected tools are saved.");
     },
   }),
 
@@ -191,7 +191,7 @@ export const workspaceOperations: readonly Operation[] = [
       await pauseWebsiteAccess(ctx.studio.db, ctx.actor, paused);
       return answer(
         ctx,
-        "/api-and-mcp",
+        "/developers/api",
         paused ? "No website gets anything from the Studio now." : "Websites get posts and pictures again.",
       );
     },
@@ -210,7 +210,7 @@ export const workspaceOperations: readonly Operation[] = [
     output: done,
     async run(ctx, { id }) {
       unwrap(await endWebsiteKey({ db: ctx.studio.db, now: ctx.studio.now }, ctx.actor, id));
-      return answer(ctx, "/api-and-mcp", "The key has ended.");
+      return answer(ctx, "/developers/api", "The key has ended.");
     },
   }),
 

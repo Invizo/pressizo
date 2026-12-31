@@ -23,7 +23,7 @@ export const consentText = {
   publishingOffNow:
     "Publishing by tools is off in this Studio now, so this has no effect until an Owner turns it on.",
   limits:
-    "It never gets more than your own role allows, and it cannot reach roles, members, setup or the sign-ins of social accounts. You can end its access at any time on the API & MCP page.",
+    "It never gets more than your own role allows, and it cannot reach roles, members, setup or the sign-ins of social accounts. You can end its access at any time on the MCP page.",
   allow: "Allow",
   deny: "Do not allow",
   chooseOne: "Choose at least one thing it may do, or do not allow it.",
@@ -31,7 +31,7 @@ export const consentText = {
   denied: (name: string) => `Not allowed. Going back to ${name}. You can close this page if it stays open.`,
   failed: "The Studio could not be reached, so nothing was allowed. Check your connection and try again.",
   openStudio: "Open the Studio",
-  openSettings: "Open API & MCP",
+  openSettings: "Open MCP",
 } as const;
 
 export function targetText(target: RequestView["target"]): string {
@@ -67,7 +67,7 @@ const STOPPED: Record<Stopped["code"], { title: string; body: string }> = {
   tools_not_chosen: { title: "You may not connect your own tools here", body: "Nothing was allowed." },
   connection_not_yours: {
     title: "This code is not for you",
-    body: "Nothing was allowed. Your own connections are on the API & MCP page. If you are signed in as the wrong member, sign out first.",
+    body: "Nothing was allowed. Your own connections are on the MCP page. If you are signed in as the wrong member, sign out first.",
   },
   connection_paused: { title: "This connection is paused", body: "Nothing was allowed." },
   preview_read_only: {

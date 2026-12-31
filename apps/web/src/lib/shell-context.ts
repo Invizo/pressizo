@@ -11,6 +11,7 @@ import { keptInStudio } from "@studio/core/site/storage";
 import { listAppOptions } from "@studio/core/team/apps";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { chosenApp } from "./chosen-app";
+import { config } from "@studio/core/config";
 import { currentSession } from "./session";
 import { workspaceZone } from "./time-zone";
 
@@ -45,6 +46,8 @@ export type ShellContext = {
   assistant: AiUse | null;
   /** May add images and videos to Files. */
   canUpload: boolean;
+  /** The browser tests need the short messages to stay a while. Never on a public Studio, which refuses the setting. */
+  slowMessages: boolean;
 };
 
 /**
@@ -77,6 +80,7 @@ export async function findShellContext(): Promise<ShellContext | null> {
     previewRoleName: session.preview?.name ?? null,
     canSetUp: !session.preview && session.role.permissions.includes("workspace.setup"),
     canUpload: !session.preview && permissions.includes("blog.upload"),
+    slowMessages: config().MOCK_PROVIDERS,
     canPreview: session.role.permissions.includes("workspace.roles"),
     // A preview only reads, and every message is stored.
     assistant: !session.preview && permissions.includes("ai.use") ? await aiUse(aiDeps(), session) : null,

@@ -12,7 +12,7 @@ A website that only shows posts does not use either. It has a key of its own: [d
 
 A call is allowed only when all four agree, checked again on every call:
 
-1. **The workspace settings** on the API & MCP page. An Owner decides who may create their own connection (nobody, Owners,
+1. **The workspace settings** on the page MCP. An Owner decides who may create their own connection (nobody, Owners,
    chosen roles and people, or everyone), whether tools may only read, and whether they may publish. A new Studio starts
    with tools off, and "Nobody" stops every tool.
 2. **The member** behind the tool: their role and their apps as they are now. A tool of a removed member stops at once.
@@ -40,7 +40,7 @@ The Activity page names the tool on every entry it caused, for example "Claude, 
 ## Connections
 
 A connection belongs to one member. It has a name, scopes, the apps it may reach, an end date if you want one, and its own
-code in the address: `https://studio.example.com/mcp/<code>`. **Create a connection** on the API & MCP page asks for these in
+code in the address: `https://studio.example.com/mcp/<code>`. **Create a connection** on the page MCP asks for these in
 steps and then shows the line to copy.
 
 The code is not a password. A tool that uses it still has to be signed in by the member it belongs to; for anyone else the
@@ -55,7 +55,7 @@ Roles page) lets a member
   Owner can touch.
 
 Choosing a role makes one for each person who has it at that moment. Someone who gets the role later needs their own. The
-Studio sends no message: give each person their line, or tell them to open their own API & MCP page, where it is shown too.
+Studio sends no message: give each person their line, or tell them to open their own page MCP, where it is shown too.
 
 **Creating your own** depends on the setting "Who may create their own connection". One that a manager made for you works
 whatever that setting says, except while it is "Nobody". You can always end it, but not change or resume it.
@@ -74,7 +74,7 @@ in again and its member allows it. `studio_info` tells a tool what it was not gi
 
 ## Connect an AI tool
 
-The API & MCP page shows the steps of each tool with the address of the connection. They are kept in
+The page MCP shows the steps of each tool with the address of the connection. They are kept in
 `apps/web/src/lib/ai-tools.ts`. `https://studio.example.com/mcp/<code>` stands for that address here.
 
 These run on your computer, so they also work with a Studio on `localhost`:
@@ -128,7 +128,7 @@ What was tried, on 27 December 2026:
 
 ## Scripts
 
-Make an access token on the API & MCP page. It is shown once, ends on the day you choose (a year at most) and can be ended
+Make an access token on the page API, under **Scripts**. It is shown once, ends on the day you choose (a year at most) and can be ended
 there at any time.
 
 ```bash

@@ -5,9 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@studio/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { integrationsText as t } from "../../lib/integrations-text";
-import { websiteText } from "../../lib/website-text";
 import { AppCard } from "./app-cards";
-import { YourWebsite } from "./your-website";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -35,9 +33,11 @@ const show = (holds: Holding[] | null) =>
           inSite: true,
           holds,
           terms: [],
+          keys: 0,
         }}
         canApps={holds !== null}
         canTerms
+        website={null}
         csrfToken="csrf"
       />
     </ToastProvider>,
@@ -98,39 +98,6 @@ describe("removing an app", () => {
   it("is not offered to a member who may not change apps", () => {
     show(null);
     expect(button()).toBeNull();
-  });
-});
-
-describe("your website, on Integrations", () => {
-  it("leads an Owner to the first key, and later to the keys", () => {
-    render(<YourWebsite keys={0} canManage ready />);
-    expect(screen.getByRole("link", { name: websiteText.connect }).getAttribute("href")).toBe(
-      "/api-and-mcp/website",
-    );
-    cleanup();
-    render(<YourWebsite keys={2} canManage ready={false} />);
-    expect(screen.getByText("2 websites have a key for the published posts.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: websiteText.manage })).toBeTruthy();
-  });
-  it("asks for a site first while none can have a key", () => {
-    render(<YourWebsite keys={0} canManage ready={false} />);
-    expect(screen.getByText(websiteText.siteFirst)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-  });
-  it("says that the websites get no posts while access is paused", () => {
-    render(<YourWebsite keys={1} paused canManage ready />);
-    expect(screen.getByText(websiteText.readersPaused)).toBeTruthy();
-    cleanup();
-    render(<YourWebsite keys={0} paused canManage ready />);
-    expect(screen.queryByText(websiteText.readersPaused)).toBeNull();
-    cleanup();
-    render(<YourWebsite keys={1} paused canManage={false} ready />);
-    expect(screen.queryByText(websiteText.readersPaused)).toBeNull();
-  });
-  it("tells everybody else who can do it, without a number", () => {
-    render(<YourWebsite keys={2} canManage={false} ready />);
-    expect(screen.getByText(websiteText.ownerConnects)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
   });
 });
 

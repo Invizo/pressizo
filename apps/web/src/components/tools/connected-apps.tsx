@@ -134,7 +134,7 @@ export function Scripts({
   publishing,
   apiAddress,
 }: {
-  /** The member's own tokens, and apps that were connected at the address without a code. */
+  /** The member's own tokens. */
   rows: readonly ToolRowView[];
   mayConnect: boolean;
   csrfToken: string;
@@ -152,8 +152,6 @@ export function Scripts({
     if (row.id === made?.id) setMade(null);
     toHeading();
   };
-  const connected = rows.filter((r) => r.kind === "app");
-  const tokens = rows.filter((r) => r.kind === "token");
   return (
     <section aria-labelledby="own-tools" className={card}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -186,8 +184,8 @@ export function Scripts({
           }}
         />
       ) : null}
-      {tokens.length > 0 ? (
-        <ToolRows rows={tokens} label={t.tokensHeading} csrfToken={csrfToken} onEnded={onEnded} />
+      {rows.length > 0 ? (
+        <ToolRows rows={rows} label={t.tokensHeading} csrfToken={csrfToken} onEnded={onEnded} />
       ) : null}
       {mayConnect ? (
         <div className="grid gap-2 border-t border-border pt-4">
@@ -200,34 +198,51 @@ export function Scripts({
           </a>
         </div>
       ) : null}
-      {connected.length > 0 ? (
-        <div className="grid gap-2 border-t border-border pt-4">
-          <h3 className="font-medium">{t.olderHeading}</h3>
-          <p className="max-w-[70ch] text-text-2">{t.olderIntro}</p>
-          <ToolRows rows={connected} label={t.olderHeading} csrfToken={csrfToken} onEnded={onEnded} />
-        </div>
-      ) : null}
     </section>
   );
 }
 
-/** For whoever manages connections: the other members' access tokens and apps connected without a code. */
-export function OthersTools({ rows, csrfToken }: { rows: readonly ToolRowView[]; csrfToken: string }) {
+/** The member's own apps that were connected at the address without a code. */
+export function OlderApps({ rows, csrfToken }: { rows: readonly ToolRowView[]; csrfToken: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <section aria-labelledby="older-apps" className={card}>
+      <div className="grid gap-1">
+        <h2 ref={heading} tabIndex={-1} id="older-apps" className="text-md font-strong outline-none">
+          {t.olderHeading}
+        </h2>
+        <p className="max-w-[70ch] text-text-2">{t.olderIntro}</p>
+      </div>
+      <ToolRows
+        rows={rows}
+        label={t.olderHeading}
+        csrfToken={csrfToken}
+        onEnded={() => heading.current?.focus()}
+      />
+    </section>
+  );
+}
+
+/** For whoever manages connections: what the other members have, access tokens or apps connected without a code. */
+export function OthersTools({
+  heading: title,
+  rows,
+  csrfToken,
+}: {
+  heading: string;
+  rows: readonly ToolRowView[];
+  csrfToken: string;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   return (
     <section aria-labelledby="others-tools" className={card}>
       <div className="grid gap-1">
         <h2 ref={heading} tabIndex={-1} id="others-tools" className="text-md font-strong outline-none">
-          {t.othersHeading}
+          {title}
         </h2>
         <p className="max-w-[70ch] text-text-2">{t.othersIntro}</p>
       </div>
-      <ToolRows
-        rows={rows}
-        label={t.othersHeading}
-        csrfToken={csrfToken}
-        onEnded={() => heading.current?.focus()}
-      />
+      <ToolRows rows={rows} label={title} csrfToken={csrfToken} onEnded={() => heading.current?.focus()} />
     </section>
   );
 }

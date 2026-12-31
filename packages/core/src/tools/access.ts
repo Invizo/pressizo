@@ -106,7 +106,7 @@ export function mayConnectTools(
 }
 
 export const TOOL_ACCESS_MESSAGES = {
-  off: "Connected tools are off in this Studio. An Owner can turn them on, on the API & MCP page.",
+  off: "Connected tools are off in this Studio. An Owner can turn them on, on the MCP page.",
   ownersOnly:
     "Only Owners may connect their own tools in this Studio. Somebody who manages connections can make one for you.",
   chosenOnly:

@@ -2,7 +2,7 @@ import { csrfTokenFor } from "@studio/core/auth/csrf";
 import { appHoldings } from "@studio/core/apps/remove";
 import { appTermsOf } from "@studio/core/apps/terms";
 import { db } from "@studio/core/db/client";
-import { countWorkingKeys, websiteAccessPaused } from "@studio/core/website/keys";
+import { websiteAccessPaused, workingKeysByApp } from "@studio/core/website/keys";
 import { apps as appsTable } from "@studio/core/db/schema";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { fixedSiteUrl, getSiteProfile } from "@studio/core/site/store";
@@ -23,6 +23,7 @@ import {
   type AccountView,
   type ConnectionView,
 } from "../../../components/integrations/integrations-manager";
+import { onlyApp } from "../../../lib/chosen-app";
 import { guardPage } from "../../../lib/guard";
 import { githubDeps, githubSetupDeps } from "../../../lib/github";
 import { installOutcome, integrationsText } from "../../../lib/integrations-text";
@@ -31,7 +32,7 @@ import { timeZone } from "../../../lib/time-zone";
 export const metadata: Metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
 
-type Search = Promise<{ github?: string }>;
+type Search = Promise<{ github?: string; app?: string }>;
 
 const CREATE_PROBLEMS: Record<string, string> = {
   create_state: APP_SETUP_MESSAGES.state,
@@ -102,6 +103,12 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const rows = (await database.select().from(appsTable))
     .sort((a, b) => a.name.localeCompare(b.name))
     .filter((a) => !a.removedAt && (!scope || scope.includes(a.slug)));
+  const only = await onlyApp(
+    query.app,
+    // The apps of the switcher.
+    rows.filter((a) => a.inSite),
+  );
+  const shown = only ? [only] : rows;
   // A Studio that uses GitHub already never had to choose.
   const chosen = (await chosenStorage(database)) ?? (row || setup.source !== "none" ? "github" : null);
   const [appsStatus, importStatus, postsOnGithub] = await Promise.all([
@@ -112,14 +119,14 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
 
   const now = new Date();
   // With posts on GitHub the repository says which apps there are, so only one that left it can go.
-  const removable = rows.filter((a) => canApps && (chosen === "studio" || !a.inSite)).map((a) => a.slug);
+  const removable = shown.filter((a) => canApps && (chosen === "studio" || !a.inSite)).map((a) => a.slug);
   const [holdings, terms, keys, paused] = await Promise.all([
     appHoldings(database, removable, now),
     appTermsOf(
       database,
-      rows.map((a) => a.slug),
+      shown.map((a) => a.slug),
     ),
-    chosen === "studio" ? countWorkingKeys(database, now) : 0,
+    chosen === "studio" ? workingKeysByApp(database, now) : null,
     chosen === "studio" ? websiteAccessPaused(database) : false,
   ]);
 
@@ -148,7 +155,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         createProblem={CREATE_PROBLEMS[query.github ?? ""] ?? null}
         appsError={appsStatus?.error ?? null}
         appsCheckedAt={appsStatus ? stamp.format(new Date(appsStatus.checkedAt)) : null}
-        apps={rows.map((a) => ({
+        apps={shown.map((a) => ({
           slug: a.slug,
           name: a.name,
           blog: a.blogEnabled,
@@ -157,10 +164,12 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           inSite: a.inSite,
           holds: removable.includes(a.slug) ? (holdings.get(a.slug) ?? []) : null,
           terms: terms.get(a.slug) ?? [],
+          keys: keys?.get(a.slug) ?? 0,
         }))}
+        only={only && { name: only.name, others: rows.length - 1 }}
         skipped={importStatus?.skipped ?? []}
         storage={{ chosen, repository: connection?.repository ?? null, postsOnGithub }}
-        website={chosen === "studio" ? { keys, paused, canManage: canSetup } : null}
+        website={chosen === "studio" ? { paused, canManage: canSetup } : null}
         canAddApps={canApps && scope === null}
         site={
           canGithub && row && row.status !== "disconnected"
