@@ -13,8 +13,12 @@ export const ASSISTANT_LIMITS = {
   /** The newest pictures of a chat go along with every question to the model, older ones only by name. */
   pictures: 6,
   titleChars: 80,
-  /** Everything said in one chat, as it is stored. Above it the person starts a new one. */
-  chatChars: 300_000,
+  /** What goes to the model of one chat. Above it the older part is shortened, down to `shortenedChars`. */
+  sentChars: 200_000,
+  /** Far below `sentChars`, so that it happens seldom: each time the provider's cache starts again. */
+  shortenedChars: 100_000,
+  /** Everything of one chat as it is stored, which is more than the model gets. Only keeps the server safe. */
+  chatChars: 5_000_000,
   /** One answer of the Studio to the model. */
   resultChars: 60_000,
   /** Questions to the model for one message. */

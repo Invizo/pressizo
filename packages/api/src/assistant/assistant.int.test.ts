@@ -3,8 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { connectAi, type AiDeps } from "@studio/core/ai/connection";
 import type { AiProviderId } from "@studio/core/ai/catalogue";
 import { createAiProviders } from "@studio/core/ai/providers";
-import { cleanUpChats } from "@studio/core/assistant/store";
-import type { AnswerLine, ChangeView, ChatView } from "@studio/core/assistant/types";
+import { addMessages, cleanUpChats } from "@studio/core/assistant/store";
+import type { AnswerLine, ChangeView, ChatView, StoredMessage } from "@studio/core/assistant/types";
 import { createSecretBox } from "@studio/core/crypto/secrets";
 import {
   activityLog,
@@ -258,6 +258,30 @@ describe("a message to the assistant", () => {
       .set({ busyUntil: new Date(fx.auth.clock.now.getTime() - 1) })
       .where(eq(assistantChats.id, told.chat));
     expect((await tell(owner, { text: "Again", chat: told.chat })).status).toBe(200);
+  });
+
+  it("goes on in a chat that has read a lot, and sends the model only what fits", async () => {
+    const told = await tell(owner, { text: "Read them all" });
+    const by = { provider: "openai", model: MODEL } as const;
+    const read = Array.from({ length: 12 }, (_, i): StoredMessage[] => {
+      const call = { id: `call-${i}`, name: "get_post", input: "{}" };
+      const raw = [{ type: "function_call", call_id: call.id, name: call.name, arguments: call.input }];
+      return [
+        { role: "assistant", text: "", calls: [call], raw, ...by },
+        { role: "results", results: [{ ...call, text: "x".repeat(50_000), failed: false }] },
+      ];
+    }).flat();
+    await addMessages(fx.auth.db, told.chat, read, fx.auth.clock.now);
+    resetAll();
+    // As "Try again" does it, then with a new message.
+    expect((await tell(owner, { chat: told.chat })).status).toBe(200);
+    const next = await tell(owner, { text: "And now?", chat: told.chat });
+    expect(next.text).toBe("Suggestion: And now?");
+    const asked = listRequests({ service: "openai" }).filter((r) => r.path === "/v1/responses");
+    expect(asked).toHaveLength(2);
+    for (const { body } of asked)
+      expect(JSON.stringify((body as { input: unknown }).input).length).toBeLessThan(220_000);
+    expect(JSON.stringify(asked[1]!.body)).toContain("Read them all");
   });
 
   it("keeps a chat usable when the member picks another provider in the middle", async () => {

@@ -3,6 +3,15 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.23
+
+- **A chat with the assistant no longer ends because it is long.** After a few blog posts it said "This chat has become too long.
+  Start a new one.", and "Try again" did not help. Now you can go on, also in a chat that had stopped. When a chat gets long, the
+  AI provider gets a shorter version of its older part. You still see everything, and the assistant reads an item again when it
+  needs it.
+
+To update, deploy again. The database does not change.
+
 ## 0.1.22
 
 - **No more empty white page under the Studio.** A long chat with the assistant made the page itself longer, so you could scroll

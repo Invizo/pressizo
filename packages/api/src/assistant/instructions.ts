@@ -2,8 +2,9 @@ import type { AgentMessage, AgentPicture } from "@studio/core/ai/provider";
 import type { AiProviderId } from "@studio/core/ai/catalogue";
 import { formatInZone } from "@studio/core/blog/time";
 import type { ChangeRow } from "@studio/core/assistant/store";
-import type { StoredMessage } from "@studio/core/assistant/types";
-import { meant, MORE_TOOLS, USE_TOOL } from "./more";
+import { ASSISTANT_LIMITS, type StoredMessage } from "@studio/core/assistant/types";
+import { MORE_TOOLS, USE_TOOL } from "./more";
+import { inWords, shortened, sizeOf, type Item } from "./shorten";
 
 /**
  * What the assistant is told. It is the same for every message of a chat, because a model may refuse a conversation
@@ -58,7 +59,8 @@ const NOT_YET = "The person has not decided yet.";
 
 /**
  * The stored chat for one provider and model. What another model said goes in as plain text: its own form of the answer
- * means nothing here, and some providers refuse an answer with calls that lacks their thinking.
+ * means nothing here, and some providers refuse an answer with calls that lacks their thinking. A long chat is
+ * shortened (shorten.ts), always at the same places, so its beginning stays the same from one question to the next.
  */
 export function messagesFor(
   stored: readonly StoredMessage[],
@@ -77,31 +79,34 @@ export function messagesFor(
   },
 ): AgentMessage[] {
   const byId = new Map(changes.map((c) => [c.id, c]));
-  const out: AgentMessage[] = [];
+  let items: Item[] = [];
+  let size = 0;
   let own = true;
+  const add = (item: Item) => {
+    items.push(item);
+    size += sizeOf(item);
+  };
   for (const message of stored) {
+    if (message.role === "assistant") {
+      own = message.provider === provider && message.model === model && message.raw !== undefined;
+      const { text, calls, raw } = message;
+      const item: Item = { message: { role: "assistant", text, calls, ...(own ? { raw } : {}) } };
+      add(own ? item : inWords(item));
+      // Not between calls and their results, which belong together.
+      continue;
+    }
     if (message.role === "user") {
       const seen = (message.files ?? []).flatMap((f) =>
         f.kind === "text" ? [] : (pictures.get(f.id) ?? []),
       );
-      out.push({
-        role: "user",
-        text: spokenMessage(message, timeZone, pictures),
-        ...(seen.length > 0 ? { pictures: seen } : {}),
+      add({
+        person: true,
+        message: {
+          role: "user",
+          text: spokenMessage(message, timeZone, pictures),
+          ...(seen.length > 0 ? { pictures: seen } : {}),
+        },
       });
-    } else if (message.role === "assistant") {
-      own = message.provider === provider && message.model === model && message.raw !== undefined;
-      if (own || message.calls.length === 0)
-        out.push({
-          role: "assistant",
-          text: message.text,
-          calls: message.calls,
-          ...(own ? { raw: message.raw } : {}),
-        });
-      else {
-        const used = `(Tools used: ${message.calls.map((c) => meant(c).name).join(", ")})`;
-        out.push({ role: "assistant", text: message.text ? `${message.text}\n\n${used}` : used, calls: [] });
-      }
     } else {
       const results = message.results.map((r) => {
         if (!("change" in r)) return r;
@@ -113,13 +118,13 @@ export function messagesFor(
           failed: change?.status !== "done",
         };
       });
-      if (own) out.push({ role: "results", results });
-      else
-        out.push({
-          role: "user",
-          text: `[Results of the tools]\n${results.map((r) => `${r.name}: ${r.text}`).join("\n")}`,
-        });
+      const item: Item = { message: { role: "results", results } };
+      add(own ? item : inWords(item));
+    }
+    if (size > ASSISTANT_LIMITS.sentChars) {
+      items = shortened(items);
+      size = items.reduce((sum, item) => sum + sizeOf(item), 0);
     }
   }
-  return out;
+  return items.map((item) => item.message);
 }
