@@ -358,6 +358,33 @@ test("the panel stands beside the page, expands over it, and Escape goes back", 
   await expect(closedField(page)).toBeFocused();
 });
 
+/** How far the document goes on under the Studio: an empty page to scroll into. */
+const emptyBelow = (page: Page) =>
+  page.evaluate(() => {
+    const shell = document.getElementById("main")!.parentElement!.parentElement!;
+    return document.documentElement.scrollHeight - Math.ceil(shell.getBoundingClientRect().height);
+  });
+
+test("a long chat scrolls in the panel and does not make the page longer", async ({ page }) => {
+  await connectKey(page);
+  await page.goto("/plan");
+  await closedField(page).click();
+  await say(panel(page), Array.from({ length: 150 }, (_, i) => `Line ${i + 1}`).join("\n"));
+  await expect(panel(page).getByTestId("assistant-answer")).toContainText("Suggestion: Line 1");
+  const thread = panel(page).getByRole("region", { name: "Chat", exact: true });
+  expect(await thread.evaluate((el) => el.scrollHeight > 2 * window.innerHeight)).toBe(true);
+  await expect.poll(() => emptyBelow(page)).toBeLessThanOrEqual(0);
+});
+
+test("the narrow sidebar in a low window does not make the page longer", async ({ page }) => {
+  test.skip(await isPhone(page), "a phone has no sidebar");
+  await page.addInitScript(() => localStorage.setItem("studio-sidebar-collapsed", "1"));
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto("/files");
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  await expect.poll(() => emptyBelow(page)).toBeLessThanOrEqual(0);
+});
+
 for (const theme of THEMES)
   test(`no serious accessibility problem (${theme})`, async ({ page }) => {
     await connectKey(page);

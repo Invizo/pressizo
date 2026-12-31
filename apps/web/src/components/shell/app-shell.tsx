@@ -134,7 +134,7 @@ export function AppShell({ context, children }: { context: ShellContext; childre
                     <nav
                       id="studio-nav"
                       aria-label={messages.shell.studioNav}
-                      className="-mx-1 min-h-0 flex-1 overflow-y-auto p-1"
+                      className="relative -mx-1 min-h-0 flex-1 overflow-y-auto p-1"
                     >
                       <NavList collapsed={collapsed} visibleHrefs={context.visibleHrefs} />
                     </nav>

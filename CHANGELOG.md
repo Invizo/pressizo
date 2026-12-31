@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.22
+
+- **No more empty white page under the Studio.** A long chat with the assistant made the page itself longer, so you could scroll
+  past the end of it into nothing. The chat now scrolls only in its panel. The narrow sidebar did the same in a low window.
+
+To update, deploy again. The database does not change.
+
 ## 0.1.21
 
 - **Integrations shows the app you chose in the sidebar.** Choose an app and only its card is there. "Show all apps" brings the

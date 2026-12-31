@@ -38,7 +38,8 @@ export function Thread({ conversation, empty }: { conversation: ConversationCont
         const el = e.currentTarget;
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
       }}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 -outline-offset-2"
+      // Relative, so that the hidden texts for screen readers scroll in here and do not make the page longer.
+      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 -outline-offset-2"
     >
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 py-4">
         {loading ? (

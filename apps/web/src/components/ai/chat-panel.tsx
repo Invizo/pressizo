@@ -129,7 +129,8 @@ export function ChatPanel({
           const el = e.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
-        className="grid max-h-[min(30rem,55dvh)] content-start gap-4 overflow-y-auto p-3 -outline-offset-2"
+        // Relative for the hidden texts in it, as in the thread of the assistant.
+        className="relative grid max-h-[min(30rem,55dvh)] content-start gap-4 overflow-y-auto p-3 -outline-offset-2"
       >
         {target.scope === "insert" ? null : (
           <figure className="m-0 grid gap-1">
