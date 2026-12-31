@@ -336,6 +336,8 @@ Starts a hidden post for one app with a title; its address is made from the titl
 | `seoTitle` (optional) | string | A title for search engines. Sent to the site when its setup has a field for it. |
 | `canonicalUrl` (optional) | string | The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it. |
 | `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
+| `schemaMarkup` (optional) | string | Structured data for search engines, as JSON-LD: one object or a list, each with "@context": "https://schema.org" and "@type", such as FAQPage. It says only what the post says. Websites have article data of their own, so leave that out. Empty removes it. |
+| `showContents` (optional) | boolean | true: websites get a table of contents before the first ## heading, with a link to each one. Do not write such a list into the text as well. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
 | `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. Only a link that opens in a new tab or is nofollow, sponsored or UGC is a tag, with the parts of target and rel it needs: \<a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">text\</a>. |
@@ -359,6 +361,8 @@ Changes the fields you send and keeps the others. The change stays a draft in th
 | `seoTitle` (optional) | string | A title for search engines. Sent to the site when its setup has a field for it. |
 | `canonicalUrl` (optional) | string | The address of the original, when the text appeared elsewhere first. Sent to the site when its setup has a field for it. |
 | `focusKeyword` (optional) | string | The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it. |
+| `schemaMarkup` (optional) | string | Structured data for search engines, as JSON-LD: one object or a list, each with "@context": "https://schema.org" and "@type", such as FAQPage. It says only what the post says. Websites have article data of their own, so leave that out. Empty removes it. |
+| `showContents` (optional) | boolean | true: websites get a table of contents before the first ## heading, with a link to each one. Do not write such a list into the text as well. |
 | `tags` (optional) | list of string | Replaces all tags. Sent to the site when its setup has a field for it. |
 | `category` (optional) | string | The category on its app's website. list_app_terms has those that were set up. Empty removes it. |
 | `body` (optional) | string | The whole text in Markdown; it replaces the old text. Images use a file's blogAddress. Only a link that opens in a new tab or is nofollow, sponsored or UGC is a tag, with the parts of target and rel it needs: \<a href="https://example.com" target="_blank" rel="noopener nofollow sponsored ugc">text\</a>. |

@@ -159,6 +159,28 @@ describe("saving", () => {
     expect(await savePost(deps, WRITER, actor(), p.id)).toMatchObject({ ok: true, unchanged: false });
   });
 
+  it("keeps the schema markup and the table of contents beside the file, and refuses markup that is broken", async () => {
+    const p = await newPost();
+    const save = async (fields: object) => {
+      await saveDraft(fx.deps.db, WRITER, p.id, { body: "Text\n", fields });
+      return savePost(deps, WRITER, actor(), p.id);
+    };
+    await save({});
+    const file = listFiles()[PATH];
+    const schemaMarkup = '{"@context":"https://schema.org","@type":"FAQPage"}';
+    expect(await save({ schemaMarkup })).toMatchObject({ ok: true, unchanged: false });
+    expect(await save({ showContents: true })).toMatchObject({ ok: true, unchanged: false });
+    expect(await save({})).toMatchObject({ ok: true, unchanged: true });
+    expect(listFiles()[PATH]).toBe(file);
+    const [row] = await fx.deps.db.select().from(posts).where(eq(posts.id, p.id));
+    expect(row).toMatchObject({ schemaMarkup, showContents: true });
+    expect(await save({ schemaMarkup: "{" })).toMatchObject({
+      ok: false,
+      status: 422,
+      problems: [{ code: "schema_invalid" }],
+    });
+  });
+
   it("an edit made in the visual editor changes the body only; the front matter keeps the same six site fields", async () => {
     const p = await newPost();
     await saveDraft(fx.deps.db, WRITER, p.id, {
@@ -227,6 +249,8 @@ describe("conflicts", () => {
         seoTitle: "",
         canonicalUrl: "",
         focusKeyword: "",
+        schemaMarkup: "",
+        showContents: false,
         tags: [],
         category: "",
         sites: [],
@@ -270,6 +294,8 @@ describe("conflicts", () => {
         seoTitle: "",
         canonicalUrl: "",
         focusKeyword: "",
+        schemaMarkup: "",
+        showContents: false,
         tags: [],
         category: "",
         sites: [],

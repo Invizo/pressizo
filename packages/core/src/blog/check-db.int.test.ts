@@ -26,6 +26,8 @@ const fields: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   focusKeyword: "",
+  schemaMarkup: "",
+  showContents: false,
   tags: [],
   category: "",
   sites: [],

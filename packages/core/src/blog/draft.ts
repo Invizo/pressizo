@@ -22,6 +22,10 @@ export type PostFields = {
   canonicalUrl: string;
   /** What the SEO checks look for. It stays in the Studio. */
   focusKeyword: string;
+  /** JSON-LD as the writer pasted it (blog/schema-markup.ts). Websites get it through the API, not in the post's file. */
+  schemaMarkup: string;
+  /** Whether the text for websites starts with a list of its H2 headings. Not in the post's file either. */
+  showContents: boolean;
   tags: string[];
   /** The main website's category. */
   category: string;
@@ -46,6 +50,8 @@ export const fieldsOfPost = (p: PostRow): PostFields => ({
   seoTitle: p.seoTitle ?? "",
   canonicalUrl: p.canonicalUrl ?? "",
   focusKeyword: p.focusKeyword ?? "",
+  schemaMarkup: p.schemaMarkup ?? "",
+  showContents: p.showContents,
   tags: p.tags,
   category: p.category ?? "",
   sites: p.sites,
@@ -81,6 +87,8 @@ export function cleanFields(input: Partial<Record<keyof PostFields, unknown>>, b
     seoTitle: text(input.seoTitle, FIELD_LIMITS.seoTitle, base.seoTitle),
     canonicalUrl: text(input.canonicalUrl, FIELD_LIMITS.canonicalUrl, base.canonicalUrl),
     focusKeyword: text(input.focusKeyword, FIELD_LIMITS.focusKeyword, base.focusKeyword),
+    schemaMarkup: text(input.schemaMarkup, FIELD_LIMITS.schemaMarkup, base.schemaMarkup),
+    showContents: typeof input.showContents === "boolean" ? input.showContents : base.showContents,
     tags: Array.isArray(input.tags) ? cleanTags(input.tags) : base.tags,
     category: text(input.category, FIELD_LIMITS.tag, base.category).trim(),
     sites: cleanSites(input.sites, base.sites),

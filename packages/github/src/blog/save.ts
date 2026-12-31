@@ -217,11 +217,17 @@ export async function savePost(
   }
   const fileSha = result.files.find((f) => f.path === newPath)?.sha ?? null;
   const now = blogNow(deps);
-  const category = fields.category || null;
-  const focusKeyword = fields.focusKeyword.trim() || null;
+  const besideFile = {
+    category: fields.category || null,
+    focusKeyword: fields.focusKeyword.trim() || null,
+    schemaMarkup: fields.schemaMarkup.trim() || null,
+    showContents: fields.showContents,
+  };
   const sitesChanged = !sameSites(fields.sites, post.sites);
   const unchanged =
-    result.unchanged && !sitesChanged && category === post.category && focusKeyword === post.focusKeyword;
+    result.unchanged &&
+    !sitesChanged &&
+    (Object.keys(besideFile) as (keyof typeof besideFile)[]).every((k) => besideFile[k] === post[k]);
   const content = {
     title: fields.title.trim(),
     description: fields.description.trim(),
@@ -239,9 +245,8 @@ export async function savePost(
         date: fields.date,
         seoTitle: fields.seoTitle.trim() || null,
         canonicalUrl: fields.canonicalUrl.trim() || null,
-        focusKeyword,
+        ...besideFile,
         tags: fields.tags,
-        category,
         frontMatter: written.frontMatter,
         fileSha,
         lastCommitSha: result.commitSha ?? post.lastCommitSha,

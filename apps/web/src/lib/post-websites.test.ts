@@ -21,6 +21,8 @@ const fields: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   focusKeyword: "",
+  schemaMarkup: "",
+  showContents: false,
   category: "News",
   tags: ["stock", "shop-only"],
   sites: [],

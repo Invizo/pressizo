@@ -3,6 +3,7 @@ import { AVATAR_SIZE, avatarFile } from "../auth/avatar";
 import { hmac, safeEqual } from "../auth/hash";
 import { FIELD_LIMITS } from "../blog/limits";
 import { renderForWebsite } from "../blog/markdown";
+import { readSchemaMarkup } from "../blog/schema-markup";
 import { dayIn } from "../schedule/slots";
 import { getSiteProfile } from "../site/store";
 import { readTimeZone } from "../workspace/time-zone";
@@ -179,6 +180,12 @@ export function answerCategories(deps: WebsiteDeps, request: Request, app: strin
   );
 }
 
+/** Null without any, and for one that was stored in another way than through a save and cannot be read. */
+function schemaOf(markup: string | null) {
+  const schema = readSchemaMarkup(markup ?? "");
+  return schema.ok && schema.items.length > 0 ? schema.items : null;
+}
+
 /** Raised when the HTML of an unchanged post would come out differently, so websites do not keep the old one. */
 const HTML_VERSION = 2;
 
@@ -200,11 +207,13 @@ export function answerPost(
     );
     const post = {
       ...listed(deps, app, row, pictures, await zoneOf(deps)),
+      schema: schemaOf(row.schemaMarkup),
       markdown: withAddresses(row.body, addresses),
     };
-    const etag = tagOf(`${HTML_VERSION}${JSON.stringify(post)}`);
+    const options = { contents: row.showContents };
+    const etag = tagOf(`${HTML_VERSION}${JSON.stringify([options, post])}`);
     if (hasIt(request, etag)) return sameAsBefore(keyed(etag));
-    const html = renderForWebsite(row.body, addresses);
+    const html = renderForWebsite(row.body, addresses, options);
     return jsonAnswer(request, etag, JSON.stringify({ post: { ...post, html } }));
   });
 }

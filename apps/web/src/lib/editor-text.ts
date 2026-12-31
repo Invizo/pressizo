@@ -36,6 +36,9 @@ export const editorText = {
   linkChange: "Change link",
   descriptionLabel: "Description",
   descriptionHelp: "One or two sentences for the post list and search results.",
+  contentsLabel: "Table of contents",
+  contentsHelp:
+    "Readers get a list of the H2 headings before the first one, and a click goes to that part. It needs two H2 headings. Leave out a list you typed yourself. Websites that read the file on GitHub do not get it.",
   filingTitle: "Details",
   counter: (n: number, max: number | null) => (max === null ? `${n} characters` : `${n} / ${max}`),
   dateLabel: "Post date",
@@ -191,6 +194,9 @@ export const editorText = {
   canonicalLabel: "Canonical address",
   canonicalHelp:
     "The address search engines should treat as the original, if the text was first published elsewhere.",
+  schemaLabel: "Schema markup",
+  schemaHelp:
+    "Extra data for search engines, such as FAQ schema. Paste the JSON-LD code, with or without its script tag. Your website gets it with the post. Websites that read the file on GitHub do not.",
   socialNote:
     "A network shows the cover, title and description when someone shares the link, if your website sends them.",
   socialPreviewLabel: "Shared link preview",
@@ -323,6 +329,10 @@ export type EditorWords = Omit<typeof editorText, keyof typeof studioWords> & {
 const studioWords = {
   onGithub: "Saved",
   filingTitle: "Website",
+  contentsHelp:
+    "Readers get a list of the H2 headings before the first one, and a click goes to that part. It needs two H2 headings. Leave out a list you typed yourself.",
+  schemaHelp:
+    "Extra data for search engines, such as FAQ schema. Paste the JSON-LD code, with or without its script tag. Your website gets it with the post.",
   appLabel: "Main website",
   appHelp: "The website this post belongs to. Its categories and tags are below.",
   appMoveHelp: "Choosing another website moves the post, after you confirm.",

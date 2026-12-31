@@ -342,6 +342,10 @@ export const posts = pgTable(
     canonicalUrl: text("canonical_url"),
     /** What the SEO checks of the editor look for. No website gets it. */
     focusKeyword: text("focus_keyword"),
+    /** JSON-LD for search engines, checked before a save. Websites get it as data (website/http.ts). */
+    schemaMarkup: text("schema_markup"),
+    /** The writer wants a table of contents before the first H2 heading. */
+    showContents: boolean("show_contents").notNull().default(false),
     tags: text("tags")
       .array()
       .notNull()

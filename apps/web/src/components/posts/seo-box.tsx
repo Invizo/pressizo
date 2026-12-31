@@ -2,6 +2,7 @@
 
 import type { Problem } from "@studio/core/blog/checks";
 import type { PostFields } from "@studio/core/blog/draft";
+import { FIELD_LIMITS } from "@studio/core/blog/limits";
 import { SEARCH_DESCRIPTION_MAX, SEARCH_TITLE_MAX, searchPreview } from "@studio/core/blog/seo";
 import { seoReport, toneOf, type SeoGroup } from "@studio/core/blog/seo-score";
 import type { SiteView } from "@studio/core/site/profile";
@@ -283,26 +284,45 @@ export function SeoBox({
           ))}
         </TabsContent>
 
-        <TabsContent value="advanced" forceMount className="px-4 pb-4 data-[state=inactive]:hidden">
-          <Field
-            id="post-canonical"
-            label={t.canonicalLabel}
-            help={
-              site?.sent.canonicalUrl
-                ? t.canonicalHelp
-                : `${t.canonicalHelp} ${t.notOnSite(`${t.canonicalLabel} is`)}`
-            }
-            error={errorFor("canonicalUrl")}
-          >
-            <Input
-              type="url"
-              inputMode="url"
-              value={fields.canonicalUrl}
-              readOnly={!canWrite}
-              maxLength={500}
-              onChange={(e) => onChange("canonicalUrl", e.target.value)}
-            />
-          </Field>
+        <TabsContent value="advanced" forceMount className="data-[state=inactive]:hidden">
+          <div className="grid gap-4 px-4 pb-4">
+            <Field
+              id="post-canonical"
+              label={t.canonicalLabel}
+              help={
+                site?.sent.canonicalUrl
+                  ? t.canonicalHelp
+                  : `${t.canonicalHelp} ${t.notOnSite(`${t.canonicalLabel} is`)}`
+              }
+              error={errorFor("canonicalUrl")}
+            >
+              <Input
+                type="url"
+                inputMode="url"
+                value={fields.canonicalUrl}
+                readOnly={!canWrite}
+                maxLength={500}
+                onChange={(e) => onChange("canonicalUrl", e.target.value)}
+              />
+            </Field>
+            <Field
+              id="post-schema"
+              label={t.schemaLabel}
+              help={t.schemaHelp}
+              error={errorFor("schemaMarkup")}
+            >
+              <Textarea
+                value={fields.schemaMarkup}
+                readOnly={!canWrite}
+                rows={8}
+                maxLength={FIELD_LIMITS.schemaMarkup}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                onChange={(e) => onChange("schemaMarkup", e.target.value)}
+              />
+            </Field>
+          </div>
         </TabsContent>
 
         <TabsContent value="social" forceMount className="px-4 pb-4 data-[state=inactive]:hidden">

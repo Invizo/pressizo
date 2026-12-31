@@ -378,7 +378,7 @@ describe("the guide", () => {
     expect(Object.keys(posts[0]!)).toEqual(names(listed));
     expect(Object.keys(posts[0]!.cover!)).toEqual(names(listed.find((f) => f.name === "cover")!.fields!));
     expect(Object.keys(post)).toEqual(Object.keys(Post!.properties));
-    expect(names(text)).toEqual(["markdown", "html"]);
+    expect(names(text)).toEqual(["schema", "markdown", "html"]);
     const counted = (JSON.parse(categoriesAnswer()) as { categories: object[] }).categories;
     for (const one of counted) expect(Object.keys(one)).toEqual(names(categories));
     expect(query.map((q) => [q.name, q.type, q.rule])).toEqual([

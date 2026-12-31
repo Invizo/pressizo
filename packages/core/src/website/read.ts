@@ -111,7 +111,13 @@ export function readVisibleCategories(db: Read, app: string): Promise<{ name: st
 export async function readVisiblePost(db: Read, app: string, slug: string) {
   if (!SLUG_PATTERN.test(slug)) return null;
   const [row] = await db
-    .select({ ...inList, ...authorThere(app), body: posts.body })
+    .select({
+      ...inList,
+      ...authorThere(app),
+      body: posts.body,
+      schemaMarkup: posts.schemaMarkup,
+      showContents: posts.showContents,
+    })
     .from(posts)
     .leftJoin(postSites, onSite(app))
     .leftJoin(members, byAuthor)

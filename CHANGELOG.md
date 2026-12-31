@@ -3,6 +3,17 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.24
+
+- **A table of contents for a blog post.** Tick "Table of contents" below the text. Readers get a list of the H2 headings before the
+  first one, and a click goes to that part. The preview shows it.
+- **Schema markup for a blog post.** Under SEO, Advanced, paste JSON-LD such as FAQ schema, with or without its script tag. The Studio
+  says when it is not valid. The website API sends it as `schema`, and your website has to print it: see `docs/website-api.md`.
+- **The preview no longer shows the description above the text.** It is for lists and search results.
+- Connected tools and the assistant can set both.
+
+To update, deploy again. The database gets two new columns for posts.
+
 ## 0.1.23
 
 - **A chat with the assistant no longer ends because it is long.** After a few blog posts it said "This chat has become too long.

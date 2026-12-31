@@ -18,7 +18,9 @@ const listed = {
   id: { type: "string", format: "uuid", description: "Stays the same when the post gets another address." },
   slug: text("The post's part of the address."),
   title: text("The title."),
-  description: text("One or two sentences about the post. May be empty."),
+  description: text(
+    "One or two sentences about the post, for lists and search results. On the post's own page it belongs in the head only. May be empty.",
+  ),
   date: { type: "string", format: "date", description: "The day the post carries." },
   updatedOn: orNull(
     { type: "string", format: "date" },
@@ -65,11 +67,15 @@ const SCHEMAS = {
   Post: object(
     {
       ...listed,
+      schema: orNull(
+        { type: "array", items: { type: "object", additionalProperties: true } },
+        "Structured data the writer added (JSON-LD), each part for a script tag of its own. Write every < as \\u003c in there. Null when there is none.",
+      ),
       markdown: text(
         "The text as it was written, with full picture addresses. A link that opens in a new tab or is nofollow, sponsored or UGC is an <a> tag with target and rel. The text may hold other raw HTML: escape that when you render it.",
       ),
       html: text(
-        "The text as HTML. Links have the target and rel their writer chose. Other HTML from the text is shown as text, and unsafe links are left out.",
+        "The text as HTML. Links have the target and rel their writer chose. Other HTML from the text is shown as text, and unsafe links are left out. When the writer asked for a table of contents, a nav with links stands before the first h2, and each h2 has an id.",
       ),
     },
     "A visible post with its text.",

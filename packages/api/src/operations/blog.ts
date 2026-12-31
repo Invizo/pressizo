@@ -228,6 +228,14 @@ const readPost = operation({
     focusKeyword: z
       .string()
       .describe("What the SEO checks of the editor look for. It stays in the Studio. Empty: none."),
+    schemaMarkup: z
+      .string()
+      .describe(
+        "Structured data for search engines, as JSON-LD. Websites get it through the website API. Empty: none.",
+      ),
+    showContents: z
+      .boolean()
+      .describe("Whether websites get a table of contents, made of the ## headings, before the first one."),
     tags: z.array(z.string()).describe("Sent to the site when its setup has a field for it."),
     category: z.string().describe("The category on its app's website. Empty: none."),
     websites: z
@@ -372,6 +380,16 @@ const draftFields = {
     FIELD_LIMITS.focusKeyword,
     "The word or phrase the post should be found for. The SEO checks of the editor look for it; it stays in the Studio. Empty removes it.",
   ),
+  schemaMarkup: fieldText(
+    FIELD_LIMITS.schemaMarkup,
+    'Structured data for search engines, as JSON-LD: one object or a list, each with "@context": "https://schema.org" and "@type", such as FAQPage. It says only what the post says. Websites have article data of their own, so leave that out. Empty removes it.',
+  ),
+  showContents: z
+    .boolean()
+    .optional()
+    .describe(
+      "true: websites get a table of contents before the first ## heading, with a link to each one. Do not write such a list into the text as well.",
+    ),
   tags: z
     .array(z.string().max(FIELD_LIMITS.tag))
     .max(FIELD_LIMITS.tags)

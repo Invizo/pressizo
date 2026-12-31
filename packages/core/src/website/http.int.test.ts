@@ -267,6 +267,33 @@ describe("one post", () => {
     expect(post.markdown).toContain(chosen);
   });
 
+  it("has the schema markup as data, and null without any or with one that cannot be read", async () => {
+    const faq = { "@context": "https://schema.org", "@type": "FAQPage" };
+    const schemaOf = async (slug: string) =>
+      ((await (await one(slug)).json()) as { post: { schema: unknown } }).post.schema;
+    await fx.addPost({ slug: "with", schemaMarkup: JSON.stringify(faq) });
+    await fx.addPost({ slug: "without" });
+    await fx.addPost({ slug: "broken", schemaMarkup: "{" });
+    expect(await schemaOf("with")).toEqual([faq]);
+    expect(await schemaOf("without")).toBeNull();
+    expect(await schemaOf("broken")).toBeNull();
+  });
+
+  it("has a table of contents in its HTML once the writer asks for it, under another mark", async () => {
+    const id = await fx.addPost({ slug: "seen", body: "## One\n\n## Two" });
+    const before = await one("seen");
+    const etag = before.headers.get("etag")!;
+    expect(((await before.json()) as { post: { html: string } }).post.html).toBe(
+      "<h2>One</h2>\n<h2>Two</h2>\n",
+    );
+    await fx.changePost(id, { showContents: true });
+    const after = await one("seen", key, "shop", { headers: { "if-none-match": etag } });
+    expect(after.status).toBe(200);
+    const { post } = (await after.json()) as { post: { html: string; markdown: string } };
+    expect(post.html).toContain('<li><a href="#two">Two</a></li>');
+    expect(post.markdown).toBe("## One\n\n## Two");
+  });
+
   it("answers 304 while nothing changed and 200 after a save", async () => {
     const id = await fx.addPost({ slug: "seen", body: "One" });
     const first = await one("seen");

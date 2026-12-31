@@ -21,6 +21,8 @@ const empty: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   focusKeyword: "",
+  schemaMarkup: "",
+  showContents: false,
   tags: [],
   category: "",
   sites: [],
@@ -90,6 +92,11 @@ describe("the SEO box below the text", () => {
       screen
         .getByRole("tabpanel", { name: t.seoTabs.advanced })
         .contains(screen.getByLabelText(t.canonicalLabel)),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("tabpanel", { name: t.seoTabs.advanced })
+        .contains(screen.getByLabelText(t.schemaLabel)),
     ).toBe(true);
     await userEvent.click(screen.getByRole("tab", { name: t.seoTabs.social }));
     expect(screen.getByTestId("social-preview").textContent).toContain(empty.title);

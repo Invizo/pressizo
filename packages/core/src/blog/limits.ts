@@ -8,6 +8,7 @@ export const FIELD_LIMITS = {
   seoTitle: 300,
   canonicalUrl: 500,
   focusKeyword: 100,
+  schemaMarkup: 20_000,
   tag: 40,
   tags: 20,
 };

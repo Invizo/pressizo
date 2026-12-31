@@ -59,6 +59,35 @@ In `markdown` it is a tag in the text, `<a href="https://example.com" target="_b
 Markdown has no sign for it. A website that renders the Markdown itself has to allow that tag, or the words stay without their
 link. `html` needs nothing. A link without options is `[text](https://example.com)` as always.
 
+### Description
+
+`description` is for lists and for the `<meta name="description">` of the post's page. Do not print it above the text there: it is
+what writers fill in as the meta description, and readers would see it as a stray first paragraph.
+
+### Table of contents
+
+A writer can tick **Table of contents** below the text. `html` then has a `<nav class="post-contents">` with links before the first
+`h2`, and every `h2` has an `id`. With fewer than two such headings nothing is added. `markdown` stays as it was written. A website
+that makes a list of its own from the headings should leave this one out: remove the `nav`, or tell writers not to tick it.
+
+### Schema markup
+
+One post has `schema`: a list of JSON-LD objects the writer pasted under SEO, Advanced, or `null`. Print each in a script tag of its
+own, beside the article data the website makes itself. The text may hold `<`, so write it as `\u003c`, or a `</script>` inside it
+would end the tag:
+
+```tsx
+{
+  post.schema?.map((item, i) => (
+    <script
+      key={i}
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(item).replace(/</g, "\\u003c") }}
+    />
+  ));
+}
+```
+
 ### Published and updated
 
 `date` is the day the post carries, for "Published on". `updatedOn` is the day readers last got something new, in the Studio's

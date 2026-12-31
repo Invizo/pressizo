@@ -61,3 +61,45 @@ describe("text for a website", () => {
     );
   });
 });
+
+describe("the table of contents", () => {
+  const TEXT = "Intro\n\n## What it *costs*\n\n### Fees\n\n## `R&D`: <b>\n\n## What it costs\n\n> ## Quoted";
+  const render = (text: string) => renderForWebsite(text, new Map(), { contents: true });
+
+  it("stands before the first H2 and links to every one, each with an address of its own", () => {
+    expect(render(TEXT)).toBe(
+      [
+        "<p>Intro</p>",
+        '<nav class="post-contents" aria-label="Table of contents">',
+        "<p><strong>Table of contents</strong></p>",
+        "<ul>",
+        '<li><a href="#what-it-costs">What it costs</a></li>',
+        '<li><a href="#r-d-b">R&amp;D: &lt;b&gt;</a></li>',
+        '<li><a href="#what-it-costs-2">What it costs</a></li>',
+        "</ul>",
+        "</nav>",
+        '<h2 id="what-it-costs">What it <em>costs</em></h2>',
+        "<h3>Fees</h3>",
+        '<h2 id="r-d-b"><code>R&amp;D</code>: &lt;b&gt;</h2>',
+        '<h2 id="what-it-costs-2">What it costs</h2>',
+        "<blockquote>",
+        "<h2>Quoted</h2>",
+        "</blockquote>",
+        "",
+      ].join("\n"),
+    );
+  });
+  it("has addresses in every script, and one for a heading of signs", () => {
+    const html = render("## বাড়ি কেনা\n\n## ???");
+    expect(html).toContain('<a href="#বাড়ি-কেনা">');
+    expect(html).toContain('<h2 id="section">???</h2>');
+  });
+  it("is left out below two headings, and the text is as before without the option", () => {
+    expect(render("Intro\n\n## One")).toBe("<p>Intro</p>\n<h2>One</h2>\n");
+    expect(renderForWebsite(TEXT, new Map())).not.toMatch(/<nav| id=/);
+  });
+  it("is in the preview too", () => {
+    expect(renderMarkdown(TEXT, {}, { contents: true })).toContain('<a href="#what-it-costs">');
+    expect(renderMarkdown(TEXT)).not.toContain("<nav");
+  });
+});

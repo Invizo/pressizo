@@ -41,6 +41,8 @@ const props = {
       seoTitle: "",
       canonicalUrl: "",
       focusKeyword: "",
+      schemaMarkup: "",
+      showContents: false,
       tags: [],
       category: "",
       sites: [],
@@ -333,6 +335,17 @@ describe("a post kept in the Studio", () => {
     expect(document.activeElement?.id).toBe("post-canonical");
   });
 
+  it("Save opens the tab of schema markup that is broken", async () => {
+    show({
+      site: kept,
+      websites,
+      initial: { ...props.initial, fields: { ...props.initial.fields, schemaMarkup: "{" } },
+    });
+    await save();
+    expect(screen.getByRole("tab", { name: t.seoTabs.advanced }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.id).toBe("post-schema");
+  });
+
   it("Save goes to the first website whose address is missing", async () => {
     const sites = [{ app: "blog", slug: "", category: "", tags: [], date: "2027-01-05" }];
     show({
@@ -382,5 +395,23 @@ describe("a minor edit of a published post", () => {
     cleanup();
     show({ postStatus: "visible", liveLocked: true });
     expect(option()).toBeNull();
+  });
+});
+
+describe("the preview", () => {
+  const body = "Intro\n\n## One\n\n## Two";
+
+  it("has a table of contents once it is ticked", async () => {
+    show({ initial: { ...props.initial, body } });
+    const links = () => screen.getByTestId("preview").querySelectorAll("nav a");
+    expect(links()).toHaveLength(0);
+    await userEvent.click(screen.getByLabelText(t.contentsLabel));
+    expect([...links()].map((a) => a.getAttribute("href"))).toEqual(["#one", "#two"]);
+    expect(footer()).toBe(t.unsaved);
+  });
+
+  it("leaves the description out: it is for lists and search results", () => {
+    show({ initial: { ...props.initial, body } });
+    expect(screen.getByTestId("preview").textContent).not.toContain(props.initial.fields.description);
   });
 });

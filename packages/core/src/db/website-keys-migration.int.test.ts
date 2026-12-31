@@ -24,7 +24,7 @@ it("changes no app and no post of a Studio in use, and gives no website access",
   const read = async () => ({
     apps: await db.sql`select to_jsonb(a) - 'removed_at' - 'show_authors' as row from apps a order by slug`,
     posts:
-      await db.sql`select to_jsonb(p) - 'category' - 'focus_keyword' - 'content_updated_at' as row from posts p`,
+      await db.sql`select to_jsonb(p) - 'category' - 'focus_keyword' - 'content_updated_at' - 'schema_markup' - 'show_contents' as row from posts p`,
   });
   const before = await read();
   await migrate(drizzle(db.sql), { migrationsFolder });

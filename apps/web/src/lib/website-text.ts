@@ -167,7 +167,7 @@ export const websiteText = {
   sent: "Sent",
   sentList: [
     "Published posts of the key's app, as last saved",
-    "Title, description, date, category, tags and search fields",
+    "Title, description, date, category, tags, search fields and schema markup",
     "The author's name, and the text and picture of who wrote something about themselves in Settings, only for sites with Author names switched on on Integrations",
     "The text, without scripts",
     "Pictures that a published post uses",
@@ -367,6 +367,7 @@ export const postAnswer = (host: string, app: string): string =>
   json({
     post: {
       ...examplePost(host, app),
+      schema: null,
       markdown: "Count stock **once**, in one place.",
       html: "<p>Count stock <strong>once</strong>, in one place.</p>",
     },

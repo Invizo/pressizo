@@ -21,6 +21,8 @@ const ok: PostFields = {
   seoTitle: "",
   canonicalUrl: "",
   focusKeyword: "",
+  schemaMarkup: "",
+  showContents: false,
   tags: [],
   category: "",
   sites: [],
@@ -159,5 +161,14 @@ describe("the other websites of a post", () => {
     const [problem] = checkSites([{ ...on, slug: "" }], () => null);
     expect(problem!.app).toBe("");
     expect(JSON.stringify(problem)).not.toContain("tin-kite");
+  });
+});
+
+describe("the schema markup", () => {
+  it("has to be JSON-LD before the post can be saved", () => {
+    const fields = (schemaMarkup: string) =>
+      checkFields({ ...ok, schemaMarkup }, "").map((p) => [p.code, p.field]);
+    expect(fields('{"@context":"https://schema.org","@type":"FAQPage"}')).toEqual([]);
+    expect(fields('{"@type":')).toEqual([["schema_invalid", "schemaMarkup"]]);
   });
 });

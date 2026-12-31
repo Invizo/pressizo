@@ -77,6 +77,7 @@ const fitsKeepalive = (body: string) => new Blob([body]).size < KEEPALIVE_BYTES;
 function controlOf({ field, app }: Problem): string {
   if (field === "slug" || field === "date") return websiteFieldId(field, app);
   if (field === "coverAlt") return "post-cover-alt";
+  if (field === "schemaMarkup") return "post-schema";
   return field === "canonicalUrl" ? "post-canonical" : `post-${field}`;
 }
 
@@ -471,8 +472,8 @@ export function PostEditor({
   }
 
   const html = useMemo(
-    () => renderMarkdown(body, previewMap(site, appSlug, images)),
-    [body, site, appSlug, images],
+    () => renderMarkdown(body, previewMap(site, appSlug, images), { contents: fields.showContents }),
+    [body, site, appSlug, images, fields.showContents],
   );
   const problems = useMemo(
     () =>
@@ -505,7 +506,7 @@ export function PostEditor({
     flushSync(() => {
       // The search fields stand below the text, which the preview hides.
       if (target.closest(`[data-testid="seo"]`)) setView("write");
-      if (id === "post-canonical") setSeoTab("advanced");
+      if (id === "post-canonical" || id === "post-schema") setSeoTab("advanced");
       else if (id === "post-slug" || id === "post-description") setSeoTab("general");
     });
     for (let part = target.closest("details"); part; part = part.parentElement?.closest("details") ?? null)
@@ -714,6 +715,22 @@ export function PostEditor({
                     {errorFor("body")}
                   </p>
                 ) : null}
+                <div className="grid gap-1">
+                  <label className="flex min-h-8 items-center gap-2 text-sm font-medium touch:min-h-tap">
+                    <input
+                      type="checkbox"
+                      className="size-4 flex-none touch:size-5"
+                      checked={fields.showContents}
+                      disabled={!canWrite}
+                      aria-describedby="post-contents-help"
+                      onChange={(e) => setField("showContents", e.target.checked)}
+                    />
+                    {t.contentsLabel}
+                  </label>
+                  <p id="post-contents-help" className="text-xs text-text-2">
+                    {t.contentsHelp}
+                  </p>
+                </div>
                 <SeoBox
                   site={site}
                   app={appSlug}
@@ -747,9 +764,6 @@ export function PostEditor({
                 <article className="post-preview" data-testid="preview">
                   <header>
                     <p className="post-preview-title">{shownTitle}</p>
-                    {fields.description.trim() ? (
-                      <p className="post-preview-lede">{fields.description}</p>
-                    ) : null}
                     <p className="post-preview-meta">
                       {fields.date}, {t.readingTime(readingMinutes(body))}
                     </p>

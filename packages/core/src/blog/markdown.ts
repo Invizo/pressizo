@@ -45,16 +45,71 @@ const linkTags = (md: InstanceType<typeof MarkdownIt>): void => {
 
 const FOR_SEARCH = ["nofollow", "sponsored", "ugc"];
 
-const parser = () =>
-  new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false }).use(linkTags);
+export type RenderOptions = {
+  /** The writer asked for a table of contents. */
+  contents?: boolean;
+};
+
+/** One heading does not need a list. */
+const FEWEST_SECTIONS = 2;
+const CONTENTS_TITLE = "Table of contents";
+
+/** Letters and digits of every script, so a heading that is not in Latin letters has an address too. */
+const anchorOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "") || "section";
+
+/** Gives every H2 an address, and puts a list of links to them before the first one. */
+const contentsList = (md: InstanceType<typeof MarkdownIt>): void => {
+  md.core.ruler.push("contents", (state) => {
+    const used = new Set<string>();
+    const sections = state.tokens.flatMap((heading, at) => {
+      if (heading.type !== "heading_open" || heading.tag !== "h2" || heading.level > 0) return [];
+      const text = (state.tokens[at + 1]?.children ?? [])
+        .map((t) => (t.type.endsWith("break") ? " " : t.content))
+        .join("")
+        .trim();
+      if (!text) return [];
+      const base = anchorOf(text);
+      let anchor = base;
+      for (let n = 2; used.has(anchor); n++) anchor = `${base}-${n}`;
+      used.add(anchor);
+      return [{ heading, at, text, anchor }];
+    });
+    if (sections.length < FEWEST_SECTIONS) return;
+    for (const { heading, anchor } of sections) heading.attrSet("id", anchor);
+    const list = new state.Token("html_block", "", 0);
+    list.content = [
+      `<nav class="post-contents" aria-label="${CONTENTS_TITLE}">`,
+      `<p><strong>${CONTENTS_TITLE}</strong></p>`,
+      "<ul>",
+      ...sections.map((s) => `<li><a href="#${s.anchor}">${md.utils.escapeHtml(s.text)}</a></li>`),
+      "</ul>",
+      "</nav>",
+      "",
+    ].join("\n");
+    state.tokens.splice(sections[0]!.at, 0, list);
+  });
+};
+
+const parser = ({ contents = false }: RenderOptions) => {
+  const md = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false }).use(linkTags);
+  return contents ? md.use(contentsList) : md;
+};
 
 /**
  * Markdown to HTML for the editor preview. Raw HTML in the text is shown as text (never run), links with
  * unsafe schemes are dropped by the parser, and every link opens in a new tab so the editor is not left.
  * `images` maps an address a post uses (/blog/<app>/<file>) to where the Studio can show it.
  */
-export function renderMarkdown(source: string, images: Record<string, string> = {}): string {
-  const md = parser();
+export function renderMarkdown(
+  source: string,
+  images: Record<string, string> = {},
+  options: RenderOptions = {},
+): string {
+  const md = parser(options);
   const defaultLink = md.renderer.rules.link_open;
   md.renderer.rules.link_open = (tokens, i, options, env, self) => {
     const chosen = String(tokens[i]!.attrGet("rel") ?? "")
@@ -84,8 +139,12 @@ export type WebsiteImage = { src: string; width: number | null; height: number |
  * writer chose; without any it opens where the website wants it to. A picture the website cannot get is its description,
  * not a note for the writer.
  */
-export function renderForWebsite(source: string, images: ReadonlyMap<string, WebsiteImage>): string {
-  const md = parser();
+export function renderForWebsite(
+  source: string,
+  images: ReadonlyMap<string, WebsiteImage>,
+  options: RenderOptions = {},
+): string {
+  const md = parser(options);
   const text = md.utils.escapeHtml;
   md.renderer.rules.image = (tokens, i) => {
     const t = tokens[i]!;

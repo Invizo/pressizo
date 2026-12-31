@@ -354,3 +354,52 @@ test("a published post says when it was updated, but not for a minor edit", asyn
   expect(now.updatedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   await website.dispose();
 });
+
+test("a website gets the table of contents and the schema markup a writer chose", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const id = await addPost();
+  const body = "Intro\n\n## Step 1: Your budget\n\nText.\n\n## Step 2: The offer\n\nText.";
+  await withDb((sql) => sql`update posts set status = 'visible', body = ${body} where id = ${id}`);
+  const key = await makeKey(page, "Paper Boat website");
+  const website = await playwright.request.newContext({
+    baseURL: baseURL!,
+    storageState: { cookies: [], origins: [] },
+  });
+  const faq = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [] };
+
+  await page.goto(`/posts/${id}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("checkbox", { name: "Table of contents" }).check();
+  await page.getByRole("tab", { name: "Advanced" }).click();
+  const schema = page.getByLabel("Schema markup");
+  await schema.fill('{"@type": ');
+  await page.getByRole("button", { name: "Save post" }).click();
+  await expect(schema).toBeFocused();
+  await expect(page.locator("#post-schema-error")).toContainText("not valid JSON");
+  await shot(page, "schema-markup");
+  expect(await seriousViolations(page)).toEqual([]);
+  expect(await fits(page)).toBe(true);
+
+  await schema.fill(`<script type="application/ld+json">${JSON.stringify(faq)}</script>`);
+  const saved = page.waitForResponse((r) => r.url().endsWith(`/api/posts/${id}/save`));
+  await page.getByRole("button", { name: "Save post" }).click();
+  expect((await saved).ok()).toBe(true);
+
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const contents = page.getByTestId("preview").getByRole("navigation", { name: "Table of contents" });
+  await contents.getByRole("link", { name: "Step 2: The offer" }).click();
+  await expect(page).toHaveURL(/#step-2-the-offer$/);
+  await shot(page, "table-of-contents");
+
+  const { posts } = (await (await reader(website, key)("/posts")).json()) as { posts: { slug: string }[] };
+  const answer = await reader(website, key)(`/posts/${posts[0]!.slug}`);
+  const { post } = (await answer.json()) as { post: { html: string; schema: unknown } };
+  expect(post.schema).toEqual([faq]);
+  expect(post.html).toContain('<a href="#step-2-the-offer">Step 2: The offer</a>');
+  expect(post.html).toContain('<h2 id="step-2-the-offer">');
+  await website.dispose();
+});

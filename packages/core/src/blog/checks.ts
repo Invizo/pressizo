@@ -1,12 +1,13 @@
 import { blogImageProblems } from "../media/blog-rules";
 import { SLUG_PATTERN, type SiteProfile } from "../site/profile";
 import type { PostFields } from "./draft";
+import { readSchemaMarkup } from "./schema-markup";
 import type { PostSite } from "./sites";
 
 export { SLUG_PATTERN };
 
 export type ProblemField =
-  "title" | "slug" | "description" | "date" | "cover" | "coverAlt" | "body" | "canonicalUrl";
+  "title" | "slug" | "description" | "date" | "cover" | "coverAlt" | "body" | "canonicalUrl" | "schemaMarkup";
 
 export type Problem = {
   code: string;
@@ -144,6 +145,8 @@ export function checkFields(fields: PostFields, body: string, rules: PostRules):
       message: "The canonical address must be a full web address starting with https://.",
     });
   }
+  const schema = readSchemaMarkup(fields.schemaMarkup);
+  if (!schema.ok) problems.push({ code: "schema_invalid", field: "schemaMarkup", message: schema.message });
   const saved = new Set(rules.saved.map((i) => i.src));
   const savedAsIs = new Set(rules.saved.map((i) => `${i.src}\n${i.alt}`));
   for (const img of extractImages(fields, body)) {
