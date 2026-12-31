@@ -23,7 +23,7 @@ import { Address, CodePanel, type Panel } from "./code-panel";
 
 export type WebsiteLimits = { wrongKeys: number; places: number; pictures: number };
 
-const link = "inline-flex items-center font-medium text-link touch:min-h-tap";
+const link = "inline-flex items-center font-medium text-link touch:min-h-tap touch:min-w-tap";
 const SECTIONS = [
   ["website-key", t.keyTitle],
   ["website-list", t.listTitle],
