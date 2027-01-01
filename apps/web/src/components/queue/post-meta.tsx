@@ -4,16 +4,7 @@ import { NetworkMark } from "../accounts/network-mark";
 export type MetaAccount = { network: NetworkId; label: string };
 
 /** Where a post goes, who wrote it and when, on one line that wraps between the facts and not inside them. */
-export function PostMeta({
-  accounts,
-  noAccounts,
-  facts,
-}: {
-  accounts: MetaAccount[];
-  /** Said in place of the accounts when none is chosen. */
-  noAccounts?: string;
-  facts: string[];
-}) {
+export function PostMeta({ accounts, facts }: { accounts: MetaAccount[]; facts: string[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-2">
       {accounts.map((a, i) => (
@@ -22,7 +13,6 @@ export function PostMeta({
           <span className="[overflow-wrap:anywhere]">{a.label}</span>
         </li>
       ))}
-      {accounts.length === 0 && noAccounts ? <li>{noAccounts}</li> : null}
       {facts.map((f) => (
         <li key={f}>{f}</li>
       ))}

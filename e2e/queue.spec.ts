@@ -93,94 +93,15 @@ test("change a post's time and send it back to drafts from the queue", async ({ 
   ]);
 });
 
-const seedDraft = async (text: string, minutesAgo = 0) =>
-  (
-    await withDb(
-      (sql) => sql`insert into social_posts (main_text, status, author_name, updated_at)
-                   values (${text}, 'draft', 'Owner', now() - make_interval(mins => ${minutesAgo})) returning id`,
-    )
-  )[0]!.id as string;
-
-test("a draft without an account can be found, opened in Compose and deleted", async ({ page }) => {
-  const id = await seedDraft("Notes for the winter update");
-  await seedDraft("An older thought about invoices", 90);
-  await page.goto("/queue");
-  const drafts = page.getByTestId("drafts");
-  await expect(drafts.getByRole("heading", { name: "Drafts" })).toBeVisible();
-  const rows = drafts.getByTestId("draft-item");
-  await expect(rows).toHaveCount(2);
-  // The latest change comes first.
-  await expect(rows.nth(0)).toContainText("Notes for the winter update");
-  await expect(rows.nth(0)).toContainText("No account chosen");
-  await expect(rows.nth(0)).toContainText("by Owner");
-  await expect(rows.nth(1)).toContainText("An older thought about invoices");
-
-  await rows.nth(0).getByRole("link", { name: "Open draft" }).click();
-  await expect(page).toHaveURL(new RegExp(`/compose\\?post=${id}$`));
-  await expect(page.getByRole("textbox", { name: "Post text" })).toHaveValue("Notes for the winter update");
-
-  await page.goto("/queue");
-  const row = rows.filter({ hasText: "Notes for the winter update" });
-  await row.getByRole("button", { name: "Delete draft" }).click();
-  await expect(row).toContainText("Delete this draft for good?");
-  await expect(row.getByRole("button", { name: "Keep draft" })).toBeFocused();
-  await row.getByRole("button", { name: "Keep draft" }).click();
-  await expect(row.getByRole("button", { name: "Delete draft" })).toBeFocused();
-  expect(await withDb((sql) => sql`select id from social_posts where id = ${id}`)).toHaveLength(1);
-
-  await row.getByRole("button", { name: "Delete draft" }).click();
-  await row.getByRole("button", { name: "Delete for good" }).click();
-  await expect(drafts.getByTestId("drafts-notice")).toHaveText("Draft deleted.");
-  await expect(rows).toHaveCount(1);
-  await expect(drafts.getByRole("heading", { name: "Drafts" })).toBeFocused();
-  expect(await withDb((sql) => sql`select id from social_posts where id = ${id}`)).toHaveLength(0);
-});
-
-test("a draft that was queued meanwhile is not deleted, and the page says why", async ({ page }) => {
-  const id = await seedDraft("Sent from another window");
-  await page.goto("/queue");
-  const drafts = page.getByTestId("drafts");
-  const row = drafts.getByTestId("draft-item").filter({ hasText: "Sent from another window" });
-  await row.getByRole("button", { name: "Delete draft" }).click();
-  await withDb((sql) => sql`update social_posts set status = 'queued' where id = ${id}`);
-  await row.getByRole("button", { name: "Delete for good" }).click();
-  await expect(drafts.getByTestId("drafts-notice")).toHaveText(
-    "Only drafts can be deleted. This post is already queued or sent.",
-  );
-  expect(await withDb((sql) => sql`select id from social_posts where id = ${id}`)).toHaveLength(1);
-});
-
-test("without drafts the list says so, and a post moved back to drafts appears in it", async ({ page }) => {
-  await page.goto("/queue");
-  const drafts = page.getByTestId("drafts");
-  await expect(drafts).toContainText("There are no drafts.");
-  await expect(drafts.getByRole("link", { name: "Write a post" })).toHaveAttribute("href", "/compose");
-
-  await page
-    .getByTestId("queue-x")
-    .getByTestId("queue-item")
-    .getByRole("button", { name: "Back to drafts" })
-    .click();
-  await expect(page.getByTestId("queue-notice")).toContainText("Moved back to drafts.");
-  await expect(page.getByTestId("queue-item")).toHaveCount(0);
-  const row = drafts.getByTestId("draft-item");
-  await expect(row).toContainText("Release notes are up for Gridora");
-  await expect(row).toContainText("X: Gridora on X");
-  await expect(row).toContainText("LinkedIn: Gridora on LinkedIn");
-});
-
 for (const theme of THEMES) {
   test(`Queue has no serious accessibility problems in ${theme} mode`, async ({ page }) => {
-    await seedDraft("Notes for the winter update");
     await openInTheme(page, "/queue", theme);
     await expect(page.getByTestId("queue-x")).toBeVisible();
-    const draft = page.getByTestId("draft-item");
-    await expect(draft).toHaveCount(1);
-    expect(await seriousViolations(page)).toEqual([]);
-    await draft.getByRole("button", { name: "Delete draft" }).click();
-    await expect(draft).toContainText("Delete this draft for good?");
-    // The click scrolls the page on phones. Buttons half under the sticky top bar count as too small to tap.
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Drafts have their own tab in the list of social posts, and the way there stands at the top.
+    await expect(page.locator("main").getByRole("link", { name: "Social posts" })).toHaveAttribute(
+      "href",
+      "/social-posts",
+    );
     expect(await seriousViolations(page)).toEqual([]);
   });
 }

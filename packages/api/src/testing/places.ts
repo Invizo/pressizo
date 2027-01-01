@@ -31,7 +31,7 @@ export const SAME_AS: Record<string, string> = {
   cancel_post_schedule: "POST /api/posts/[id]/visibility",
   approve_post: "POST /api/posts/[id]/approve",
   send_post_back: "POST /api/posts/[id]/send-back",
-  list_social_posts: "/compose",
+  list_social_posts: "/social-posts",
   read_social_post: "GET /api/social/posts/[id]",
   check_social_post: "POST /api/social/posts",
   create_social_post: "POST /api/social/posts",

@@ -102,11 +102,11 @@ test("without an account the reason stands once, beside the choice, and leaves w
   expect((await stored()).map((p) => p.status)).toEqual(["draft"]);
 });
 
-test("a draft that is gone says so and leads to the queue", async ({ page }) => {
+test("a draft that is gone says so and leads to the list of social posts", async ({ page }) => {
   await page.goto("/compose?post=00000000-0000-4000-8000-000000000000");
   await expect(page.locator("h1:visible")).toHaveText("Draft not found");
-  await page.locator("main").getByRole("link", { name: "Go to Queue" }).click();
-  await expect(page.locator("h1:visible")).toHaveText("Queue");
+  await page.locator("main").getByRole("link", { name: "Go to Social posts" }).click();
+  await expect(page.locator("h1:visible")).toHaveText("Social posts");
 });
 
 test("a link counts 23 on X, and what is typed in the X preview changes only X", async ({ page }) => {
@@ -236,7 +236,7 @@ test("a long text becomes a thread on X alone", async ({ page }) => {
   expect([own.text, ...own.thread].join(" ")).toBe(text);
 });
 
-test("a copy of a post opens as a new draft, from Compose and from the queue", async ({ page }) => {
+test("a copy of a post opens as a new draft, from Compose and from the list", async ({ page }) => {
   await open(page);
   await pick(page, "Gridora on LinkedIn");
   await page.getByLabel("Post text").fill("Again next year");
@@ -248,8 +248,13 @@ test("a copy of a post opens as a new draft, from Compose and from the queue", a
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("Post text")).toHaveValue("Again next year");
   await expect(page.getByRole("checkbox", { name: /Gridora on LinkedIn/ })).toBeChecked();
-  await page.goto("/queue");
-  await page.getByTestId("draft-item").first().getByRole("button", { name: "Duplicate" }).click();
+  await page.goto("/social-posts");
+  await page
+    .getByTestId("social-row")
+    .first()
+    .getByRole("button", { name: /^Actions for/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
   await page.waitForURL(/\/compose\?post=/);
   expect((await stored()).map((p) => p.main_text)).toEqual(Array(3).fill("Again next year"));
 });

@@ -35,7 +35,7 @@ async function person(email: string, role: string, appScope: string[] | null = n
 }
 
 /** What the route does: the guard, then the handler. */
-async function suggest(who: Who, body: unknown, env?: string) {
+async function suggest(who: Who, body: unknown, env?: string, now?: Date) {
   const request = new Request(`${fx.deps.appUrl}/api/ai/suggest`, {
     method: "POST",
     headers: {
@@ -48,7 +48,7 @@ async function suggest(who: Who, body: unknown, env?: string) {
   });
   const g = await guardRequest(fx.deps, request, "ai.use");
   if (!g.ok) return g.response;
-  return handleSuggest({ ...deps, envModel: env }, g.session, request);
+  return handleSuggest({ ...deps, envModel: env }, g.session, request, now);
 }
 const providerCalls = () => listRequests({ service: "openai" }).filter((r) => r.path === "/v1/responses");
 /** The model a person chose for a provider they have connected. */
@@ -214,9 +214,11 @@ describe("POST /api/ai/suggest", () => {
 
   it("limits requests per member", async () => {
     await connect(writer, "sk-mock-writer");
+    // One moment for all of them: the limit counts by the minute, and a new one that starts in between sets it back.
+    const now = new Date();
     let last = 200;
     for (let i = 0; i < 25 && last === 200; i++)
-      last = (await suggest(writer, { action: "rewrite", text: "x" })).status;
+      last = (await suggest(writer, { action: "rewrite", text: "x" }, undefined, now)).status;
     expect(last).toBe(429);
   });
 

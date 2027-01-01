@@ -5,6 +5,7 @@ export const APP_COOKIE = "studio-app";
 const FOLLOW = new Set([
   "/",
   "/posts",
+  "/social-posts",
   "/categories",
   "/calendar",
   "/plan",

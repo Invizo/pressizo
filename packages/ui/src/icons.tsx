@@ -169,6 +169,13 @@ export const PostsIcon = (p: IconProps) => (
     <path d="M12 3.5v3h3M7.5 10.5h5M7.5 13.5h5" />
   </Glyph>
 );
+/** One post going out to several places: the paper plane says "sent", which no other page is about. */
+export const SocialPostsIcon = (p: IconProps) => (
+  <Glyph {...p}>
+    <path d="M16.5 3.5 3.5 8.6l5 2.9 2.9 5z" />
+    <path d="m8.5 11.5 3.6-3.6" />
+  </Glyph>
+);
 export const CategoriesIcon = (p: IconProps) => (
   <Glyph {...p}>
     <path d="M3.5 4.3v5.3l6.9 6.9a.8.8 0 0 0 1.1 0l5-5a.8.8 0 0 0 0-1.1L9.6 3.5H4.3a.8.8 0 0 0-.8.8z" />

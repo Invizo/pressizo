@@ -12,6 +12,12 @@ const convert = (shape: z.ZodObject, io: "input" | "output"): JsonSchema => {
   const { $schema: _dialect, ...schema } = z.toJSONSchema(shape, {
     target: "draft-2020-12",
     io,
+    // A program checks answers against the description it read when it started. With a closed one, every field that a
+    // later version adds would make the calls of open chats fail.
+    override: ({ jsonSchema }) => {
+      if (io === "output" && jsonSchema.additionalProperties === false)
+        delete jsonSchema.additionalProperties;
+    },
   }) as JsonSchema;
   return schema;
 };

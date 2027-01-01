@@ -10,6 +10,7 @@ export type NavIcon =
   | "tasks"
   | "docs"
   | "posts"
+  | "social"
   | "files"
   | "categories"
   | "compose"
@@ -74,6 +75,34 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // For blog and social posts alike, so it stands before both groups and in neither.
+    label: "Planning",
+    items: [
+      {
+        href: "/plan",
+        anyOf: ["social.draft", "blog.write"],
+        label: "Content plan",
+        icon: "plan",
+        summary: "Blog and social posts to write, as a board by quarter, a list or a year, for each app.",
+      },
+      {
+        href: "/calendar",
+        anyOf: CALENDAR_PERMISSIONS,
+        label: "Calendar",
+        icon: "calendar",
+        summary: "Blog and social posts by day, week and month.",
+      },
+      {
+        href: "/files",
+        anyOf: ["blog.view"],
+        label: "Files",
+        icon: "files",
+        summary: "Images and videos used in posts, with where each one is used.",
+        builtIn: "11.4",
+      },
+    ],
+  },
+  {
     label: "Blog",
     items: [
       {
@@ -90,19 +119,19 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "categories",
         summary: "The categories and tags of each website, for sorting its posts.",
       },
-      {
-        href: "/files",
-        anyOf: ["blog.view"],
-        label: "Files",
-        icon: "files",
-        summary: "Images and videos used in posts, with where each one is used.",
-        builtIn: "11.4",
-      },
     ],
   },
   {
     label: "Social",
     items: [
+      {
+        href: "/social-posts",
+        anyOf: ["social.draft"],
+        label: "Social posts",
+        icon: "social",
+        summary:
+          "Every social post with its status: drafts, what is scheduled, what went out where, and what failed.",
+      },
       {
         href: "/compose",
         anyOf: ["social.draft"],
@@ -111,25 +140,11 @@ export const NAV_GROUPS: NavGroup[] = [
         summary: "Write a social post once, adjust it per network and send or schedule it.",
       },
       {
-        href: "/calendar",
-        anyOf: CALENDAR_PERMISSIONS,
-        label: "Calendar",
-        icon: "calendar",
-        summary: "Blog and social posts by day, week and month.",
-      },
-      {
         href: "/queue",
         anyOf: ["social.draft", "social.schedule", "social.approve", "social.accounts"],
         label: "Queue",
         icon: "queue",
         summary: "Social posts waiting for approval or a send time.",
-      },
-      {
-        href: "/plan",
-        anyOf: ["social.draft", "blog.write"],
-        label: "Content plan",
-        icon: "plan",
-        summary: "Blog and social posts to write, as a board by quarter, a list or a year, for each app.",
       },
       {
         href: "/accounts",

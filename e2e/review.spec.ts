@@ -82,7 +82,7 @@ test("a Writer sends a post for review and the Editor sends it back with a note,
   );
   const sendBack = page.getByRole("button", { name: "Send back with a note" });
   await expect(sendBack).toBeDisabled();
-  await page.locator("#review-note").fill("Add a screenshot of step 2");
+  await page.locator("#review-note:visible").fill("Add a screenshot of step 2");
   await sendBack.click();
   await expect(page.locator('[data-testid="review-result"]')).toContainText("Sent back.");
 

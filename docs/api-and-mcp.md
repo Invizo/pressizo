@@ -537,12 +537,14 @@ Returns a post that waits for review, with a note that says what has to change.
 
 `GET /api/v1/social-posts`, scope `read`, permission `social.draft`.
 
-Social posts with their state and accounts, newest first. Drafts are included. Read one with read_social_post for its full text and results.
+Social posts with their state, newest first, and for each account whether it went out, its address on the network and why it failed. Drafts are included. Read one with read_social_post for its full text.
 
 | Field | Type | What it is |
 | --- | --- | --- |
 | `status` (optional) | `draft`, `waiting_approval`, `queued`, `publishing`, `published`, `partly_failed`, `failed`, `missed` | Only posts in this state. |
 | `app` (optional) | string | Only posts to accounts of this app. |
+| `network` (optional) | `x`, `linkedin`, `bluesky`, `facebook`, `instagram`, `threads`, `youtube` | Only posts to accounts on this network. |
+| `search` (optional) | string | Only posts with these words in the main text. |
 | `limit` (optional) | number | How many items, at most 100. |
 | `cursor` (optional) | string | From the last answer's nextCursor, for the next page. |
 

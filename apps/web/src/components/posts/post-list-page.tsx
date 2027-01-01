@@ -7,14 +7,14 @@ import { db } from "@studio/core/db/client";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listAppOptions } from "@studio/core/team/apps";
 import { listDeleted } from "@studio/github/blog/history";
-import { ChevronLeftIcon, ChevronRightIcon, DeniedState, EmptyState, buttonClasses } from "@studio/ui";
-import Link from "next/link";
+import { DeniedState, EmptyState, buttonClasses } from "@studio/ui";
 import { redirect } from "next/navigation";
 import { PostFilters } from "./post-filters";
 import { DEFAULT_ORDER, postsHref, type ShownPosts } from "./post-list-link";
 import { PostTable } from "./post-table";
 import { TrashTable } from "./trash-table";
 import { WritePostButton } from "./write-post-button";
+import { ListPager } from "../list-pager";
 import { PageHeader } from "../page-header";
 import { AppLink } from "../shell/app-choice";
 import { blogText as t } from "../../lib/blog-text";
@@ -197,33 +197,16 @@ export async function PostListPage({ searchParams }: { searchParams: PostSearch 
                 </div>
               )}
               {total > 0 ? (
-                <div className="flex items-center justify-center gap-2 border-t border-border p-2">
-                  <p className="text-xs text-text-2" aria-live="polite">
-                    {t.showing(offset + 1, to, total)}
-                  </p>
-                  {total > PAGE_SIZE ? (
-                    <nav aria-label={t.pagesLabel} className="flex gap-1">
-                      {offset > 0 ? (
-                        <Link
-                          href={postsHref(filters, Math.max(0, offset - PAGE_SIZE))}
-                          aria-label={t.previous}
-                          className={buttonClasses("default", "px-1! touch:min-w-tap")}
-                        >
-                          <ChevronLeftIcon />
-                        </Link>
-                      ) : null}
-                      {to < total ? (
-                        <Link
-                          href={postsHref(filters, offset + PAGE_SIZE)}
-                          aria-label={t.next}
-                          className={buttonClasses("default", "px-1! touch:min-w-tap")}
-                        >
-                          <ChevronRightIcon />
-                        </Link>
-                      ) : null}
-                    </nav>
-                  ) : null}
-                </div>
+                <ListPager
+                  showing={t.showing(offset + 1, to, total)}
+                  label={t.pagesLabel}
+                  previous={
+                    offset > 0
+                      ? { href: postsHref(filters, Math.max(0, offset - PAGE_SIZE)), label: t.previous }
+                      : null
+                  }
+                  next={to < total ? { href: postsHref(filters, offset + PAGE_SIZE), label: t.next } : null}
+                />
               ) : null}
             </div>
           ) : (

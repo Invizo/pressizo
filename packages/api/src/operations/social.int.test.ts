@@ -113,6 +113,29 @@ describe("social posts for tools", () => {
     expect(rest.nextCursor).toBeNull();
   });
 
+  it("lists for each account whether a post went out and where it is, and filters by network and words", async () => {
+    const x = await fx.connect("x");
+    const out = await draft(owner, [x], "Invoices are faster now");
+    await draft(owner, [], "A thought about invoices");
+    await fx.auth.db.update(socialPosts).set({ status: "published" }).where(eq(socialPosts.id, out));
+    await fx.auth.db
+      .update(socialDeliveries)
+      .set({ status: "published", remoteUrl: "https://x.example.com/1", publishedAt: new Date(TOMORROW_UTC) })
+      .where(eq(socialDeliveries.socialPostId, out));
+    const onX = await fx.ok(owner, "list_social_posts", { network: "x" });
+    expect(onX.items).toMatchObject([
+      {
+        id: out,
+        status: "published",
+        accounts: [
+          { network: "x", status: "published", url: "https://x.example.com/1", publishedAt: TOMORROW_UTC },
+        ],
+      },
+    ]);
+    expect((await fx.ok(owner, "list_social_posts", { search: "INVOICES" })).items).toHaveLength(2);
+    expect((await fx.ok(owner, "list_social_posts", { search: "faster" })).items).toHaveLength(1);
+  });
+
   it("refuses a change that is based on an older draft, and keeps the newer text", async () => {
     const id = await draft(owner, []);
     const { revision } = await fx.ok(owner, "read_social_post", { id });

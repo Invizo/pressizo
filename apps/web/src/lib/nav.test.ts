@@ -38,7 +38,20 @@ describe("navigation", () => {
   it("starts with Home and groups the rest", () => {
     expect(NAV_GROUPS[0]?.label).toBeNull();
     expect(NAV_GROUPS[0]?.items[0]?.href).toBe("/");
-    expect(NAV_GROUPS.slice(1).map((g) => g.label)).toEqual(["Work", "Blog", "Social", "Workspace"]);
+    expect(NAV_GROUPS.slice(1).map((g) => g.label)).toEqual([
+      "Work",
+      "Planning",
+      "Blog",
+      "Social",
+      "Workspace",
+    ]);
+  });
+
+  it("keeps what holds blog and social posts out of both groups", () => {
+    const pages = (label: string) => NAV_GROUPS.find((g) => g.label === label)!.items.map((i) => i.href);
+    expect(pages("Planning")).toEqual(["/plan", "/calendar", "/files"]);
+    expect(pages("Blog")).toEqual(["/posts", "/categories"]);
+    expect(pages("Social")).toEqual(["/social-posts", "/compose", "/queue", "/accounts"]);
   });
 
   // Pages that are real now. Add a page here when its task replaces the "Not built yet" placeholder.
@@ -56,6 +69,7 @@ describe("navigation", () => {
     "/accounts",
     "/queue",
     "/plan",
+    "/social-posts",
     "/compose",
     "/developers/api",
     "/developers/mcp",
@@ -70,17 +84,18 @@ describe("navigation", () => {
 
   const navFor = (key: string) => visibleHrefs(BUILT_IN_ROLES.find((r) => r.key === key)!.permissions);
 
-  it("shows a Writer tasks, docs, posts, the plan, files, compose, calendar and queue, and of the workspace only their own tools and settings", () => {
+  it("shows a Writer tasks, docs, the plan, the calendar, files, both lists of posts, compose and queue, and of the workspace only their own tools and settings", () => {
     expect(navFor("writer")).toEqual([
       "/",
       "/tasks",
       "/docs",
-      "/posts",
-      "/files",
-      "/compose",
-      "/calendar",
-      "/queue",
       "/plan",
+      "/calendar",
+      "/files",
+      "/posts",
+      "/social-posts",
+      "/compose",
+      "/queue",
       "/developers/api",
       "/developers/mcp",
       "/settings",
@@ -98,9 +113,9 @@ describe("navigation", () => {
   it("shows a Viewer only what they can read", () => {
     expect(navFor("viewer")).toEqual([
       "/",
-      "/posts",
-      "/files",
       "/calendar",
+      "/files",
+      "/posts",
       "/developers/api",
       "/developers/mcp",
       "/settings",

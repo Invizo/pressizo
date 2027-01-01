@@ -8,7 +8,6 @@ import { queueText as t } from "../../lib/queue-text";
 import { useReaderTime } from "../../lib/reader-time";
 import { NetworkMark } from "../accounts/network-mark";
 import { ClientAnswers, ShareDialog } from "../compose/share-dialog";
-import { DraftsSection, type BoardDraft } from "./drafts-section";
 import { DuplicateButton } from "./duplicate-button";
 import { PostMeta, type MetaAccount } from "./post-meta";
 import { QueueNotice, useQueueCall, type Call } from "./use-queue-call";
@@ -67,8 +66,6 @@ type Props = {
   publicAddress: boolean;
   groups: BoardGroup[];
   waiting: BoardWaiting[];
-  /** Null for a member who may not write social drafts: the list is left out. */
-  drafts: BoardDraft[] | null;
 };
 
 const tone = (status: string) =>
@@ -135,8 +132,6 @@ export function QueueBoard(props: Props) {
       {groups.map((g) => (
         <GroupSection key={g.id} group={g} {...props} busy={busy} call={call} />
       ))}
-
-      {props.drafts ? <DraftsSection csrfToken={csrfToken} drafts={props.drafts} /> : null}
     </div>
   );
 }

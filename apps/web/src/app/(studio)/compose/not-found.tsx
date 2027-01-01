@@ -7,7 +7,7 @@ export default function DraftNotFound() {
       title={t.draft.title}
       body={t.draft.body}
       links={[
-        { href: "/queue#drafts", label: t.toQueue },
+        { href: "/social-posts", label: t.toSocialPosts },
         { href: "/", label: t.toHome },
       ]}
     />

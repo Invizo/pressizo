@@ -197,10 +197,11 @@ test("the old address leads to the two pages, and Scripts sends an Owner to the 
 }) => {
   await page.goto("/api-and-mcp");
   await expect(page).toHaveURL(/\/developers\/mcp$/);
-  await expect(page.locator("h1")).toHaveText(t.mcpTitle);
+  // A page that streams in holds a hidden copy for a moment.
+  await expect(page.locator("h1:visible")).toHaveText(t.mcpTitle);
   await page.goto("/api-and-mcp/website?app=paper-boat");
   await expect(page).toHaveURL(/\/developers\/api\?app=paper-boat$/);
-  await expect(page.locator("h1")).toHaveText(t.apiTitle);
+  await expect(page.locator("h1:visible")).toHaveText(t.apiTitle);
   for (const theme of THEMES) {
     await openInTheme(page, SCRIPTS, theme);
     await expect(page.getByRole("heading", { name: t.tokensOffTitle })).toBeVisible();

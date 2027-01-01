@@ -19,6 +19,6 @@ export const notFoundText = {
   },
   toHome: "Go to Home",
   toPosts: "Go to Posts",
-  toQueue: "Go to Queue",
+  toSocialPosts: "Go to Social posts",
   signIn: "Sign in",
 } as const;

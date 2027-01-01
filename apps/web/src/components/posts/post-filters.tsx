@@ -2,19 +2,17 @@
 
 import type { PostStatus } from "@studio/core/blog/list";
 import { cn, Input } from "@studio/ui";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { blogText as t } from "../../lib/blog-text";
 import { filterBox, filterSelect, toolbarLink } from "../toolbar-classes";
-import { AppLink, useAppChoice } from "../shell/app-choice";
+import { AppLink } from "../shell/app-choice";
+import { StatusTabs } from "../status-tabs";
+import { useListFilters } from "../use-list-filters";
 import { postsHref, type ShownPosts } from "./post-list-link";
 
 const STATUSES = Object.keys(t.statuses) as PostStatus[];
 const tabName = (tab: ShownPosts["status"]) =>
   tab === "" ? t.allTab : tab === "trash" ? t.trashTab : tab === "hidden" ? t.draftsTab : t.statuses[tab];
 const SORTS = Object.entries(t.sorts);
-const TYPING_PAUSE_MS = 300;
 
 /**
  * The status tabs, the search and the filters. Each applies as soon as it changes and lives in the address, so a
@@ -32,63 +30,20 @@ export function PostFilters({
   /** Only who may delete posts is offered the trash. */
   canDelete: boolean;
 }) {
-  const router = useRouter();
-  const appChoice = useAppChoice();
-  const [pending, start] = useTransition();
-  const [chosen, choose] = useOptimistic(shown);
-  const [typed, setTyped] = useState(shown.q);
-  const [seen, setSeen] = useState(shown.q);
-  /** Searches on their way to the address. */
-  const [sent, setSent] = useState<string[]>([]);
-  if (seen !== shown.q) {
-    setSeen(shown.q);
-    const own = sent.indexOf(shown.q);
-    setSent(own < 0 ? [] : sent.slice(own + 1));
-    // The address changed by itself, for example with Back: the field follows. After a search of its own, the
-    // field may already hold the next letters and keeps them.
-    if (own < 0) setTyped(shown.q);
-  }
-
-  const go = (patch: Partial<ShownPosts>) =>
-    start(() => {
-      const next = { ...chosen, q: typed.trim(), ...patch };
-      choose(next);
-      if (next.q !== shown.q) setSent((list) => [...list, next.q]);
-      if (next.app !== chosen.app) appChoice.choose(next.app, postsHref(next));
-      else router.push(postsHref(next), { scroll: false });
-    });
-
-  useEffect(() => {
-    const q = typed.trim();
-    if (q === shown.q) return;
-    const timer = setTimeout(() => {
-      setSent((list) => [...list, q]);
-      start(() => router.replace(postsHref({ ...shown, q }), { scroll: false }));
-    }, TYPING_PAUSE_MS);
-    return () => clearTimeout(timer);
-  }, [typed, shown, router]);
-
+  const { pending, chosen, typed, setTyped, go } = useListFilters(shown, postsHref);
   const filtered = Boolean(shown.q || shown.app || shown.author);
   const trash = shown.status === "trash";
   const tabs: ShownPosts["status"][] = ["", ...STATUSES, ...(canDelete ? (["trash"] as const) : [])];
   return (
     <div aria-busy={pending}>
-      <nav aria-label={t.tabsLabel} className="flex gap-1 overflow-x-auto border-b border-border p-2">
-        {tabs.map((status) => (
-          <Link
-            key={status}
-            href={postsHref({ ...shown, status, ...(status === "trash" ? { author: "" } : {}) })}
-            scroll={false}
-            aria-current={shown.status === status ? "page" : undefined}
-            className={cn(
-              "inline-flex min-h-7 shrink-0 items-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium no-underline touch:min-h-tap",
-              shown.status === status ? "bg-pressed text-text" : "text-text-2 hover:bg-hover hover:text-text",
-            )}
-          >
-            {tabName(status)}
-          </Link>
-        ))}
-      </nav>
+      <StatusTabs
+        label={t.tabsLabel}
+        tabs={tabs.map((status) => ({
+          href: postsHref({ ...shown, status, ...(status === "trash" ? { author: "" } : {}) }),
+          label: tabName(status),
+          current: shown.status === status,
+        }))}
+      />
       <form
         method="get"
         action="/posts"

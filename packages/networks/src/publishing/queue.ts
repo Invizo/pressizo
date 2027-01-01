@@ -182,7 +182,7 @@ export async function resumeQueue(
 type Common = { ip?: string | null };
 
 /** May this member change this post's place in the queue? Schedulers and approvers any; a Writer only their own. */
-function mayManage(session: GuardSession, post: SocialPostRow): boolean {
+export function mayManage(session: GuardSession, post: Pick<SocialPostRow, "authorId">): boolean {
   if (has(session, "social.schedule") || has(session, "social.approve")) return true;
   return has(session, "social.draft") && post.authorId === session.member.id;
 }

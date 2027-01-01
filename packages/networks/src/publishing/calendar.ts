@@ -35,7 +35,7 @@ export type CalendarItem = {
   networks: NetworkId[];
   /** The member may move this item (it is scheduled or waiting and they may schedule it). The server checks again on every move. */
   canMove: boolean;
-  /** Where the item opens: the blog editor, or the composer for a draft, otherwise the queue. */
+  /** Where the item opens: the blog editor, the result of a social post that was sent, otherwise the queue. */
   href: string;
 };
 
@@ -214,7 +214,11 @@ export async function listCalendar(
         otherSites: 0,
         networks,
         canMove: mayMove && !!p.scheduledAt && p.scheduledAt > now,
-        href: "/queue",
+        // The queue holds no published post, and its result says where it is and lets a failed one be sent again.
+        href:
+          (s.status === "published" || s.status === "failed") && perms.includes("social.draft")
+            ? `/compose?post=${p.id}`
+            : "/queue",
       });
     }
   }

@@ -146,6 +146,17 @@ describe("the cards of the assistant", () => {
   });
 });
 
+describe("the description of an answer", () => {
+  it("lets a later version add a field: a program keeps the description it read when it started", () => {
+    const closed = EVERYTHING.filter((o) =>
+      JSON.stringify(schemasOf(o).output).includes('"additionalProperties":false'),
+    );
+    expect(closed.map((o) => o.name)).toEqual([]);
+    // What is sent to the Studio stays strict, so a misspelt field is refused and not ignored.
+    expect(EVERYTHING.every((o) => schemasOf(o).input.additionalProperties === false)).toBe(true);
+  });
+});
+
 describe("docs/api-and-mcp.md", () => {
   const file = join(import.meta.dirname, "../../../docs/api-and-mcp.md");
   const [start, end] = ["<!-- operations: written from the catalogue -->", "<!-- end of the operations -->"];

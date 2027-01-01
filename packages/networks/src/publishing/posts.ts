@@ -382,7 +382,10 @@ export async function loadVisiblePost(
 
 export type SocialPostSummary = {
   post: SocialPostRow;
-  accounts: { id: string; network: NetworkId; name: string; apps: string[] }[];
+  accounts: ({ id: string; network: NetworkId; name: string; apps: string[] } & Pick<
+    DeliveryRow,
+    "status" | "remoteUrl" | "publishedAt" | "lastError"
+  >)[];
 };
 
 /**
@@ -412,6 +415,10 @@ export async function listSocialPosts(
       id: socialAccounts.id,
       network: socialAccounts.network,
       name: socialAccounts.name,
+      status: socialDeliveries.status,
+      remoteUrl: socialDeliveries.remoteUrl,
+      publishedAt: socialDeliveries.publishedAt,
+      lastError: socialDeliveries.lastError,
     })
     .from(socialDeliveries)
     .innerJoin(socialAccounts, eq(socialAccounts.id, socialDeliveries.accountId))
@@ -429,11 +436,9 @@ export async function listSocialPosts(
     return [
       {
         post,
-        accounts: accounts.map(({ id, network, name }) => ({
-          id,
-          network,
-          name,
-          apps: visible.get(id)?.apps ?? [],
+        accounts: accounts.map(({ postId: _post, ...account }) => ({
+          ...account,
+          apps: visible.get(account.id)?.apps ?? [],
         })),
       },
     ];

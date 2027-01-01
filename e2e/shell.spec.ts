@@ -258,7 +258,7 @@ test.describe("sidebar", () => {
   });
 
   test("a group folds away, keeps the current page listed and is remembered", async ({ page }) => {
-    await page.goto("/calendar");
+    await page.goto("/queue");
     const nav = page.locator("#studio-nav");
     const social = nav.getByRole("button", { name: "Social", exact: true });
     await expect(social).toHaveAttribute("aria-expanded", "true");
@@ -266,8 +266,8 @@ test.describe("sidebar", () => {
       if ((await social.getAttribute("aria-expanded")) === "true") await social.click();
       await expect(social).toHaveAttribute("aria-expanded", "false", { timeout: 1000 });
     }).toPass({ timeout: 15_000 });
-    await expect(nav.getByRole("link", { name: "Queue", exact: true })).toHaveCount(0);
-    await expect(nav.getByRole("link", { name: "Calendar", exact: true })).toHaveAttribute(
+    await expect(nav.getByRole("link", { name: "Compose", exact: true })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Queue", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -275,7 +275,7 @@ test.describe("sidebar", () => {
     await page.reload();
     await expect(social).toHaveAttribute("aria-expanded", "false");
     await social.click();
-    await expect(nav.getByRole("link", { name: "Queue", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Compose", exact: true })).toBeVisible();
   });
 
   test("the app switcher says honestly that there are no apps yet", async ({ page }) => {

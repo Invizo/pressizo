@@ -3,13 +3,11 @@ import { toLocalInput, formatInZone } from "@studio/core/blog/time";
 import { shortLinksWork } from "@studio/core/links/short-links";
 import { effectivePermissions } from "@studio/core/rbac/authorize";
 import { listWaitingApproval } from "@studio/networks/publishing/approval";
-import { listSocialPosts } from "@studio/networks/publishing/posts";
 import { listQueue } from "@studio/networks/publishing/queue";
 import { NETWORK_NAMES, type NetworkId } from "@studio/networks/media-limits";
 import { buttonClasses, DeniedState } from "@studio/ui";
 import type { Metadata } from "next";
 import { PageHeader } from "../../../components/page-header";
-import type { BoardDraft } from "../../../components/queue/drafts-section";
 import { QueueBoard, type BoardGroup, type BoardWaiting } from "../../../components/queue/queue-board";
 import { guardPage } from "../../../lib/guard";
 import { publishDeps } from "../../../lib/publishing";
@@ -18,9 +16,6 @@ import { timeZone } from "../../../lib/time-zone";
 
 export const metadata: Metadata = { title: "Queue" };
 export const dynamic = "force-dynamic";
-
-/** The start of a draft's text, enough to recognize it. */
-const startOf = (text: string) => (text.length > 160 ? `${text.slice(0, 160).trimEnd()}...` : text);
 
 const metaAccount = (a: { network: NetworkId; name: string }) => ({
   network: a.network,
@@ -43,10 +38,9 @@ export default async function QueuePage() {
   const perms = effectivePermissions(session);
   const zone = await timeZone();
   const deps = await publishDeps();
-  const [groups, waiting, drafts] = await Promise.all([
+  const [groups, waiting] = await Promise.all([
     listQueue(deps, session),
     perms.includes("social.approve") ? listWaitingApproval(deps, session) : Promise.resolve([]),
-    perms.includes("social.draft") ? listSocialPosts(deps, session, { status: "draft" }) : null,
   ]);
   const label = (d: Date | null) => (d ? `${formatInZone(d, zone)} ${zone}` : null);
   const boardGroups: BoardGroup[] = groups.map((g) => ({
@@ -83,17 +77,6 @@ export default async function QueuePage() {
     accounts: w.accounts.map(metaAccount),
     answers: w.answers,
   }));
-  const boardDrafts: BoardDraft[] | null =
-    drafts &&
-    [...drafts]
-      .sort((a, b) => b.post.updatedAt.getTime() - a.post.updatedAt.getTime())
-      .map(({ post, accounts }) => ({
-        id: post.id,
-        text: startOf(post.mainText),
-        author: post.authorName,
-        changedLabel: `${formatInZone(post.updatedAt, zone)} ${zone}`,
-        accounts: accounts.map(metaAccount),
-      }));
   return (
     <>
       <PageHeader title={t.title}>
@@ -105,11 +88,11 @@ export default async function QueuePage() {
       </PageHeader>
       <p className="mb-4 max-w-[70ch] text-sm text-text-2">
         {t.intro}
-        {boardDrafts ? (
+        {perms.includes("social.draft") ? (
           <>
             {" "}
-            <a href="#drafts" className="text-link underline">
-              {t.draftsLink}
+            <a href="/social-posts" className="text-link underline">
+              {t.allPostsLink}
             </a>
           </>
         ) : null}
@@ -124,7 +107,6 @@ export default async function QueuePage() {
         publicAddress={shortLinksWork(deps.accounts.appUrl)}
         groups={boardGroups}
         waiting={boardWaiting}
-        drafts={boardDrafts}
       />
     </>
   );

@@ -3,6 +3,20 @@
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0 a new minor version may change settings; these
 notes say what to do.
 
+## 0.1.25
+
+- **A list of your social posts.** "Social posts" is the first entry under Social, and works like Posts for the blog. Tabs show what
+  is a draft, waits for approval, is scheduled, went out or failed. Every row says to which accounts the post goes, with "View post"
+  where it is out and the reason where an account did not take it. You can change the time, publish now, send again, duplicate and
+  delete from the row.
+- **Content plan, Calendar and Files have their own group, Planning.** All three are for blog posts and social posts, so they no
+  longer stand under Social or Blog. The pages and their addresses did not change.
+- **Drafts moved from Queue to the Drafts tab of Social posts.** Queue shows what will go out, and what waits for approval.
+- Connected tools and the assistant can see for each account whether a post went out, its link and the reason of a failure. Start a
+  new chat after the update if listing social posts fails in an open one.
+
+To update, deploy again. The database does not change.
+
 ## 0.1.24
 
 - **A table of contents for a blog post.** Tick "Table of contents" below the text. Readers get a list of the H2 headings before the

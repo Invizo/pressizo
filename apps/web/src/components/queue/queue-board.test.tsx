@@ -23,7 +23,6 @@ const show = (canAccounts: boolean, groups: BoardGroup[] = []) =>
       publicAddress
       groups={groups}
       waiting={[]}
-      drafts={null}
     />,
   );
 

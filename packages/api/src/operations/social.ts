@@ -161,6 +161,19 @@ async function visible(ctx: OperationContext, id: string): Promise<PostDetail> {
   return detail;
 }
 
+/** How one account's copy of a post is doing, the same in the list and in one post. */
+const accountResult = {
+  id: z.uuid().describe("The account's ID."),
+  network: networkField,
+  name: z.string().describe("The account's name."),
+  status: z
+    .enum(["pending", "paused", "sending", "published", "failed", "missed"])
+    .describe("How far this account's copy is."),
+  url: z.string().nullable().describe("The published post on the network."),
+  publishedAt: time.nullable().describe("When it went out, UTC."),
+  error: z.string().nullable().describe("Why it is waiting or failed."),
+};
+
 const stateFields = {
   id: z.uuid().describe("The social post's ID."),
   status: status.describe("Where the post stands now."),
@@ -216,7 +229,7 @@ const social: Operation[] = [
     name: "list_social_posts",
     title: "List social posts",
     description:
-      "Social posts with their state and accounts, newest first. Drafts are included. Read one with read_social_post for its full text and results.",
+      "Social posts with their state, newest first, and for each account whether it went out, its address on the network and why it failed. Drafts are included. Read one with read_social_post for its full text.",
     area: "social",
     scope: "read",
     permissions: ["social.draft"],
@@ -225,6 +238,8 @@ const social: Operation[] = [
     input: z.strictObject({
       status: status.optional().describe("Only posts in this state."),
       app: appField.optional().describe("Only posts to accounts of this app."),
+      network: networkField.optional().describe("Only posts to accounts on this network."),
+      search: z.string().max(100).optional().describe("Only posts with these words in the main text."),
       ...pageInput,
     }),
     output: z.object({
@@ -236,15 +251,7 @@ const social: Operation[] = [
             status: stateFields.status,
             scheduledAt: stateFields.scheduledAt,
             author: z.string().describe("Who wrote it."),
-            accounts: z
-              .array(
-                z.object({
-                  id: z.uuid().describe("The account's ID."),
-                  network: networkField,
-                  name: z.string().describe("The account's name."),
-                }),
-              )
-              .describe("Where it goes."),
+            accounts: z.array(z.object(accountResult)).describe("Where it goes, and what happened there."),
             createdAt: time,
             revision,
           }),
@@ -257,9 +264,15 @@ const social: Operation[] = [
       const all = await listSocialPosts(await ctx.studio.publishing(), ctx.session, {
         status: input.status ?? null,
       });
-      const { app } = input;
+      const { app, network } = input;
+      const words = input.search?.trim().toLowerCase() ?? "";
       const page = pageOf(
-        app ? all.filter((p) => p.accounts.some((a) => a.apps.includes(app))) : all,
+        all.filter(
+          (p) =>
+            (!app || p.accounts.some((a) => a.apps.includes(app))) &&
+            (!network || p.accounts.some((a) => a.network === network)) &&
+            p.post.mainText.toLowerCase().includes(words),
+        ),
         (p) => createdKey(p.post),
         input,
       );
@@ -270,7 +283,15 @@ const social: Operation[] = [
           status: post.status,
           scheduledAt: isoOrNull(post.scheduledAt),
           author: post.authorName,
-          accounts: accounts.map(({ id, network, name }) => ({ id, network, name })),
+          accounts: accounts.map(({ id, network, name, status, remoteUrl, publishedAt, lastError }) => ({
+            id,
+            network,
+            name,
+            status,
+            url: remoteUrl,
+            publishedAt: isoOrNull(publishedAt),
+            error: lastError,
+          })),
           createdAt: iso(post.createdAt),
           revision: revisionOf(post),
         })),
@@ -311,15 +332,7 @@ const social: Operation[] = [
       accounts: z
         .array(
           z.object({
-            id: z.uuid().describe("The account's ID."),
-            network: networkField,
-            name: z.string().describe("The account's name."),
-            status: z
-              .enum(["pending", "paused", "sending", "published", "failed", "missed"])
-              .describe("How far this account's copy is."),
-            url: z.string().nullable().describe("The published post on the network."),
-            publishedAt: time.nullable().describe("When it went out, UTC."),
-            error: z.string().nullable().describe("Why it is waiting or failed."),
+            ...accountResult,
             thread: z
               .object({
                 status: z.enum(["waiting", "sending", "published", "failed"]).describe("How far it is."),
